@@ -9,7 +9,10 @@ namespace Magento\Framework\DB\Test\Unit;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\DB\Adapter\LockWaitException;
 use Magento\Framework\DB\DeadlockRecoveryExecutor;
+use Magento\Framework\DB\TransactionCallback;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class DeadlockRecoveryExecutorTest extends TestCase
@@ -106,5 +109,40 @@ class DeadlockRecoveryExecutorTest extends TestCase
         $this->expectException(\LogicException::class);
         $subject = new DeadlockRecoveryExecutor(0, 0);
         $subject->execute($this->adapterInterface, fn () => 'success', []);
+    }
+
+    /**
+     * A retry veto must also apply to errors raised by the final commit.
+     *
+     * @param string $exceptionClass
+     */
+    #[DataProvider('retryableExceptions')]
+    public function testDoesNotReplayCommitAfterNonTransactionalSideEffect(string $exceptionClass): void
+    {
+        $fault = new $exceptionClass('commit conflict');
+        $calls = 0;
+        $transaction = new TransactionCallback(static function () use (&$calls) {
+            $calls++;
+            return 'done';
+        });
+        $transaction->disableRetry();
+        $this->adapterInterface->expects($this->once())->method('beginTransaction');
+        $this->adapterInterface->expects($this->once())->method('commit')->willThrowException($fault);
+        $this->adapterInterface->expects($this->once())->method('rollBack');
+        try {
+            $this->subject->execute($this->adapterInterface, $transaction, []);
+            self::fail('Commit failure must be surfaced without replay.');
+        } catch (DeadlockException|LockWaitException $exception) {
+            self::assertSame($fault, $exception);
+        }
+        self::assertSame(1, $calls);
+    }
+
+    /**
+     * @return array
+     */
+    public static function retryableExceptions(): array
+    {
+        return [[DeadlockException::class], [LockWaitException::class]];
     }
 }

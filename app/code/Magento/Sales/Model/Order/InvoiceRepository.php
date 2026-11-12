@@ -11,11 +11,12 @@ use Magento\Sales\Api\InvoiceRepositoryInterface;
 use Magento\Sales\Model\ResourceModel\Metadata;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Api\Data\InvoiceSearchResultInterfaceFactory as SearchResultFactory;
+use Magento\Sales\Model\EntityCacheInterface;
 
 /**
  * Class InvoiceRepository
  */
-class InvoiceRepository implements InvoiceRepositoryInterface
+class InvoiceRepository implements InvoiceRepositoryInterface, EntityCacheInterface
 {
     /**
      * \Magento\Sales\Api\Data\InvoiceInterface[]
@@ -140,6 +141,14 @@ class InvoiceRepository implements InvoiceRepositoryInterface
         $this->metadata->getMapper()->save($entity);
         $this->registry[$entity->getEntityId()] = $entity;
         return $this->registry[$entity->getEntityId()];
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function removeFromRegistry(int $id): void
+    {
+        unset($this->registry[$id]);
     }
 
     /**

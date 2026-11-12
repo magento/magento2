@@ -53,8 +53,11 @@ class DeadlockRecoveryExecutor implements DeadlockRecoveryExecutorInterface
                 return $result;
             } catch (DeadlockException|LockWaitException $e) {
                 $connection->rollBack();
+                if ($callable instanceof TransactionCallback && !$callable->canRetry()) {
+                    throw $e;
+                }
                 $deadlockException = $e;
-                if ($this->maxJitter > 0) {
+                if ($attempt < $this->attempts && $this->maxJitter > 0) {
                     usleep(random_int(0, $this->maxJitter));
                 }
             } catch (\Throwable $e) {
