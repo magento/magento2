@@ -117,6 +117,7 @@ class DocumentTransaction extends TransactionCallback
     public function notify(callable $callback): void
     {
         if ($this->connection->getTransactionLevel() > 0) {
+            // phpstan:ignore phpStaticMethodCalls (The framework commit callback pool exposes only a static API.)
             CallbackPool::attach(spl_object_hash($this->connection), $callback);
         } else {
             $callback();

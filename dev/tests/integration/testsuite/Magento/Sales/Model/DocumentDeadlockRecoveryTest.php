@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Sales\Model;
 
+use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\DeadlockException;
 use Magento\Framework\DB\Adapter\AdapterInterface;
@@ -23,8 +24,10 @@ use Magento\Sales\Model\Order\Invoice\NotifierInterface as InvoiceNotifier;
 use Magento\Sales\Model\Order\InvoiceRepository;
 use Magento\Sales\Model\Order\Shipment\NotifierInterface as ShipmentNotifier;
 use Magento\Sales\Test\Fixture\DocumentRecoveryPayment;
+use Magento\Sales\Test\Fixture\OrderDocumentRecovery as OrderFixture;
 use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,7 +40,16 @@ use Psr\Log\LoggerInterface;
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 #[DbIsolation(false)]
-#[DataFixture('Magento/Sales/_files/order_document_recovery.php')]
+#[DataFixture(ProductFixture::class, ['price' => 50], 'product')]
+#[DataFixture(
+    OrderFixture::class,
+    [
+        'customer_is_guest' => true,
+        'payment_method' => 'document_recovery',
+        'items' => [['sku' => '$product.sku$', 'qty' => 2, 'price' => 50, 'base_price' => 50]],
+    ],
+    'order'
+)]
 class DocumentDeadlockRecoveryTest extends TestCase
 {
     /**
@@ -437,7 +449,7 @@ class DocumentDeadlockRecoveryTest extends TestCase
         $resource = $om->get(ResourceConnection::class);
         $connection = $resource->getConnection('sales');
         self::assertSame(0, $connection->getTransactionLevel());
-        $order = $om->create(Order::class)->loadByIncrementId('100000001');
+        $order = DataFixtureStorageManager::getStorage()->get('order');
         $orderId = (int) $order->getEntityId();
         $realOrderRepository = $om->get(OrderRepositoryInterface::class);
         $realOrderRepository->removeFromRegistry($orderId);

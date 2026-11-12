@@ -7,23 +7,23 @@ declare(strict_types=1);
 
 namespace Magento\Sales\Test\Fixture;
 
-use Magento\Directory\Helper\Data as DirectoryHelper;
-use Magento\Framework\Api\AttributeValueFactory;
-use Magento\Framework\Api\ExtensionAttributesFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\Data\Collection\AbstractDb;
-use Magento\Framework\Model\Context;
-use Magento\Framework\Model\ResourceModel\AbstractResource;
-use Magento\Framework\Registry;
-use Magento\Payment\Helper\Data as PaymentData;
+use Magento\Framework\Event\ManagerInterface;
+use Magento\Payment\Block\Form;
+use Magento\Payment\Block\Info;
+use Magento\Payment\Gateway\Config\Config;
+use Magento\Payment\Gateway\Config\ConfigValueHandler;
+use Magento\Payment\Gateway\Config\ValueHandlerInterface;
+use Magento\Payment\Gateway\Config\ValueHandlerPoolInterface;
+use Magento\Payment\Gateway\Data\PaymentDataObjectFactory;
 use Magento\Payment\Model\InfoInterface;
-use Magento\Payment\Model\Method\AbstractMethod;
-use Magento\Payment\Model\Method\Logger;
+use Magento\Payment\Model\Method\Adapter;
+use Psr\Log\LoggerInterface;
 
 /**
  * Simulated gateway with observable, non-transactional capture and refund calls.
  */
-class DocumentRecoveryPayment extends AbstractMethod
+class DocumentRecoveryPayment extends Adapter
 {
     /**
      * @var int
@@ -36,49 +36,69 @@ class DocumentRecoveryPayment extends AbstractMethod
     private static int $refunds = 0;
 
     /**
-     * @param Context $context
-     * @param Registry $registry
-     * @param ExtensionAttributesFactory $extensionFactory
-     * @param AttributeValueFactory $customAttributeFactory
-     * @param PaymentData $paymentData
+     * @param ManagerInterface $eventManager
+     * @param PaymentDataObjectFactory $paymentDataObjectFactory
      * @param ScopeConfigInterface $scopeConfig
-     * @param Logger $logger
-     * @param AbstractResource|null $resource
-     * @param AbstractDb|null $resourceCollection
-     * @param array $data
-     * @param DirectoryHelper|null $directory
-     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
+     * @param LoggerInterface $logger
      */
     public function __construct(
-        Context $context,
-        Registry $registry,
-        ExtensionAttributesFactory $extensionFactory,
-        AttributeValueFactory $customAttributeFactory,
-        PaymentData $paymentData,
+        ManagerInterface $eventManager,
+        PaymentDataObjectFactory $paymentDataObjectFactory,
         ScopeConfigInterface $scopeConfig,
-        Logger $logger,
-        ?AbstractResource $resource = null,
-        ?AbstractDb $resourceCollection = null,
-        array $data = [],
-        ?DirectoryHelper $directory = null
+        LoggerInterface $logger
     ) {
-        $this->_code = 'document_recovery';
-        $this->_canCapture = true;
-        $this->_canRefund = true;
-        $this->_canRefundInvoicePartial = true;
+        $valueHandlerPool = new class (
+            new ConfigValueHandler(new Config($scopeConfig, 'document_recovery'))
+        ) implements ValueHandlerPoolInterface {
+            /**
+             * @param ConfigValueHandler $handler
+             */
+            public function __construct(private readonly ConfigValueHandler $handler)
+            {
+            }
+
+            /**
+             * @inheritdoc
+             * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+             */
+            public function get($field): ValueHandlerInterface
+            {
+                return $this->handler;
+            }
+        };
         parent::__construct(
-            $context,
-            $registry,
-            $extensionFactory,
-            $customAttributeFactory,
-            $paymentData,
-            $scopeConfig,
-            $logger,
-            $resource,
-            $resourceCollection,
-            $data,
-            $directory
+            $eventManager,
+            $valueHandlerPool,
+            $paymentDataObjectFactory,
+            'document_recovery',
+            Form::class,
+            Info::class,
+            logger: $logger
         );
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function canCapture()
+    {
+        return true;
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function canRefund()
+    {
+        return true;
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function canRefundPartialPerInvoice()
+    {
+        return true;
     }
 
     /**
