@@ -204,20 +204,20 @@ class DocumentDeadlockRecoveryTest extends TestCase
      */
     #[DataProvider('flows')]
     #[Config('payment/document_recovery/model', DocumentRecoveryPayment::class, 'store')]
-    public function testInitialLockedAttemptDiscardsPreviouslyCachedMutations(string $flow): void
+    public function testSuccessfulOperationPreservesCachedOrderAndItems(string $flow): void
     {
-        $operation = $this->operation($flow, new LockWaitException('transient'), 1, 'document', false, 1);
+        $operation = $this->operation($flow, new LockWaitException('unused'), 0, 'document', false, 1);
         $cached = $operation['orderRepository']->get($operation['orderId']);
-        $cached->setTotalInvoiced(999)->setTotalRefunded(999);
-        foreach ($cached->getAllItems() as $item) {
-            $item->setQtyInvoiced(999)->setQtyShipped(999)->setQtyRefunded(999);
-        }
-        $cached->getPayment()->setAmountRefunded(999);
-        if ($flow === 'refund_invoice') {
-            $operation['invoiceRepository']->get($operation['invoiceId'])
-                ->setBaseTotalRefunded(999)->setIsUsedForRefund(true);
-        }
+        $items = $cached->getAllItems();
         self::assertGreaterThan(0, (int) ($operation['execute'])());
+        self::assertSame($cached, $operation['orderRepository']->get($operation['orderId']));
+        self::assertSame($items, $cached->getAllItems());
+        $quantityField = match ($flow) {
+            'invoice' => 'qty_invoiced',
+            'ship' => 'qty_shipped',
+            default => 'qty_refunded',
+        };
+        self::assertEquals(1, reset($items)->getData($quantityField));
         $this->assertPersisted($flow, $operation, 1, 50);
     }
 
@@ -396,30 +396,62 @@ class DocumentDeadlockRecoveryTest extends TestCase
     }
 
     /**
-     * Do not start an online payment that an unknown outer owner could later replay.
+     * Existing callers may capture or refund within an outer transaction.
      *
      * @param string $flow
      */
     #[DataProvider('onlineFlows')]
     #[Config('payment/document_recovery/model', DocumentRecoveryPayment::class, 'store')]
-    public function testNestedOnlinePaymentIsRejectedBeforeProviderCall(string $flow): void
+    public function testNestedOnlinePaymentCommitsAndNotifiesOnce(string $flow): void
     {
         $operation = $this->operation($flow, new DeadlockException('unused'), 0, 'document', true);
         $connection = Bootstrap::getObjectManager()->get(ResourceConnection::class)->getConnection('sales');
         $connection->beginTransaction();
         try {
-            ($operation['execute'])();
-            self::fail('An online document payment must own its transaction.');
-        } catch (CouldNotInvoiceException|CouldNotRefundException $exception) {
-            self::assertSame(
-                'Online document payments require their own transaction.',
-                $exception->getPrevious()->getMessage()
-            );
+            self::assertGreaterThan(0, (int) ($operation['execute'])());
+            self::assertSame(0, $operation['calls']->notify);
+            $connection->commit();
         } finally {
-            $connection->rollBack();
+            if ($connection->getTransactionLevel() > 0) {
+                $connection->rollBack();
+            }
         }
-        self::assertSame(0, DocumentRecoveryPayment::getCaptureCount());
-        self::assertSame(0, DocumentRecoveryPayment::getRefundCount());
+        self::assertSame(1, $flow === 'invoice' ? DocumentRecoveryPayment::getCaptureCount()
+            : DocumentRecoveryPayment::getRefundCount());
+        self::assertSame(1, $operation['calls']->notify);
+        $this->assertPersisted($flow, $operation, 2, 100);
+    }
+
+    /**
+     * A retrying outer owner must not replay an online payment after a write conflict.
+     *
+     * @param string $flow
+     * @param string $exceptionClass
+     */
+    #[DataProvider('onlineConflicts')]
+    #[Config('payment/document_recovery/model', DocumentRecoveryPayment::class, 'store')]
+    public function testNestedOnlinePaymentFailureIsNotReplayed(string $flow, string $exceptionClass): void
+    {
+        $fault = new $exceptionClass('nested conflict after payment');
+        $operation = $this->operation($flow, $fault, 1, 'document', true);
+        $connection = Bootstrap::getObjectManager()->get(ResourceConnection::class)->getConnection('sales');
+        $attempts = 0;
+        try {
+            (new DeadlockRecoveryExecutor(4, 0))->execute(
+                $connection,
+                function () use ($operation, &$attempts) {
+                    $attempts++;
+                    return ($operation['execute'])();
+                },
+                []
+            );
+            self::fail('The outer transaction must not replay an online payment.');
+        } catch (CouldNotInvoiceException|CouldNotRefundException $exception) {
+            self::assertSame($fault, $exception->getPrevious());
+        }
+        self::assertSame(1, $attempts);
+        self::assertSame(1, $flow === 'invoice' ? DocumentRecoveryPayment::getCaptureCount()
+            : DocumentRecoveryPayment::getRefundCount());
         self::assertSame(0, $operation['calls']->notify);
         $this->assertRolledBack($flow, $operation);
     }
@@ -682,7 +714,7 @@ class DocumentDeadlockRecoveryTest extends TestCase
                 self::assertTrue((bool) $invoice->getIsUsedForRefund());
             }
             self::assertSame(100.0, (float) $invoice->getBaseGrandTotal());
-            self::assertSame(2.0, (float) array_values($invoice->getItems())[0]->getQty());
+            self::assertSame(2.0, (float) $invoice->getItemsCollection()->getFirstItem()->getQty());
         }
     }
 
@@ -699,6 +731,7 @@ class DocumentDeadlockRecoveryTest extends TestCase
             $connection->select()->from($resource->getTableName($this->table($flow)), 'COUNT(*)')
                 ->where('order_id = ?', $operation['orderId'])
         ));
+        $operation['orderRepository']->removeFromRegistry($operation['orderId']);
         $order = $operation['orderRepository']->get($operation['orderId']);
         self::assertSame(0.0, (float) $order->getData($flow === 'invoice' ? 'total_invoiced' : 'total_refunded'));
         $field = match ($flow) {
@@ -708,6 +741,7 @@ class DocumentDeadlockRecoveryTest extends TestCase
         };
         self::assertSame(0.0, (float) $order->getAllItems()[0]->getData($field));
         if ($flow === 'refund_invoice') {
+            $operation['invoiceRepository']->removeFromRegistry($operation['invoiceId']);
             self::assertSame(0.0, (float) $operation['invoiceRepository']->get($operation['invoiceId'])
                 ->getBaseTotalRefunded());
         }

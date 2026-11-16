@@ -27,6 +27,11 @@ class DocumentTransaction extends TransactionCallback
     private bool $nested;
 
     /**
+     * @var bool
+     */
+    private bool $invoked = false;
+
+    /**
      * @param AdapterInterface $connection
      * @param callable $callback
      * @param array $entities Repository/ID pairs affected by the operation.
@@ -47,14 +52,17 @@ class DocumentTransaction extends TransactionCallback
     }
 
     /**
-     * Evict only the affected identities, then rebuild the document under the lock.
+     * Preserve caller-owned objects initially and rebuild failed state on retries.
      *
      * @param mixed $args
      * @return mixed
      */
     public function __invoke(...$args)
     {
-        $this->clean();
+        if ($this->invoked) {
+            $this->clean();
+        }
+        $this->invoked = true;
         array_unshift($args, $this);
         return parent::__invoke(...$args);
     }
@@ -80,17 +88,22 @@ class DocumentTransaction extends TransactionCallback
         string $exceptionClass,
         Phrase $message
     ) {
+        $completed = false;
         try {
-            return $mutex->execute($orderId, $this, $args);
+            $result = $mutex->execute($orderId, $this, $args);
+            $completed = true;
+            return $result;
         } catch (DeadlockException|LockWaitException $exception) {
-            if ($this->nested) {
+            if ($this->nested && $this->canRetry()) {
                 // Only the owner of the outer transaction may recover it.
                 throw $exception;
             }
             $logger->critical($exception);
             throw new $exceptionClass($message, $exception);
         } finally {
-            $this->clean();
+            if (!$completed) {
+                $this->clean();
+            }
         }
     }
 
@@ -98,13 +111,9 @@ class DocumentTransaction extends TransactionCallback
      * Online gateways do not provide a universal replay/idempotency contract.
      *
      * @return void
-     * @throws LocalizedException
      */
     public function beforeOnlinePayment(): void
     {
-        if ($this->nested) {
-            throw new LocalizedException(__('Online document payments require their own transaction.'));
-        }
         $this->disableRetry();
     }
 
