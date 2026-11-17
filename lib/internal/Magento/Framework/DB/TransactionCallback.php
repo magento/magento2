@@ -13,6 +13,13 @@ namespace Magento\Framework\DB;
 class TransactionCallback
 {
     /**
+     * Callbacks currently executing, outermost first.
+     *
+     * @var TransactionCallback[]
+     */
+    private static array $running = [];
+
+    /**
      * @var \Closure
      */
     private \Closure $callback;
@@ -45,17 +52,37 @@ class TransactionCallback
      */
     public function __invoke(...$args)
     {
-        return ($this->callback)(...$args);
+        self::$running[] = $this;
+        try {
+            return ($this->callback)(...$args);
+        } finally {
+            array_pop(self::$running);
+        }
     }
 
     /**
      * Prevent replay after starting a non-idempotent operation.
+     *
+     * Replaying any enclosing transaction would repeat this one, so the veto applies to all of them.
      *
      * @return void
      */
     public function disableRetry(): void
     {
         $this->retryEnabled = false;
+        self::preventReplay();
+    }
+
+    /**
+     * Prevent replay of every running transaction, e.g. before calling an external service.
+     *
+     * @return void
+     */
+    public static function preventReplay(): void
+    {
+        foreach (self::$running as $callback) {
+            $callback->retryEnabled = false;
+        }
     }
 
     /**

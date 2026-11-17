@@ -20,9 +20,11 @@ use Magento\Sales\Exception\CouldNotInvoiceException;
 use Magento\Sales\Exception\CouldNotRefundException;
 use Magento\Sales\Exception\CouldNotShipException;
 use Magento\Sales\Model\Order\Creditmemo\NotifierInterface as RefundNotifier;
+use Magento\Sales\Model\Order\Invoice;
 use Magento\Sales\Model\Order\Invoice\NotifierInterface as InvoiceNotifier;
 use Magento\Sales\Model\Order\InvoiceRepository;
 use Magento\Sales\Model\Order\Shipment\NotifierInterface as ShipmentNotifier;
+use Magento\Sales\Model\Service\InvoiceService;
 use Magento\Sales\Test\Fixture\DocumentRecoveryPayment;
 use Magento\Sales\Test\Fixture\OrderDocumentRecovery as OrderFixture;
 use Magento\TestFramework\Fixture\Config;
@@ -457,6 +459,85 @@ class DocumentDeadlockRecoveryTest extends TestCase
     }
 
     /**
+     * Scenario: Shipment persistence captures an invoice before a later outer order-save deadlock.
+     * Expected: The completed capture prevents shipment replay and both documents roll back without notification.
+     */
+    #[Config('payment/document_recovery/model', DocumentRecoveryPayment::class, 'store')]
+    public function testShipmentOrderSaveConflictDoesNotReplaySuccessfulNestedCapture(): void
+    {
+        $fault = new DeadlockException('outer order-save conflict after nested capture');
+        $invoice = $this->operation('invoice', $fault, 0, 'document', true);
+        $shipment = $this->operation(
+            'ship',
+            $fault,
+            1,
+            'order',
+            afterDocumentSave: static function () use ($invoice) {
+                self::assertGreaterThan(0, (int) ($invoice['execute'])());
+                self::assertSame(0, $invoice['calls']->notify);
+            }
+        );
+        $failure = null;
+        try {
+            ($shipment['execute'])();
+        } catch (CouldNotShipException $exception) {
+            $failure = $exception;
+        }
+
+        self::assertSame(
+            1,
+            DocumentRecoveryPayment::getCaptureCount(),
+            'A successful nested capture must not be replayed after an outer order-save conflict.'
+        );
+        self::assertSame(1, $shipment['calls']->order);
+        self::assertInstanceOf(CouldNotShipException::class, $failure);
+        self::assertSame($fault, $failure->getPrevious());
+        self::assertSame(0, $invoice['calls']->notify);
+        self::assertSame(0, $shipment['calls']->notify);
+        $this->assertRolledBack('invoice', $invoice);
+        $this->assertRolledBack('ship', $shipment);
+    }
+
+    /**
+     * Scenario: A shipment observer registers an online invoice directly, without InvoiceOrder.
+     * Expected: The provider call itself prevents replay of the shipment after a later order-save deadlock.
+     */
+    #[Config('payment/document_recovery/model', DocumentRecoveryPayment::class, 'store')]
+    public function testShipmentOrderSaveConflictDoesNotReplayDirectObserverCapture(): void
+    {
+        $fault = new DeadlockException('outer order-save conflict after direct capture');
+        $orderId = (int) DataFixtureStorageManager::getStorage()->get('order')->getEntityId();
+        $shipment = $this->operation(
+            'ship',
+            $fault,
+            1,
+            'order',
+            afterDocumentSave: static function () use ($orderId) {
+                $om = Bootstrap::getObjectManager();
+                $order = $om->get(OrderRepositoryInterface::class)->get($orderId);
+                $invoice = $om->get(InvoiceService::class)->prepareInvoice($order);
+                $invoice->setRequestedCaptureCase(Invoice::CAPTURE_ONLINE);
+                $invoice->register();
+                $om->get(InvoiceRepository::class)->save($invoice);
+            }
+        );
+        $failure = null;
+        try {
+            ($shipment['execute'])();
+        } catch (CouldNotShipException $exception) {
+            $failure = $exception;
+        }
+
+        self::assertSame(1, DocumentRecoveryPayment::getCaptureCount());
+        self::assertSame(1, $shipment['calls']->order);
+        self::assertInstanceOf(CouldNotShipException::class, $failure);
+        self::assertSame($fault, $failure->getPrevious());
+        self::assertSame(0, $shipment['calls']->notify);
+        $this->assertRolledBack('invoice', $shipment);
+        $this->assertRolledBack('ship', $shipment);
+    }
+
+    /**
      * Build real services with repository decorators that inject failures after persistence.
      *
      * @param string $flow
@@ -465,6 +546,7 @@ class DocumentDeadlockRecoveryTest extends TestCase
      * @param string $stage
      * @param bool $online
      * @param int|null $quantity
+     * @param callable|null $afterDocumentSave
      * @return array
      * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
@@ -475,7 +557,8 @@ class DocumentDeadlockRecoveryTest extends TestCase
         int $failures,
         string $stage,
         bool $online = false,
-        ?int $quantity = null
+        ?int $quantity = null,
+        ?callable $afterDocumentSave = null
     ): array {
         $om = Bootstrap::getObjectManager();
         $resource = $om->get(ResourceConnection::class);
@@ -513,8 +596,11 @@ class DocumentDeadlockRecoveryTest extends TestCase
         $realDocumentRepository = $om->create($documentType);
         $documentRepository = $this->documentRepository($documentType);
         $documentRepository->method('save')->willReturnCallback(
-            static function ($entity) use ($realDocumentRepository, $calls, $fault, $stage) {
+            static function ($entity) use ($realDocumentRepository, $calls, $fault, $stage, $afterDocumentSave) {
                 $result = $realDocumentRepository->save($entity);
+                if ($afterDocumentSave !== null) {
+                    $afterDocumentSave();
+                }
                 if (++$calls->document <= $calls->failures && $stage === 'document') {
                     throw $fault;
                 }
