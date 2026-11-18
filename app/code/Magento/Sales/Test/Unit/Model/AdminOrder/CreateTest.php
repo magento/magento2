@@ -31,6 +31,9 @@ use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Quote\Item;
 use Magento\Quote\Model\Quote\Item\Updater;
 use Magento\Quote\Model\QuoteFactory;
+use Magento\Quote\Model\QuoteManagement;
+use Magento\Sales\Api\OrderManagementInterface;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\AdminOrder\Create;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Item as OrderItem;
@@ -506,6 +509,129 @@ class CreateTest extends TestCase
             ->method('setCustomerGroupId');
 
         $this->adminOrderCreate->initFromOrder($this->orderMock);
+    }
+
+    /**
+     * @param bool $reordered
+     * @param bool $edited
+     * @param array $sourceData
+     * @param array $expectedOrderData
+     * @param string|null $reservedOrderId
+     * @return void
+     */
+    #[DataProvider('createOrderRelationsDataProvider')]
+    public function testCreateOrderRelations(
+        bool $reordered,
+        bool $edited,
+        array $sourceData,
+        array $expectedOrderData,
+        ?string $reservedOrderId
+    ): void {
+        $source = $this->createPartialMock(Order::class, ['save']);
+        $source->setData($sourceData);
+        $source->setId($sourceData['entity_id'] ?? null);
+        $source->expects($sourceData ? self::once() : self::never())->method('save')->willReturnSelf();
+
+        $order = $this->createPartialMock(Order::class, ['save']);
+        $order->setId(11);
+        $order->setIncrementId($reservedOrderId ?? '100000011');
+        $order->expects($sourceData ? self::once() : self::never())->method('save')->willReturnSelf();
+        $quote = $this->createPartialMock(Quote::class, []);
+        $session = $this->createPartialMockWithReflection(
+            SessionQuote::class,
+            ['getOrder', 'getReordered', 'getQuote', 'getTransferredItems']
+        );
+        $session->method('getOrder')->willReturn($edited ? $source : $this->createPartialMock(Order::class, []));
+        $session->method('getReordered')->willReturn($reordered ? $source->getId() : null);
+        $session->method('getQuote')->willReturn($quote);
+
+        $orderRepository = $this->createMock(OrderRepositoryInterface::class);
+        $orderRepository->expects($reordered ? self::exactly(2) : self::never())
+            ->method('get')
+            ->with($source->getId())
+            ->willReturn($source);
+        $orderManagement = $this->createMock(OrderManagementInterface::class);
+        $orderManagement->expects($edited ? self::once() : self::never())
+            ->method('cancel')
+            ->with($source->getId());
+        $quoteManagement = $this->createMock(QuoteManagement::class);
+        $quoteManagement->expects(self::once())
+            ->method('submit')
+            ->with($quote, $expectedOrderData)
+            ->willReturn($order);
+        $objectManagerHelper = new ObjectManagerHelper($this);
+        $model = $this->getMockBuilder(Create::class)
+            ->setConstructorArgs($objectManagerHelper->getConstructArguments(
+                Create::class,
+                [
+                    'quoteSession' => $session,
+                    'quoteManagement' => $quoteManagement,
+                    'orderManagement' => $orderManagement,
+                    'orderRepositoryInterface' => $orderRepository,
+                ]
+            ))
+            ->onlyMethods(['_prepareCustomer', '_validate', '_prepareQuoteItems', 'recollectCart'])
+            ->getMock();
+
+        self::assertSame($order, $model->createOrder());
+        self::assertSame($reservedOrderId, $quote->getReservedOrderId());
+        if ($sourceData) {
+            self::assertSame($order->getId(), $source->getRelationChildId());
+            self::assertSame($order->getIncrementId(), $source->getRelationChildRealId());
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function createOrderRelationsDataProvider(): array
+    {
+        $source = ['entity_id' => 10, 'increment_id' => '100000010'];
+        $relation = ['relation_parent_id' => 10, 'relation_parent_real_id' => '100000010'];
+        $editedSource = [
+            'entity_id' => 10,
+            'increment_id' => '100000001-2',
+            'original_increment_id' => '100000001',
+            'edit_increment' => 2,
+        ];
+
+        return [
+            'new order' => [false, false, [], [], null],
+            'reorder' => [true, false, $source, $relation, null],
+            'reorder edited order' => [
+                true,
+                false,
+                $editedSource,
+                ['relation_parent_id' => 10, 'relation_parent_real_id' => '100000001-2'],
+                null,
+            ],
+            'edit reordered order' => [
+                false,
+                true,
+                $source + ['relation_parent_id' => 1, 'relation_parent_real_id' => '100000001'],
+                [
+                    'original_increment_id' => '100000010',
+                    'relation_parent_id' => 10,
+                    'relation_parent_real_id' => '100000010',
+                    'edit_increment' => 1,
+                    'increment_id' => '100000010-1',
+                ],
+                '100000010-1',
+            ],
+            'edit existing revision' => [
+                false,
+                true,
+                $editedSource,
+                [
+                    'original_increment_id' => '100000001',
+                    'relation_parent_id' => 10,
+                    'relation_parent_real_id' => '100000001-2',
+                    'edit_increment' => 3,
+                    'increment_id' => '100000001-3',
+                ],
+                '100000001-3',
+            ],
+        ];
     }
 
     /**
