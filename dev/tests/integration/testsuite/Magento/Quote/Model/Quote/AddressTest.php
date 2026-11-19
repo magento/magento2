@@ -291,6 +291,7 @@ class AddressTest extends TestCase
             ->setTelephone('123456')
             ->setPostcode('12345')
             ->setCountryId('US')
+            ->setRegionId(1)
             ->setCity($city)
             ->setStreet([$street]);
         $addressData = $addressRepository->save($addressData);
