@@ -40,6 +40,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class CustomerTest extends ResolverCacheAbstract
 {
+    private const CONCURRENCY_READERS_AFTER_DELETE = 8;
+    private const CONCURRENCY_READER_OFFSET_US = 8000;
+
     /**
      * @var ObjectManagerInterface
      */
@@ -975,6 +978,276 @@ QUERY;
         );
 
         $this->assertEquals($updatedEmail, $response['updateCustomerEmail']['customer']['email']);
+    }
+
+    /**
+     * Scenario: A cached non-default address is deleted via deleteCustomerAddressV2 with no concurrent requests
+     * Expected: Subsequent customer queries exclude the deleted address and keep the default one
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testDeleteCachedAddressWithoutConcurrencyRemovesItFromSubsequentQueries(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $addressId = $this->createAddressViaGraphQl($token, 'Sequential Street');
+
+        // two reads: the second one is served from the resolver cache
+        $this->assertContains($addressId, $this->fetchAddressIds($token));
+        $this->assertContains($addressId, $this->fetchAddressIds($token));
+
+        $response = $this->postGraphQl($this->getDeleteAddressV2Mutation($addressId), $token);
+        $this->assertTrue($response['data']['deleteCustomerAddressV2']);
+
+        $this->assertNotContains($addressId, $this->fetchAddressIds($token));
+        $this->assertNotContains($addressId, $this->fetchAddressIds($token));
+    }
+
+    /**
+     * Scenario: One of two addresses is deleted via deleteCustomerAddressV2 while customer queries are in flight
+     * Expected: Deletion succeeds and the other address remains in every subsequent customer query
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testDeleteOneOfTwoAddressesDuringConcurrentCustomerQueriesKeepsTheOtherAddress(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $keptAddressId = $this->createAddressViaGraphQl($token, 'Kept Street');
+        $deletedAddressId = $this->createAddressViaGraphQl($token, 'Deleted Street');
+        $this->assertEqualsCanonicalizing(
+            [$keptAddressId, $deletedAddressId],
+            $this->fetchAddressIds($token),
+            'Precondition failed: customer should have exactly the two created addresses'
+        );
+
+        $this->runDeletionAmongConcurrentReads($token, $deletedAddressId, 1);
+
+        for ($read = 1; $read <= 3; $read++) {
+            $this->assertContains(
+                $keptAddressId,
+                $this->fetchAddressIds($token),
+                sprintf('Read %d: the address that was not deleted is missing from the customer query', $read)
+            );
+        }
+    }
+
+    /**
+     * Fire deleteCustomerAddressV2 and several customer queries as independent overlapping HTTP requests
+     *
+     * Reads are started before, right after and at small offsets after the delete request, so that some of them
+     * hit the window between resolver cache invalidation and transaction commit. Fails closed: every request must
+     * complete with HTTP 200, valid JSON, no GraphQL errors and the data it asked for.
+     *
+     * @param string $token
+     * @param int $addressId
+     * @param int $round
+     * @return void
+     */
+    private function runDeletionAmongConcurrentReads(string $token, int $addressId, int $round): void
+    {
+        $multi = curl_multi_init();
+        $handles = ['delete' => $this->createCurlHandle($this->getDeleteAddressV2Mutation($addressId), $token)];
+        $readers = [];
+        for ($i = 0; $i < 2; $i++) {
+            $readers['pre' . $i] = $this->createCurlHandle($this->getAddressIdsQuery(), $token);
+        }
+        foreach ($readers as $key => $handle) {
+            $handles[$key] = $handle;
+            curl_multi_add_handle($multi, $handle);
+        }
+        curl_multi_add_handle($multi, $handles['delete']);
+        $running = 0;
+        curl_multi_exec($multi, $running);
+        $handles += $this->addStaggeredReaders($multi, $token);
+
+        $results = $this->drainConcurrentRequests($multi, $handles, $round);
+        $this->assertConcurrentResponsesValid($results, $round);
+    }
+
+    /**
+     * Start customer queries one by one at small offsets after the delete request is already in flight
+     *
+     * @param \CurlMultiHandle $multi
+     * @param string $token
+     * @return \CurlHandle[]
+     */
+    private function addStaggeredReaders(\CurlMultiHandle $multi, string $token): array
+    {
+        $handles = [];
+        $running = 0;
+        for ($i = 0; $i < self::CONCURRENCY_READERS_AFTER_DELETE; $i++) {
+            usleep(self::CONCURRENCY_READER_OFFSET_US);
+            $handles['post' . $i] = $this->createCurlHandle($this->getAddressIdsQuery(), $token);
+            curl_multi_add_handle($multi, $handles['post' . $i]);
+            curl_multi_exec($multi, $running);
+        }
+        return $handles;
+    }
+
+    /**
+     * Wait for all requests of a curl multi handle to complete, then collect and release their responses
+     *
+     * @param \CurlMultiHandle $multi
+     * @param \CurlHandle[] $handles
+     * @param int $round
+     * @return array
+     */
+    private function drainConcurrentRequests(\CurlMultiHandle $multi, array $handles, int $round): array
+    {
+        $running = 0;
+        $deadline = microtime(true) + 60;
+        do {
+            curl_multi_exec($multi, $running);
+            if ($running) {
+                curl_multi_select($multi, 0.05);
+            }
+        } while ($running && microtime(true) < $deadline);
+
+        $results = [];
+        foreach ($handles as $key => $handle) {
+            $results[$key] = [
+                'body' => curl_multi_getcontent($handle),
+                'code' => curl_getinfo($handle, CURLINFO_HTTP_CODE),
+                'error' => curl_error($handle),
+            ];
+            curl_multi_remove_handle($multi, $handle);
+        }
+        curl_multi_close($multi);
+
+        $this->assertFalse((bool)$running, sprintf('Round %d: not all concurrent requests completed', $round));
+        return $results;
+    }
+
+    /**
+     * Assert every concurrent response completed successfully and returned the data it asked for
+     *
+     * @param array $results
+     * @param int $round
+     * @return void
+     */
+    private function assertConcurrentResponsesValid(array $results, int $round): void
+    {
+        foreach ($results as $key => $result) {
+            $this->assertSame('', $result['error'], sprintf('Round %d, %s: transport error', $round, $key));
+            $this->assertSame(200, $result['code'], sprintf('Round %d, %s: non-200 response', $round, $key));
+            $decoded = json_decode((string)$result['body'], true);
+            $this->assertIsArray($decoded, sprintf('Round %d, %s: malformed JSON', $round, $key));
+            $this->assertArrayNotHasKey('errors', $decoded, sprintf(
+                'Round %d, %s: GraphQL errors: %s',
+                $round,
+                $key,
+                json_encode($decoded['errors'] ?? null)
+            ));
+            $this->assertIsArray($decoded['data'] ?? null, sprintf('Round %d, %s: missing data', $round, $key));
+            if ($key === 'delete') {
+                $this->assertTrue(
+                    $decoded['data']['deleteCustomerAddressV2'] ?? null,
+                    sprintf('Round %d: deleteCustomerAddressV2 did not return true', $round)
+                );
+            } else {
+                $this->assertIsArray(
+                    $decoded['data']['customer']['addresses'] ?? null,
+                    sprintf('Round %d, %s: customer addresses missing', $round, $key)
+                );
+            }
+        }
+    }
+
+    /**
+     * Create a prepared curl handle posting a GraphQL document as the given customer
+     *
+     * @param string $query
+     * @param string $token
+     * @return \CurlHandle
+     */
+    private function createCurlHandle(string $query, string $token): \CurlHandle
+    {
+        $handle = curl_init(rtrim(TESTS_BASE_URL, '/') . '/graphql');
+        curl_setopt_array($handle, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode(['query' => $query]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'Authorization: Bearer ' . $token,
+            ],
+        ]);
+        return $handle;
+    }
+
+    /**
+     * Execute a GraphQL document over HTTP and return the decoded body, failing on any error
+     *
+     * @param string $query
+     * @param string $token
+     * @return array
+     */
+    private function postGraphQl(string $query, string $token): array
+    {
+        $handle = $this->createCurlHandle($query, $token);
+        $body = curl_exec($handle);
+        $code = curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        $error = curl_error($handle);
+        $this->assertSame('', $error, 'Transport error');
+        $this->assertSame(200, $code, 'Non-200 response: ' . $body);
+        $decoded = json_decode((string)$body, true);
+        $this->assertIsArray($decoded, 'Malformed JSON');
+        $this->assertArrayNotHasKey('errors', $decoded, 'GraphQL errors: ' . json_encode($decoded['errors'] ?? null));
+        $this->assertIsArray($decoded['data'] ?? null, 'Missing data');
+        return $decoded;
+    }
+
+    /**
+     * Create an address for the customer through GraphQL
+     *
+     * @param string $token
+     * @param string $street
+     * @return int
+     */
+    private function createAddressViaGraphQl(string $token, string $street): int
+    {
+        $response = $this->postGraphQl($this->getCreateAddressMutation($street), $token);
+        return (int)$response['data']['createCustomerAddress']['id'];
+    }
+
+    /**
+     * Fetch ids of the customer's addresses through the (resolver-cached) customer query
+     *
+     * @param string $token
+     * @return int[]
+     */
+    private function fetchAddressIds(string $token): array
+    {
+        $response = $this->postGraphQl($this->getAddressIdsQuery(), $token);
+        return array_map(
+            static fn(array $address): int => (int)$address['id'],
+            $response['data']['customer']['addresses']
+        );
+    }
+
+    /**
+     * @return string
+     */
+    private function getAddressIdsQuery(): string
+    {
+        return '{ customer { id email addresses { id street } } }';
+    }
+
+    /**
+     * @param int $addressId
+     * @return string
+     */
+    private function getDeleteAddressV2Mutation(int $addressId): string
+    {
+        $uid = base64_encode((string)$addressId);
+        return 'mutation { deleteCustomerAddressV2(uid: "' . $uid . '") }';
     }
 
     /**
