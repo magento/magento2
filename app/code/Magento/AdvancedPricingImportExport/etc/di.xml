@@ -22,6 +22,7 @@
     <type name="Magento\AdvancedPricingImportExport\Model\Export\AdvancedPricing">
         <arguments>
             <argument name="collectionFactory" xsi:type="object">Magento\CatalogImportExport\Model\ResourceModel\Product\ExportCollectionFactory</argument>
+            <argument name="unlimitedMemoryBudget" xsi:type="number">268435456</argument>
         </arguments>
     </type>
     <type name="Magento\ImportExport\Model\Export\EntityFiltersProvider">

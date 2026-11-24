@@ -410,6 +410,11 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
     private float $estimatedMemoryPerProduct;
 
     /**
+     * @var int
+     */
+    private int $unlimitedMemoryBudget = 268435456;
+
+    /**
      * Memory snapshot taken at the start of current export iteration.
      *
      * @var int
@@ -528,6 +533,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * @param ProductFilterInterface|null $filter
      * @param StockConfigurationInterface|null $stockConfiguration
      * @param float $estimatedMemoryPerProduct
+     * @param int|null $unlimitedMemoryBudget
      * @throws \Magento\Framework\Exception\LocalizedException
      */
     public function __construct(
@@ -550,7 +556,8 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         array $dateAttrCodes = [],
         ?ProductFilterInterface $filter = null,
         ?StockConfigurationInterface $stockConfiguration = null,
-        float $estimatedMemoryPerProduct = 500000.0
+        float $estimatedMemoryPerProduct = 500000.0,
+        ?int $unlimitedMemoryBudget = null
     ) {
         $this->_entityCollectionFactory = $collectionFactory;
         $this->_exportConfig = $exportConfig;
@@ -570,6 +577,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         $this->stockConfiguration = $stockConfiguration ?? ObjectManager::getInstance()
                 ->get(StockConfigurationInterface::class);
         $this->estimatedMemoryPerProduct = $estimatedMemoryPerProduct;
+        $this->unlimitedMemoryBudget = $unlimitedMemoryBudget ?? $this->unlimitedMemoryBudget;
         parent::__construct($localeDate, $config, $resource, $storeManager);
 
         $this->initTypeModels()
@@ -1013,11 +1021,12 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
             memory_get_usage(true)
         );
         $memoryPerProduct = $this->getEstimatedMemoryPerProductBytes();
-        [$itemsPerPage, $availableMemory] = $this->calculateItemsPerPageFromMemory(
-            $memoryPerProduct,
-            $isUnlimitedMemoryLimit,
-            $maxProductsLimit
-        );
+        [$itemsPerPage, $availableMemory] = $this->calculateItemsPerPageFromMemory($memoryPerProduct);
+        if ($isUnlimitedMemoryLimit && $itemsPerPage < 1) {
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('The export memory budget is too small for the current workload. Increase the configured budget.')
+            );
+        }
 
         $isCriticalMemory = $availableMemory < ($memoryPerProduct * 300);
         $effectiveMinProductsLimit = $isCriticalMemory ? $criticalMinProductsLimit : $minProductsLimit;
@@ -1053,7 +1062,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
     private function getProductsLimitsByMemory(int $memoryLimit, bool $isUnlimitedMemoryLimit): array
     {
         if ($isUnlimitedMemoryLimit) {
-            return ['min' => 500, 'critical_min' => 200, 'max' => 5000];
+            return ['min' => 1, 'critical_min' => 1, 'max' => 5000];
         }
 
         if ($memoryLimit <= 1024 * 1024 * 1024) {
@@ -1126,20 +1135,12 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * Calculate baseline items per page from available memory
      *
      * @param int $memoryPerProduct
-     * @param bool $isUnlimitedMemoryLimit
-     * @param int $maxProductsLimit
      * @return array
      */
-    private function calculateItemsPerPageFromMemory(
-        int $memoryPerProduct,
-        bool $isUnlimitedMemoryLimit,
-        int $maxProductsLimit
-    ): array {
+    private function calculateItemsPerPageFromMemory(int $memoryPerProduct): array
+    {
         $availableMemory = max(0, $this->currentMaxAllowedMemoryUsage - $this->currentMemoryUsage);
         $itemsPerPage = (int)floor($availableMemory / $memoryPerProduct);
-        if ($isUnlimitedMemoryLimit && $this->_itemsPerPage === null) {
-            $itemsPerPage = $maxProductsLimit;
-        }
         return [$itemsPerPage, $availableMemory];
     }
 
@@ -1156,7 +1157,12 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
 
         $memoryLimitConfigValue = trim((string)ini_get('memory_limit'));
         if ($memoryLimitConfigValue === '-1') {
-            $this->cachedMemoryLimitForPagination = [16 * 1024 * 1024 * 1024, true];
+            if ($this->unlimitedMemoryBudget <= 0) {
+                throw new \Magento\Framework\Exception\LocalizedException(
+                    __('The export memory budget must be a positive number of bytes.')
+                );
+            }
+            $this->cachedMemoryLimitForPagination = [$this->unlimitedMemoryBudget, true];
             return $this->cachedMemoryLimitForPagination;
         }
 
