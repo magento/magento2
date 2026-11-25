@@ -13,6 +13,7 @@ use Magento\CatalogImportExport\Model\ResourceModel\Product\ExportCollection;
 use Magento\CatalogInventory\Api\StockConfigurationInterface;
 use Magento\Eav\Model\Entity\Attribute\ScopedAttributeInterface;
 use Magento\Eav\Model\Entity\Collection\AbstractCollection;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ObjectManager;
 use Magento\ImportExport\Model\Export;
 use Magento\ImportExport\Model\Export\Adapter\AbstractAdapter;
@@ -412,7 +413,12 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
     /**
      * @var int
      */
-    private int $unlimitedMemoryBudget = 268435456;
+    private int $unlimitedMemoryBudget = 8589934592;
+
+    /**
+     * @var DeploymentConfig|null
+     */
+    private ?DeploymentConfig $deploymentConfig = null;
 
     /**
      * Memory snapshot taken at the start of current export iteration.
@@ -534,6 +540,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * @param StockConfigurationInterface|null $stockConfiguration
      * @param float $estimatedMemoryPerProduct
      * @param int|null $unlimitedMemoryBudget
+     * @param DeploymentConfig|null $deploymentConfig
      * @throws \Magento\Framework\Exception\LocalizedException
      */
     public function __construct(
@@ -557,7 +564,8 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         ?ProductFilterInterface $filter = null,
         ?StockConfigurationInterface $stockConfiguration = null,
         float $estimatedMemoryPerProduct = 500000.0,
-        ?int $unlimitedMemoryBudget = null
+        ?int $unlimitedMemoryBudget = null,
+        ?DeploymentConfig $deploymentConfig = null
     ) {
         $this->_entityCollectionFactory = $collectionFactory;
         $this->_exportConfig = $exportConfig;
@@ -578,6 +586,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
                 ->get(StockConfigurationInterface::class);
         $this->estimatedMemoryPerProduct = $estimatedMemoryPerProduct;
         $this->unlimitedMemoryBudget = $unlimitedMemoryBudget ?? $this->unlimitedMemoryBudget;
+        $this->deploymentConfig = $deploymentConfig;
         parent::__construct($localeDate, $config, $resource, $storeManager);
 
         $this->initTypeModels()
@@ -1157,12 +1166,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
 
         $memoryLimitConfigValue = trim((string)ini_get('memory_limit'));
         if ($memoryLimitConfigValue === '-1') {
-            if ($this->unlimitedMemoryBudget <= 0) {
-                throw new \Magento\Framework\Exception\LocalizedException(
-                    __('The export memory budget must be a positive number of bytes.')
-                );
-            }
-            $this->cachedMemoryLimitForPagination = [$this->unlimitedMemoryBudget, true];
+            $this->cachedMemoryLimitForPagination = [$this->getUnlimitedMemoryBudget(), true];
             return $this->cachedMemoryLimitForPagination;
         }
 
@@ -1186,6 +1190,26 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
 
         $this->cachedMemoryLimitForPagination = [$memoryLimit, false];
         return $this->cachedMemoryLimitForPagination;
+    }
+
+    /**
+     * Resolve and validate the export budget for unlimited PHP memory.
+     *
+     * @return int
+     */
+    private function getUnlimitedMemoryBudget(): int
+    {
+        $memoryBudget = ($this->deploymentConfig ??= ObjectManager::getInstance()->get(DeploymentConfig::class))
+            ->get('catalog_export/unlimited_memory_budget', $this->unlimitedMemoryBudget);
+        $memoryBudget = is_int($memoryBudget) || is_string($memoryBudget)
+            ? filter_var($memoryBudget, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($memoryBudget === false) {
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('The export memory budget must be a positive number of bytes.')
+            );
+        }
+        return $memoryBudget;
     }
 
     /**

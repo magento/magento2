@@ -25,6 +25,7 @@ use Magento\Eav\Model\Entity\Collection\AbstractCollection;
 use Magento\Eav\Model\Entity\Type;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\Collection as AttributeCollection;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\Set\CollectionFactory as AttributeSetCollectionFactory;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
@@ -262,6 +263,8 @@ class ProductTest extends TestCase
             $this->product->expects($this->once())->method($method)->willReturnSelf();
         }
 
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->method('get')->willReturnArgument(1);
         $this->product->__construct(
             $this->localeDate,
             $this->config,
@@ -281,7 +284,10 @@ class ProductTest extends TestCase
             $this->rowCustomizer,
             [],
             $this->filter,
-            $this->stockConfiguration
+            $this->stockConfiguration,
+            500000.0,
+            null,
+            $deploymentConfig
         );
         $this->setPropertyValue($this->product, 'metadataPool', $this->metadataPool);
 
@@ -732,6 +738,102 @@ class ProductTest extends TestCase
 
         $this->assertGreaterThan(0, $withManyOptions);
         $this->assertLessThan($withoutOptions, $withManyOptions);
+    }
+
+    #[DataProvider('unlimitedMemoryBudgetProvider')]
+    public function testUnlimitedPaginationUsesConfiguredMemoryBudget(
+        mixed $configuredBudget,
+        ?int $fallbackBudget,
+        int $expectedBudget
+    ): void {
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->expects($this->once())
+            ->method('get')
+            ->with('catalog_export/unlimited_memory_budget', $fallbackBudget ?? 8589934592)
+            ->willReturn($configuredBudget ?? $expectedBudget);
+        $this->setPropertyValue($this->product, 'deploymentConfig', $deploymentConfig);
+        $this->setPropertyValue($this->product, 'estimatedMemoryPerProduct', 3000000.0);
+        if ($fallbackBudget !== null) {
+            $this->setPropertyValue($this->product, 'unlimitedMemoryBudget', $fallbackBudget);
+        }
+
+        $itemsPerPage = $this->invokeGetItemsPerPage('-1', []);
+        $memoryUsage = $this->getReflectionProperty($this->product, 'currentMemoryUsage')
+            ->getValue($this->product);
+        $expectedPageSize = (int)floor(((int)($expectedBudget * 0.8) - $memoryUsage) / 3000000);
+
+        $this->assertGreaterThan(0, $itemsPerPage);
+        $this->assertSame(min(5000, $expectedPageSize), $itemsPerPage);
+    }
+
+    public static function unlimitedMemoryBudgetProvider(): array
+    {
+        return [
+            'default budget' => [null, null, 8589934592],
+            'injected fallback' => [null, 4294967296, 4294967296],
+            'integer deployment override' => [4294967296, 8589934592, 4294967296],
+            'string deployment override' => ['8589934592', 4294967296, 8589934592],
+        ];
+    }
+
+    #[DataProvider('invalidUnlimitedMemoryBudgetProvider')]
+    public function testUnlimitedPaginationRejectsInvalidMemoryBudget(mixed $budget): void
+    {
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->method('get')->willReturn($budget);
+        $this->setPropertyValue($this->product, 'deploymentConfig', $deploymentConfig);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('The export memory budget must be a positive number of bytes.');
+        $this->invokeGetItemsPerPage('-1', []);
+    }
+
+    public static function invalidUnlimitedMemoryBudgetProvider(): array
+    {
+        return [
+            'null' => [null],
+            'zero' => [0],
+            'negative integer' => [-1],
+            'zero string' => ['0'],
+            'negative string' => ['-1'],
+            'unit suffix' => ['8G'],
+            'empty string' => [''],
+            'true' => [true],
+            'false' => [false],
+            'fraction' => [1.5],
+            'array' => [[]],
+            'overflow' => [(string)PHP_INT_MAX . '0'],
+            'scientific notation' => ['1e9'],
+        ];
+    }
+
+    #[DataProvider('insufficientUnlimitedMemoryBudgetProvider')]
+    public function testUnlimitedPaginationRejectsInsufficientMemoryBudget(int|string $budget): void
+    {
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->method('get')->willReturn($budget);
+        $this->setPropertyValue($this->product, 'deploymentConfig', $deploymentConfig);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('The export memory budget is too small for the current workload.');
+        $this->invokeGetItemsPerPage('-1', []);
+    }
+
+    public static function insufficientUnlimitedMemoryBudgetProvider(): array
+    {
+        return [
+            'integer bytes' => [1],
+            'string bytes' => ['1'],
+        ];
+    }
+
+    public function testFinitePaginationDoesNotReadUnlimitedMemoryBudget(): void
+    {
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->expects($this->never())->method('get');
+        $this->setPropertyValue($this->product, 'deploymentConfig', $deploymentConfig);
+
+        $this->assertGreaterThan(0, $this->invokeGetItemsPerPage('8G', []));
     }
 
     #[RunInSeparateProcess]

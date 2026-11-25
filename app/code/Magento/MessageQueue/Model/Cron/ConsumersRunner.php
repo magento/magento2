@@ -6,18 +6,25 @@
 namespace Magento\MessageQueue\Model\Cron;
 
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\MessageQueue\ConnectionTypeResolver;
 use Magento\Framework\MessageQueue\Consumer\Config\ConsumerConfigItemInterface;
 use Magento\Framework\ShellInterface;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfigInterface;
 use Magento\Framework\App\DeploymentConfig;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\ProcessFactory;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\MessageQueue\Model\CheckIsAvailableMessagesInQueue;
 
 /**
  * Class for running consumers processes by cron
+ *
+ * Keeps both launch modes in the existing coordinator to preserve its constructor contract.
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class ConsumersRunner
 {
@@ -70,6 +77,11 @@ class ConsumersRunner
     private $checkIsAvailableMessages;
 
     /**
+     * @var ProcessFactory
+     */
+    private ProcessFactory $processFactory;
+
+    /**
      * @param PhpExecutableFinder $phpExecutableFinder The executable finder specifically designed
      *        for the PHP executable
      * @param ConsumerConfigInterface $consumerConfig The consumer config provider
@@ -79,6 +91,7 @@ class ConsumersRunner
      * @param ConnectionTypeResolver $mqConnectionTypeResolver Consumer connection resolver
      * @param LoggerInterface $logger Logger
      * @param CheckIsAvailableMessagesInQueue $checkIsAvailableMessages
+     * @param ProcessFactory|null $processFactory
      */
     public function __construct(
         PhpExecutableFinder $phpExecutableFinder,
@@ -88,7 +101,8 @@ class ConsumersRunner
         LockManagerInterface $lockManager,
         ?ConnectionTypeResolver $mqConnectionTypeResolver = null,
         ?LoggerInterface $logger = null,
-        ?CheckIsAvailableMessagesInQueue $checkIsAvailableMessages = null
+        ?CheckIsAvailableMessagesInQueue $checkIsAvailableMessages = null,
+        ?ProcessFactory $processFactory = null
     ) {
         $this->phpExecutableFinder = $phpExecutableFinder;
         $this->consumerConfig = $consumerConfig;
@@ -101,6 +115,8 @@ class ConsumersRunner
             ?: ObjectManager::getInstance()->get(LoggerInterface::class);
         $this->checkIsAvailableMessages = $checkIsAvailableMessages
             ?: ObjectManager::getInstance()->get(CheckIsAvailableMessagesInQueue::class);
+        $this->processFactory = $processFactory
+            ?: ObjectManager::getInstance()->get(ProcessFactory::class);
     }
 
     /**
@@ -119,50 +135,132 @@ class ConsumersRunner
 
         $maxMessages = (int) $this->deploymentConfig->get('cron_consumers_runner/max_messages', 10000);
         $allowedConsumers = $this->deploymentConfig->get('cron_consumers_runner/consumers', []);
+        $waitForConsumers = $this->getWaitForConsumers($maxMessages);
         $php = $this->phpExecutableFinder->find() ?: 'php';
+        $processes = [];
+        $failure = null;
 
-        foreach ($this->consumerConfig->getConsumers() as $consumer) {
-            if (!$this->canBeRun($consumer, $allowedConsumers)) {
-                continue;
-            }
+        try {
+            foreach ($this->consumerConfig->getConsumers() as $consumer) {
+                if (!$this->canBeRun($consumer, $allowedConsumers)) {
+                    continue;
+                }
 
-            if (array_key_exists($consumer->getName(), $multipleProcesses)) {
-                $numberOfProcesses = $multipleProcesses[$consumer->getName()];
+                if (array_key_exists($consumer->getName(), $multipleProcesses)) {
+                    $numberOfProcesses = $multipleProcesses[$consumer->getName()];
 
-                for ($i = 1; $i <= $numberOfProcesses; $i++) {
-                    if ($this->lockManager->isLocked(md5($consumer->getName() . '-' . $i))) { //phpcs:ignore
-                        continue;
+                    for ($i = 1; $i <= $numberOfProcesses; $i++) {
+                        if ($this->lockManager->isLocked(md5($consumer->getName() . '-' . $i))) { //phpcs:ignore
+                            continue;
+                        }
+                        $arguments = [
+                            $consumer->getName(),
+                            '--multi-process=' . $i
+                        ];
+
+                        if ($maxMessages) {
+                            $arguments = $this->addMaxMessagesArgument($arguments, $consumer, $maxMessages);
+                        }
+
+                        $this->startConsumer($php, $arguments, $waitForConsumers, $processes);
                     }
+                } else if (!$this->lockManager->isLocked(md5($consumer->getName()))) { //phpcs:ignore
                     $arguments = [
                         $consumer->getName(),
-                        '--multi-process=' . $i
+                        '--single-thread'
                     ];
 
                     if ($maxMessages) {
                         $arguments = $this->addMaxMessagesArgument($arguments, $consumer, $maxMessages);
                     }
 
-                    $command = $php . ' ' . BP . '/bin/magento queue:consumers:start %s %s'
-                        . ($maxMessages ? ' %s' : '');
-
-                    $this->shellBackground->execute($command, $arguments);
+                    $this->startConsumer($php, $arguments, $waitForConsumers, $processes);
                 }
-            } else if (!$this->lockManager->isLocked(md5($consumer->getName()))) { //phpcs:ignore
-                $arguments = [
-                    $consumer->getName(),
-                    '--single-thread'
-                ];
+            }
+        } catch (\Throwable $exception) {
+            $failure = $exception;
+        }
 
-                if ($maxMessages) {
-                    $arguments = $this->addMaxMessagesArgument($arguments, $consumer, $maxMessages);
+        $this->waitForConsumers($processes, $failure);
+    }
+
+    /**
+     * Validate that managed consumers can drain and terminate.
+     *
+     * @param int $maxMessages
+     * @return array
+     */
+    private function getWaitForConsumers(int $maxMessages): array
+    {
+        $waitForConsumers = $this->deploymentConfig->get('cron_consumers_runner/wait_for_consumers', []);
+        if (is_string($waitForConsumers)) {
+            $waitForConsumers = array_filter(array_map('trim', explode(',', $waitForConsumers)), 'strlen');
+        }
+        $waitForConsumers = (array) $waitForConsumers;
+        if ($waitForConsumers
+            && ($maxMessages < 1 || $this->deploymentConfig->get('queue/consumers_wait_for_messages', 1))
+        ) {
+            throw new LocalizedException(
+                __(
+                    'Waiting for consumer completion requires a positive message limit'
+                    . ' and queue message waiting disabled.'
+                )
+            );
+        }
+        return $waitForConsumers;
+    }
+
+    /**
+     * Wait for every started child before rethrowing the first failure.
+     *
+     * @param array $processes
+     * @param \Throwable|null $failure
+     * @return void
+     */
+    private function waitForConsumers(array $processes, ?\Throwable $failure): void
+    {
+        foreach ($processes as $process) {
+            try {
+                if ($process->wait() !== 0) {
+                    $failure ??= new ProcessFailedException($process);
                 }
-
-                $command = $php . ' ' . BP . '/bin/magento queue:consumers:start %s %s'
-                    . ($maxMessages ? ' %s' : '');
-
-                $this->shellBackground->execute($command, $arguments);
+            } catch (\Throwable $exception) {
+                $failure ??= $exception;
             }
         }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+    }
+
+    /**
+     * Defer managed waits until every eligible consumer has been launched.
+     *
+     * @param string $php
+     * @param array $arguments
+     * @param array $waitForConsumers
+     * @param array $processes
+     * @return void
+     */
+    private function startConsumer(
+        string $php,
+        array $arguments,
+        array $waitForConsumers,
+        array &$processes
+    ): void {
+        if (!in_array($arguments[0], $waitForConsumers, true)) {
+            $command = $php . ' ' . BP . '/bin/magento queue:consumers:start '
+                . implode(' ', array_fill(0, count($arguments), '%s'));
+            $this->shellBackground->execute($command, $arguments);
+            return;
+        }
+
+        $command = array_merge([$php, BP . '/bin/magento', 'queue:consumers:start'], $arguments);
+        $process = $this->processFactory->create(['command' => $command, 'cwd' => BP, 'timeout' => null]);
+        $process->disableOutput();
+        $process->start();
+        $processes[] = $process;
     }
 
     /**

@@ -61,7 +61,7 @@
         <arguments>
             <argument name="collectionFactory" xsi:type="object">Magento\CatalogImportExport\Model\ResourceModel\Product\ExportCollectionFactory</argument>
             <argument name="estimatedMemoryPerProduct" xsi:type="number">500000</argument>
-            <argument name="unlimitedMemoryBudget" xsi:type="number">268435456</argument>
+            <argument name="unlimitedMemoryBudget" xsi:type="number">8589934592</argument>
         </arguments>
     </type>
     <type name="Magento\CatalogImportExport\Model\Export\Product\TemporaryRowStorage">
