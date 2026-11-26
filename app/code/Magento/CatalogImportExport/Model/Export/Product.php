@@ -416,9 +416,9 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
     private int $unlimitedMemoryBudget = 8589934592;
 
     /**
-     * @var DeploymentConfig|null
+     * @var DeploymentConfig
      */
-    private ?DeploymentConfig $deploymentConfig = null;
+    private DeploymentConfig $deploymentConfig;
 
     /**
      * Memory snapshot taken at the start of current export iteration.
@@ -538,9 +538,9 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * @param array $dateAttrCodes
      * @param ProductFilterInterface|null $filter
      * @param StockConfigurationInterface|null $stockConfiguration
+     * @param DeploymentConfig|null $deploymentConfig
      * @param float $estimatedMemoryPerProduct
      * @param int|null $unlimitedMemoryBudget
-     * @param DeploymentConfig|null $deploymentConfig
      * @throws \Magento\Framework\Exception\LocalizedException
      */
     public function __construct(
@@ -563,9 +563,9 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         array $dateAttrCodes = [],
         ?ProductFilterInterface $filter = null,
         ?StockConfigurationInterface $stockConfiguration = null,
+        ?DeploymentConfig $deploymentConfig = null,
         float $estimatedMemoryPerProduct = 500000.0,
-        ?int $unlimitedMemoryBudget = null,
-        ?DeploymentConfig $deploymentConfig = null
+        ?int $unlimitedMemoryBudget = null
     ) {
         $this->_entityCollectionFactory = $collectionFactory;
         $this->_exportConfig = $exportConfig;
@@ -581,12 +581,15 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         $this->_linkTypeProvider = $linkTypeProvider;
         $this->rowCustomizer = $rowCustomizer;
         $this->dateAttrCodes = array_merge($this->dateAttrCodes, $dateAttrCodes);
-        $this->filter = $filter ?? ObjectManager::getInstance()->get(ProductFilterInterface::class);
-        $this->stockConfiguration = $stockConfiguration ?? ObjectManager::getInstance()
-                ->get(StockConfigurationInterface::class);
+        $objectManager = $filter === null || $stockConfiguration === null || $deploymentConfig === null
+            ? ObjectManager::getInstance()
+            : null;
+        $this->filter = $filter ?? $objectManager->get(ProductFilterInterface::class);
+
+        $this->stockConfiguration = $stockConfiguration ?? $objectManager->get(StockConfigurationInterface::class);
+        $this->deploymentConfig = $deploymentConfig ?? $objectManager->get(DeploymentConfig::class);
         $this->estimatedMemoryPerProduct = $estimatedMemoryPerProduct;
         $this->unlimitedMemoryBudget = $unlimitedMemoryBudget ?? $this->unlimitedMemoryBudget;
-        $this->deploymentConfig = $deploymentConfig;
         parent::__construct($localeDate, $config, $resource, $storeManager);
 
         $this->initTypeModels()
@@ -1199,8 +1202,10 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      */
     private function getUnlimitedMemoryBudget(): int
     {
-        $memoryBudget = ($this->deploymentConfig ??= ObjectManager::getInstance()->get(DeploymentConfig::class))
-            ->get('catalog_export/unlimited_memory_budget', $this->unlimitedMemoryBudget);
+        $memoryBudget = $this->deploymentConfig->get(
+            'catalog_export/unlimited_memory_budget',
+            $this->unlimitedMemoryBudget
+        );
         $memoryBudget = is_int($memoryBudget) || is_string($memoryBudget)
             ? filter_var($memoryBudget, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
             : false;
