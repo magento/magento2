@@ -158,6 +158,7 @@ class AdvancedPricing extends \Magento\CatalogImportExport\Model\Export\Product
             null,
             null,
             500000.0,
+            null,
             $unlimitedMemoryBudget
         );
     }

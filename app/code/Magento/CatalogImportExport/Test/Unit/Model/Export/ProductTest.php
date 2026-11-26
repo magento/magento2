@@ -285,8 +285,8 @@ class ProductTest extends TestCase
             [],
             $this->filter,
             $this->stockConfiguration,
-            $deploymentConfig,
             500000.0,
+            $deploymentConfig,
             null
         );
         $this->setPropertyValue($this->product, 'metadataPool', $this->metadataPool);

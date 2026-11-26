@@ -538,8 +538,8 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * @param array $dateAttrCodes
      * @param ProductFilterInterface|null $filter
      * @param StockConfigurationInterface|null $stockConfiguration
-     * @param DeploymentConfig|null $deploymentConfig
      * @param float $estimatedMemoryPerProduct
+     * @param DeploymentConfig|null $deploymentConfig
      * @param int|null $unlimitedMemoryBudget
      * @throws \Magento\Framework\Exception\LocalizedException
      */
@@ -563,8 +563,8 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
         array $dateAttrCodes = [],
         ?ProductFilterInterface $filter = null,
         ?StockConfigurationInterface $stockConfiguration = null,
-        ?DeploymentConfig $deploymentConfig = null,
         float $estimatedMemoryPerProduct = 500000.0,
+        ?DeploymentConfig $deploymentConfig = null,
         ?int $unlimitedMemoryBudget = null
     ) {
         $this->_entityCollectionFactory = $collectionFactory;
