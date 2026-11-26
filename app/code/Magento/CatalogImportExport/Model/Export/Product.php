@@ -1030,7 +1030,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
             memory_get_usage(true)
         );
         $memoryPerProduct = $this->getEstimatedMemoryPerProductBytes();
-        [$itemsPerPage, $availableMemory] = $this->calculateItemsPerPageFromMemory($memoryPerProduct);
+        [$itemsPerPage, $availableMemory] = $this->calculateItemsPerPageFromAvailableMemory($memoryPerProduct);
         if ($isUnlimitedMemoryLimit && $itemsPerPage < 1) {
             throw new \Magento\Framework\Exception\LocalizedException(
                 __('The export memory budget is too small for the current workload. Increase the configured budget.')
@@ -1146,7 +1146,7 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
      * @param int $memoryPerProduct
      * @return array
      */
-    private function calculateItemsPerPageFromMemory(int $memoryPerProduct): array
+    private function calculateItemsPerPageFromAvailableMemory(int $memoryPerProduct): array
     {
         $availableMemory = max(0, $this->currentMaxAllowedMemoryUsage - $this->currentMemoryUsage);
         $itemsPerPage = (int)floor($availableMemory / $memoryPerProduct);
