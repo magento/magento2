@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\MessageQueue\Test\Unit\Model\Cron;
 
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\MessageQueue\ConnectionTypeResolver;
@@ -110,7 +111,8 @@ class ConsumersRunnerTest extends TestCase
             $this->connectionTypeResolver,
             $this->loggerMock,
             $this->checkIsAvailableMessagesMock,
-            $this->processFactoryMock
+            $this->processFactoryMock,
+            $this->createMock(ManagerInterface::class)
         );
     }
 
@@ -506,6 +508,10 @@ class ConsumersRunnerTest extends TestCase
         $this->processFactoryMock->expects($this->exactly(2))->method('create')->willReturnCallback(
             function (array $data) use ($processes): Process {
                 $name = $data['command'][3];
+                $this->assertMatchesRegularExpression(
+                    '/^[a-f0-9]{32}$/',
+                    $data['env']['MAGENTO_CONSUMER_RUN_ID']
+                );
                 $this->assertSame(
                     [
                         'command' => [
@@ -518,6 +524,10 @@ class ConsumersRunnerTest extends TestCase
                         ],
                         'cwd' => BP,
                         'timeout' => null,
+                        'env' => [
+                            'MAGENTO_CONSUMER_NAME' => $name,
+                            'MAGENTO_CONSUMER_RUN_ID' => $data['env']['MAGENTO_CONSUMER_RUN_ID'],
+                        ],
                     ],
                     $data
                 );
