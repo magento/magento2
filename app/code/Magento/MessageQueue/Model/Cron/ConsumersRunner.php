@@ -82,6 +82,9 @@ class ConsumersRunner
      */
     private ProcessFactory $processFactory;
 
+    /**
+     * @var ManagerInterface
+     */
     private ManagerInterface $eventManager;
 
     /**
@@ -96,6 +99,7 @@ class ConsumersRunner
      * @param CheckIsAvailableMessagesInQueue $checkIsAvailableMessages
      * @param ProcessFactory|null $processFactory
      * @param ManagerInterface|null $eventManager
+     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
         PhpExecutableFinder $phpExecutableFinder,

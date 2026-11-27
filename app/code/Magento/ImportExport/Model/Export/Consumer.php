@@ -20,6 +20,10 @@ use Magento\Framework\Notification\NotifierInterface;
 
 /**
  * Consumer for export message.
+ *
+ * Keep the existing constructor contract while coordinating tracked and legacy exports.
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class Consumer
 {
@@ -53,8 +57,14 @@ class Consumer
      */
     private $fileInfo;
 
+    /**
+     * @var Attempt
+     */
     private Attempt $attempt;
 
+    /**
+     * @var Escaper
+     */
     private Escaper $escaper;
 
     /**

@@ -12,10 +12,21 @@ use Magento\ImportExport\Model\Export\Attempt;
 
 class ExportHeartbeat
 {
+    /**
+     * @param Attempt $attempt
+     */
     public function __construct(private readonly Attempt $attempt)
     {
     }
 
+    /**
+     * Keep the plugin signature while tracking activity independently of row contents.
+     *
+     * @param Csv $subject
+     * @param array $row
+     * @return void
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     */
     public function beforeWriteRow(Csv $subject, array $row): void
     {
         $this->attempt->heartbeat();

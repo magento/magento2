@@ -13,10 +13,19 @@ use Magento\ImportExport\Model\Export\Attempt;
 
 class ExportConsumerStopped implements ObserverInterface
 {
+    /**
+     * @param Attempt $attempt
+     */
     public function __construct(private readonly Attempt $attempt)
     {
     }
 
+    /**
+     * Reconcile only the terminated export consumer.
+     *
+     * @param Observer $observer
+     * @return void
+     */
     public function execute(Observer $observer): void
     {
         if ($observer->getEvent()->getConsumerName() === 'exportProcessor') {

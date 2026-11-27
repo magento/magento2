@@ -15,12 +15,26 @@ use Magento\ImportExport\Model\Export\Attempt;
 
 class CaptureExportIdentity
 {
+    /**
+     * @param Attempt $attempt
+     * @param ConfigInterface $consumerConfig
+     */
     public function __construct(
         private readonly Attempt $attempt,
         private readonly ConfigInterface $consumerConfig
     ) {
     }
 
+    /**
+     * Capture native export lock ownership without changing other consumers.
+     *
+     * @param MessageController $subject
+     * @param callable $proceed
+     * @param EnvelopeInterface $envelope
+     * @param string $consumerName
+     * @return mixed
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     */
     public function aroundLock(
         MessageController $subject,
         callable $proceed,

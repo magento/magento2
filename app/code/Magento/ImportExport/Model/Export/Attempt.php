@@ -18,16 +18,39 @@ use Magento\ImportExport\Api\Data\LocalizedExportInfoInterface;
 use Magento\ImportExport\Model\ResourceModel\Export\Attempt as AttemptResource;
 use Psr\Log\LoggerInterface;
 
+/**
+ * Keep lifecycle operations together to preserve process-local ownership context.
+ *
+ * @SuppressWarnings(PHPMD.TooManyPublicMethods)
+ */
 class Attempt
 {
     public const RUN_TOKEN_ENV = 'MAGENTO_CONSUMER_RUN_ID';
     private const HEARTBEAT_INTERVAL = 30;
     private const UNCONFIRMED_INTERVAL = 600;
 
+    /**
+     * @var array|null
+     */
     private ?array $pending = null;
+
+    /**
+     * @var array|null
+     */
     private ?array $current = null;
+
+    /**
+     * @var float
+     */
     private float $nextHeartbeat = 0;
 
+    /**
+     * @param AttemptResource $resource
+     * @param Filesystem $filesystem
+     * @param NotifierInterface $notifier
+     * @param LoggerInterface $logger
+     * @param Escaper $escaper
+     */
     public function __construct(
         private readonly AttemptResource $resource,
         private readonly Filesystem $filesystem,
@@ -37,16 +60,39 @@ class Attempt
     ) {
     }
 
+    /**
+     * Build the durable identity of a transport delivery.
+     *
+     * @param string $connection
+     * @param string $queue
+     * @param string $messageId
+     * @return string
+     */
     public function identity(string $connection, string $queue, string $messageId): string
     {
         return hash('sha256', $connection . "\0" . $queue . "\0" . $messageId);
     }
 
+    /**
+     * Check whether a delivery has already been claimed.
+     *
+     * @param string $identity
+     * @return bool
+     */
     public function exists(string $identity): bool
     {
         return $this->resource->find($identity) !== null;
     }
 
+    /**
+     * Retain the native lock identity until the export handler starts.
+     *
+     * @param string $identity
+     * @param string $messageId
+     * @param int $lockId
+     * @param string $messageCode
+     * @return void
+     */
     public function capture(string $identity, string $messageId, int $lockId, string $messageCode): void
     {
         $this->pending = [
@@ -57,6 +103,12 @@ class Attempt
         ];
     }
 
+    /**
+     * Claim captured deliveries without changing untracked export behavior.
+     *
+     * @param LocalizedExportInfoInterface $exportInfo
+     * @return bool
+     */
     public function start(LocalizedExportInfoInterface $exportInfo): bool
     {
         if ($this->pending === null) {
@@ -65,6 +117,7 @@ class Attempt
         $data = $this->pending;
         $this->pending = null;
         $token = bin2hex(random_bytes(16));
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction -- Inherit the token from the managed child environment.
         $runToken = (string)getenv(self::RUN_TOKEN_ENV);
         $data += [
             'owner_token' => $token,
@@ -85,6 +138,12 @@ class Attempt
         return true;
     }
 
+    /**
+     * Get the staging path only for the current attempt's filename.
+     *
+     * @param string $fileName
+     * @return string|null
+     */
     public function temporaryPath(string $fileName): ?string
     {
         return $this->current !== null && $this->current['file_name'] === $fileName
@@ -92,6 +151,11 @@ class Attempt
             : null;
     }
 
+    /**
+     * Refresh activity at the bounded heartbeat interval.
+     *
+     * @return void
+     */
     public function heartbeat(): void
     {
         if ($this->current === null || microtime(true) < $this->nextHeartbeat) {
@@ -101,6 +165,11 @@ class Attempt
         $this->nextHeartbeat = microtime(true) + self::HEARTBEAT_INTERVAL;
     }
 
+    /**
+     * Persist publication intent before renaming output.
+     *
+     * @return void
+     */
     public function publishing(): void
     {
         if ($this->current !== null) {
@@ -109,6 +178,11 @@ class Attempt
         }
     }
 
+    /**
+     * Persist successful publication before notifying Admin.
+     *
+     * @return void
+     */
     public function succeeded(): void
     {
         if ($this->current !== null) {
@@ -118,6 +192,11 @@ class Attempt
         }
     }
 
+    /**
+     * Preserve publication uncertainty when recording a failed operation.
+     *
+     * @return void
+     */
     public function failed(): void
     {
         if ($this->current === null || $this->current['state'] === 'succeeded') {
@@ -132,12 +211,23 @@ class Attempt
         $this->notify($this->current['attempt_id']);
     }
 
+    /**
+     * Clear process-local context before the next delivery.
+     *
+     * @return void
+     */
     public function clear(): void
     {
         $this->pending = null;
         $this->current = null;
     }
 
+    /**
+     * Reconcile a managed run only after confirmed worker termination.
+     *
+     * @param string $runToken
+     * @return void
+     */
     public function stopped(string $runToken): void
     {
         if (!preg_match('/\A[0-9a-f]{32}\z/', $runToken)) {
@@ -155,6 +245,11 @@ class Attempt
         }
     }
 
+    /**
+     * Process bounded pending notification and cleanup batches.
+     *
+     * @return void
+     */
     public function reconcile(): void
     {
         $cutoff = gmdate('Y-m-d H:i:s', time() - self::UNCONFIRMED_INTERVAL);
@@ -166,6 +261,13 @@ class Attempt
         }
     }
 
+    /**
+     * Update state only while this worker retains ownership.
+     *
+     * @param array $data
+     * @param array $states
+     * @return void
+     */
     private function updateOwned(array $data, array $states): void
     {
         $count = $this->resource->update(
@@ -182,6 +284,12 @@ class Attempt
         }
     }
 
+    /**
+     * Serialize notification delivery with its persisted outcome marker.
+     *
+     * @param string $identity
+     * @return void
+     */
     private function notify(string $identity): void
     {
         try {
@@ -228,6 +336,12 @@ class Attempt
         }
     }
 
+    /**
+     * Release owned artifacts only when worker and storage safety are established.
+     *
+     * @param string $identity
+     * @return void
+     */
     private function cleanup(string $identity): void
     {
         try {
