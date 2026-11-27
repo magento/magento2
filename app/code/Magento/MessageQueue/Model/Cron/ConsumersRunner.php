@@ -7,6 +7,7 @@ namespace Magento\MessageQueue\Model\Cron;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\MessageQueue\ConnectionTypeResolver;
 use Magento\Framework\MessageQueue\Consumer\Config\ConsumerConfigItemInterface;
 use Magento\Framework\ShellInterface;
@@ -81,6 +82,8 @@ class ConsumersRunner
      */
     private ProcessFactory $processFactory;
 
+    private ManagerInterface $eventManager;
+
     /**
      * @param PhpExecutableFinder $phpExecutableFinder The executable finder specifically designed
      *        for the PHP executable
@@ -92,6 +95,7 @@ class ConsumersRunner
      * @param LoggerInterface $logger Logger
      * @param CheckIsAvailableMessagesInQueue $checkIsAvailableMessages
      * @param ProcessFactory|null $processFactory
+     * @param ManagerInterface|null $eventManager
      */
     public function __construct(
         PhpExecutableFinder $phpExecutableFinder,
@@ -102,7 +106,8 @@ class ConsumersRunner
         ?ConnectionTypeResolver $mqConnectionTypeResolver = null,
         ?LoggerInterface $logger = null,
         ?CheckIsAvailableMessagesInQueue $checkIsAvailableMessages = null,
-        ?ProcessFactory $processFactory = null
+        ?ProcessFactory $processFactory = null,
+        ?ManagerInterface $eventManager = null
     ) {
         $this->phpExecutableFinder = $phpExecutableFinder;
         $this->consumerConfig = $consumerConfig;
@@ -117,6 +122,8 @@ class ConsumersRunner
             ?: ObjectManager::getInstance()->get(CheckIsAvailableMessagesInQueue::class);
         $this->processFactory = $processFactory
             ?: ObjectManager::getInstance()->get(ProcessFactory::class);
+        $this->eventManager = $eventManager
+            ?: ObjectManager::getInstance()->get(ManagerInterface::class);
     }
 
     /**
@@ -227,6 +234,20 @@ class ConsumersRunner
             } catch (\Throwable $exception) {
                 $failure ??= $exception;
             }
+            try {
+                if ($process->isTerminated()) {
+                    $environment = $process->getEnv();
+                    $this->eventManager->dispatch(
+                        'consumer_process_terminated',
+                        [
+                            'consumer_name' => $environment['MAGENTO_CONSUMER_NAME'],
+                            'run_token' => $environment['MAGENTO_CONSUMER_RUN_ID'],
+                        ]
+                    );
+                }
+            } catch (\Throwable $exception) {
+                $failure ??= $exception;
+            }
         }
 
         if ($failure !== null) {
@@ -257,7 +278,15 @@ class ConsumersRunner
         }
 
         $command = array_merge([$php, BP . '/bin/magento', 'queue:consumers:start'], $arguments);
-        $process = $this->processFactory->create(['command' => $command, 'cwd' => BP, 'timeout' => null]);
+        $process = $this->processFactory->create([
+            'command' => $command,
+            'cwd' => BP,
+            'timeout' => null,
+            'env' => [
+                'MAGENTO_CONSUMER_NAME' => $arguments[0],
+                'MAGENTO_CONSUMER_RUN_ID' => bin2hex(random_bytes(16)),
+            ],
+        ]);
         $process->disableOutput();
         $process->start();
         $processes[] = $process;

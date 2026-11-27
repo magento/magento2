@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\ImportExport\Model\Export;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\Escaper;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Filesystem;
@@ -52,6 +53,10 @@ class Consumer
      */
     private $fileInfo;
 
+    private Attempt $attempt;
+
+    private Escaper $escaper;
+
     /**
      * Consumer constructor.
      * @param \Psr\Log\LoggerInterface $logger
@@ -59,19 +64,25 @@ class Consumer
      * @param Filesystem $filesystem
      * @param NotifierInterface $notifier
      * @param FileInfo|null $fileInfo
+     * @param Attempt|null $attempt
+     * @param Escaper|null $escaper
      */
     public function __construct(
         \Psr\Log\LoggerInterface $logger,
         ExportManagementInterface $exportManager,
         Filesystem $filesystem,
         NotifierInterface $notifier,
-        ?FileInfo $fileInfo = null
+        ?FileInfo $fileInfo = null,
+        ?Attempt $attempt = null,
+        ?Escaper $escaper = null
     ) {
         $this->logger = $logger;
         $this->exportManager = $exportManager;
         $this->filesystem = $filesystem;
         $this->notifier = $notifier;
         $this->fileInfo = $fileInfo ?? ObjectManager::getInstance()->get(FileInfo::class);
+        $this->attempt = $attempt ?? ObjectManager::getInstance()->get(Attempt::class);
+        $this->escaper = $escaper ?? ObjectManager::getInstance()->get(Escaper::class);
     }
 
     /**
@@ -82,26 +93,55 @@ class Consumer
      */
     public function process(LocalizedExportInfoInterface $exportInfo)
     {
+        $tracked = $this->attempt->start($exportInfo);
+        $fileName = '';
         try {
             $fileName = $exportInfo->getFileName();
             $data = $this->exportManager->export($exportInfo);
             $directory = $this->filesystem->getDirectoryWrite(DirectoryList::VAR_IMPORT_EXPORT);
             if ($data !== self::RESULT_WRITTEN_TO_FILE) {
-                $directory->writeFile('export/' . $fileName, $data);
+                if ($tracked) {
+                    $directory->writeFile($this->fileInfo->getInProgressFilePath($fileName), $data);
+                    $this->publishFile($directory, $fileName);
+                } else {
+                    $directory->writeFile('export/' . $fileName, $data);
+                }
             } else {
                 $this->publishFile($directory, $fileName);
             }
 
-            $this->notifier->addMajor(
-                __('Your export file is ready'),
-                __('You can pick up your file at export main page')
-            );
+            if ($tracked) {
+                $this->attempt->succeeded();
+            } else {
+                $this->notifier->addNotice(
+                    __('Your export file is ready'),
+                    __(
+                        'The export file "%1" is ready on the Export page.',
+                        $this->escaper->escapeHtml($fileName)
+                    )
+                );
+            }
         } catch (LocalizedException | FileSystemException $exception) {
-            $this->notifier->addCritical(
-                __('Error during export process occurred'),
-                __('Error during export process occurred. Please check logs for detail')
-            );
+            if ($tracked) {
+                $this->attempt->failed();
+            } else {
+                $this->notifier->addCritical(
+                    __('Error during export process occurred'),
+                    __(
+                        'The export "%1" did not complete. Start a new export. '
+                        . 'If the problem continues, ask your system administrator to check the logs.',
+                        $this->escaper->escapeHtml($fileName)
+                    )
+                );
+            }
             $this->logger->critical('Something went wrong while export process. ' . $exception->getMessage());
+        } catch (\Throwable $exception) {
+            if ($tracked) {
+                $this->attempt->failed();
+            }
+            throw $exception;
+        } finally {
+            $this->attempt->clear();
         }
     }
 
@@ -122,6 +162,7 @@ class Consumer
             throw new LocalizedException(__('Export file was not created.'));
         }
 
+        $this->attempt->publishing();
         $directory->renameFile($inProgressFilePath, $targetFilePath);
     }
 }
