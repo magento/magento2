@@ -6,51 +6,57 @@
 declare(strict_types=1);
 
 use Magento\Authorization\Model\Acl\Role\Group;
+use Magento\Authorization\Model\ResourceModel\Role as RoleResource;
+use Magento\Authorization\Model\ResourceModel\Rules as RulesResource;
+use Magento\Authorization\Model\RoleFactory;
+use Magento\Authorization\Model\RulesFactory;
 use Magento\Authorization\Model\UserContextInterface;
 use Magento\TestFramework\Helper\Bootstrap;
-use Magento\Authorization\Model\RoleFactory;
-use Magento\Authorization\Model\ResourceModel\Role as RoleResource;
-use Magento\Authorization\Model\RulesFactory;
-use Magento\Authorization\Model\ResourceModel\Rules as RulesResource;
-use Magento\User\Model\User;
 use Magento\User\Model\ResourceModel\User as UserResource;
+use Magento\User\Model\User;
 
 /**
- * Create admin role with needed ACL
+ * Admin users used by the Login as Customer REST API tests:
+ * - TestAdminLoginAsCustomer: API caller allowed to exchange and revoke secrets
+ * - TestAdminLoginAsCustomerNoAcl: API caller without the Login as Customer API resources
+ * - TestAdminImpersonator: admin the secrets are issued for, allowed to login as customer
  */
-$role = Bootstrap::getObjectManager()->get(RoleFactory::class)->create();
-$role->setName('login_as_customer_api_role');
-$role->setData('role_name', $role->getName());
-$role->setRoleType(Group::ROLE_TYPE);
-$role->setUserType((string)UserContextInterface::USER_TYPE_ADMIN);
+$objectManager = Bootstrap::getObjectManager();
+$users = [
+    'TestAdminLoginAsCustomer' => [
+        'role' => 'login_as_customer_api_role',
+        'resources' => ['Magento_LoginAsCustomerApi::token', 'Magento_LoginAsCustomerApi::delete'],
+    ],
+    'TestAdminLoginAsCustomerNoAcl' => [
+        'role' => 'login_as_customer_api_no_acl_role',
+        'resources' => ['Magento_Customer::customer'],
+    ],
+    'TestAdminImpersonator' => [
+        'role' => 'login_as_customer_impersonator_role',
+        'resources' => ['Magento_LoginAsCustomer::login'],
+    ],
+];
 
-/** @var RoleResource $roleResource */
-$roleResource = Bootstrap::getObjectManager()->get(RoleResource::class);
-$roleResource->save($role);
+foreach ($users as $username => $config) {
+    $role = $objectManager->get(RoleFactory::class)->create();
+    $role->setName($config['role']);
+    $role->setData('role_name', $config['role']);
+    $role->setRoleType(Group::ROLE_TYPE);
+    $role->setUserType((string)UserContextInterface::USER_TYPE_ADMIN);
+    $objectManager->get(RoleResource::class)->save($role);
 
-/**
- * ACL rule: allow access to API token generation
- */
-$rules = Bootstrap::getObjectManager()->get(RulesFactory::class)->create();
-$rules->setRoleId($role->getId());
-$rules->setResources(['Magento_LoginAsCustomerApi::token']);
+    $rules = $objectManager->get(RulesFactory::class)->create();
+    $rules->setRoleId($role->getId());
+    $rules->setResources($config['resources']);
+    $objectManager->get(RulesResource::class)->saveRel($rules);
 
-/** @var RulesResource $rulesResource */
-$rulesResource = Bootstrap::getObjectManager()->get(RulesResource::class);
-$rulesResource->saveRel($rules);
-
-/**
- * Create admin user
- */
-$user = Bootstrap::getObjectManager()->create(User::class);
-$user->setUsername('TestAdminLoginAsCustomer')
-    ->setFirstname('John')
-    ->setLastname('Doe')
-    ->setEmail('testAdminLoginAsCustomer@example.com')
-    ->setPassword(\Magento\TestFramework\Bootstrap::ADMIN_PASSWORD)
-    ->setIsActive(1)
-    ->setRoleId($role->getId());
-
-/** @var UserResource $userResource */
-$userResource = Bootstrap::getObjectManager()->get(UserResource::class);
-$userResource->save($user);
+    $user = $objectManager->create(User::class);
+    $user->setUsername($username)
+        ->setFirstname('John')
+        ->setLastname('Doe')
+        ->setEmail(strtolower($username) . '@example.com')
+        ->setPassword(\Magento\TestFramework\Bootstrap::ADMIN_PASSWORD)
+        ->setIsActive(1)
+        ->setRoleId($role->getId());
+    $objectManager->get(UserResource::class)->save($user);
+}

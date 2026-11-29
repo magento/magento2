@@ -5,38 +5,37 @@
  */
 declare(strict_types=1);
 
-use Magento\Authorization\Model\RoleFactory;
-use Magento\Authorization\Model\Role;
-use Magento\TestFramework\Helper\Bootstrap;
-use Magento\User\Model\User;
-use Magento\Authorization\Model\RulesFactory;
-use Magento\Authorization\Model\Rules;
 use Magento\Authorization\Model\ResourceModel\Role as RoleResource;
-use Magento\Authorization\Model\ResourceModel\Rules as RulesResource;
+use Magento\Authorization\Model\RoleFactory;
+use Magento\Framework\App\ResourceConnection;
+use Magento\TestFramework\Helper\Bootstrap;
 use Magento\User\Model\ResourceModel\User as UserResource;
+use Magento\User\Model\User;
 
-//Deleting the user and the role.
-/** @var User $user */
-$user = Bootstrap::getObjectManager()->create(User::class);
-$user->load('TestAdminLoginAsCustomer', 'username');
+$objectManager = Bootstrap::getObjectManager();
+$users = [
+    'TestAdminLoginAsCustomer' => 'login_as_customer_api_role',
+    'TestAdminLoginAsCustomerNoAcl' => 'login_as_customer_api_no_acl_role',
+    'TestAdminImpersonator' => 'login_as_customer_impersonator_role',
+];
 
-/** @var UserResource $userResource */
-$userResource = Bootstrap::getObjectManager()->get(UserResource::class);
-$userResource->delete($user);
+$resourceConnection = $objectManager->get(ResourceConnection::class);
+foreach ($users as $username => $roleName) {
+    /** @var User $user */
+    $user = $objectManager->create(User::class);
+    $user->load($username, 'username');
+    if ($user->getId()) {
+        $resourceConnection->getConnection()->delete(
+            $resourceConnection->getTableName('login_as_customer'),
+            ['admin_id = ?' => (int)$user->getId()]
+        );
+        $objectManager->get(UserResource::class)->delete($user);
+    }
 
-/** @var Role $role */
-$role = Bootstrap::getObjectManager()->get(RoleFactory::class)->create();
-$role->load('login_as_customer_api_role', 'role_name');
-
-
-/** @var Rules $rules */
-$rules = Bootstrap::getObjectManager()->get(RulesFactory::class)->create();
-$rules->load($role->getId(), 'role_id');
-
-/** @var RulesResource $rulesResource */
-$rulesResource = Bootstrap::getObjectManager()->get(RulesResource::class);
-$rulesResource->delete($rules);
-
-/** @var RoleResource $roleResource */
-$roleResource = Bootstrap::getObjectManager()->get(RoleResource::class);
-$roleResource->delete($role);
+    // Deleting the role cascades to its authorization rules.
+    $role = $objectManager->get(RoleFactory::class)->create();
+    $role->load($roleName, 'role_name');
+    if ($role->getId()) {
+        $objectManager->get(RoleResource::class)->delete($role);
+    }
+}
