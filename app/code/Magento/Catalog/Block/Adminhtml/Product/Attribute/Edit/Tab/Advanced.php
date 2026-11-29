@@ -7,7 +7,7 @@
 namespace Magento\Catalog\Block\Adminhtml\Product\Attribute\Edit\Tab;
 
 use Magento\Backend\Block\Widget\Form\Generic;
-use Magento\Catalog\Model\Attribute\Source\ApplyTo;
+use Magento\Catalog\Model\Product\Type as ProductType;
 use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
 use Magento\Config\Model\Config\Source\Yesno;
 use Magento\Eav\Block\Adminhtml\Attribute\PropertyLocker;
@@ -46,9 +46,9 @@ class Advanced extends Generic
     private $propertyLocker;
 
     /**
-     * @var ApplyTo
+     * @var ProductType
      */
-    private $applyTo;
+    private $productType;
 
     /**
      * @param \Magento\Backend\Block\Template\Context $context
@@ -58,7 +58,7 @@ class Advanced extends Generic
      * @param Data $eavData
      * @param array $disableScopeChangeList
      * @param array $data
-     * @param ApplyTo|null $applyTo
+     * @param ProductType|null $productType
      */
     public function __construct(
         \Magento\Backend\Block\Template\Context $context,
@@ -68,12 +68,12 @@ class Advanced extends Generic
         Data $eavData,
         array $disableScopeChangeList = [],
         array $data = [],
-        ?ApplyTo $applyTo = null
+        ?ProductType $productType = null
     ) {
         $this->_yesNo = $yesNo;
         $this->_eavData = $eavData;
         $this->disableScopeChangeList = $disableScopeChangeList;
-        $this->applyTo = $applyTo ?? ObjectManager::getInstance()->get(ApplyTo::class);
+        $this->productType = $productType ?? ObjectManager::getInstance()->get(ProductType::class);
         parent::__construct($context, $registry, $formFactory, $data);
     }
 
@@ -244,7 +244,7 @@ class Advanced extends Generic
                 'name' => 'apply_to',
                 'label' => __('Apply To'),
                 'title' => __('Apply To'),
-                'values' => $this->applyTo->toOptionArray(),
+                'values' => $this->productType->toOptionArray(),
                 'value' => $attributeObject->getApplyTo()
             ]
         );

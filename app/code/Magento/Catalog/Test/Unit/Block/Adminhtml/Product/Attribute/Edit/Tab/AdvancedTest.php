@@ -8,7 +8,7 @@ declare(strict_types=1);
 namespace Magento\Catalog\Test\Unit\Block\Adminhtml\Product\Attribute\Edit\Tab;
 
 use Magento\Catalog\Block\Adminhtml\Product\Attribute\Edit\Tab\Advanced;
-use Magento\Catalog\Model\Attribute\Source\ApplyTo;
+use Magento\Catalog\Model\Product\Type as ProductType;
 use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
 use Magento\Config\Model\Config\Source\Yesno;
 use Magento\Directory\Helper\Data as DirectoryHelper;
@@ -79,9 +79,9 @@ class AdvancedTest extends TestCase
     protected $propertyLocker;
 
     /**
-     * @var ApplyTo|MockObject
+     * @var ProductType|MockObject
      */
-    protected $applyTo;
+    protected $productType;
 
     /**
      * @inheritdoc
@@ -108,8 +108,8 @@ class AdvancedTest extends TestCase
         $this->eavData = $this->createMock(EavHelper::class);
         $this->filesystem = $this->createMock(Filesystem::class);
         $this->propertyLocker = $this->createMock(PropertyLocker::class);
-        $this->applyTo = $this->createMock(ApplyTo::class);
-        $this->applyTo->method('toOptionArray')
+        $this->productType = $this->createMock(ProductType::class);
+        $this->productType->method('toOptionArray')
             ->willReturn([['value' => 'simple', 'label' => 'Simple Product']]);
 
         $this->block = $objectManager->getObject(
@@ -122,7 +122,7 @@ class AdvancedTest extends TestCase
                 'eavData' => $this->eavData,
                 'filesystem' => $this->filesystem,
                 'propertyLocker' => $this->propertyLocker,
-                'applyTo' => $this->applyTo,
+                'productType' => $this->productType,
             ]
         );
     }
