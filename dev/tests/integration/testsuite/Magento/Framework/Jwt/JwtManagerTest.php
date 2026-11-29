@@ -18,6 +18,7 @@ use Magento\Framework\Jwt\Header\Critical;
 use Magento\Framework\Jwt\Header\KeyId;
 use Magento\Framework\Jwt\Header\PrivateHeaderParameter;
 use Magento\Framework\Jwt\Header\PublicHeaderParameter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Framework\Jwt\Jwe\Jwe;
 use Magento\Framework\Jwt\Jwe\JweEncryptionJwks;
 use Magento\Framework\Jwt\Jwe\JweEncryptionSettingsInterface;
@@ -36,6 +37,14 @@ use Magento\Framework\Jwt\Unsecured\UnsecuredJwtInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Creates and reads JWTs of all supported types
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
+ * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+ * @SuppressWarnings(PHPMD.NPathComplexity)
+ * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
+ */
 class JwtManagerTest extends TestCase
 {
     /**
@@ -58,9 +67,8 @@ class JwtManagerTest extends TestCase
      * @param EncryptionSettingsInterface $encryption
      * @param EncryptionSettingsInterface[] $readEncryption
      * @return void
-     *
-     * @dataProvider getTokenVariants
      */
+    #[DataProvider('getTokenVariants')]
     public function testCreateRead(
         JwtInterface $jwt,
         EncryptionSettingsInterface $encryption,
@@ -147,7 +155,6 @@ class JwtManagerTest extends TestCase
             }
             $this->verifyAgainstHeaders($jwt->getProtectedHeaders(), $recreated->getProtectedHeaders()[0]);
         }
-
     }
 
     public static function getTokenVariants(): array
@@ -727,9 +734,8 @@ class JwtManagerTest extends TestCase
      * @param JwtInterface $tokenData
      * @param EncryptionSettingsInterface $settings
      * @return void
-     *
-     * @dataProvider getJwtsForHeaders
      */
+    #[DataProvider('getJwtsForHeaders')]
     public function testReadHeaders(JwtInterface $tokenData, EncryptionSettingsInterface $settings): void
     {
         $token = $this->manager->create($tokenData, $settings);
@@ -997,7 +1003,6 @@ class JwtManagerTest extends TestCase
         if (!openssl_pkey_export($rsaPrivateResource, $rsaPrivate, 'pass')) {
             throw new \RuntimeException('Failed to read RSA private key');
         }
-        self::freeResource($rsaPrivateResource);
 
         return [$rsaPrivate, $rsaPublic];
     }
@@ -1024,23 +1029,10 @@ class JwtManagerTest extends TestCase
             if (!openssl_pkey_export($privateResource, $esPrivate, 'pass')) {
                 throw new \RuntimeException('Failed to read EC private key');
             }
-            self::freeResource($privateResource);
             $ecKeys[$bits] = [$esPrivate, $esPublic];
             unset($privateResource, $esPublic, $esPrivate);
         }
 
         return $ecKeys;
-    }
-
-    /**
-     * @param mixed $resource
-     *
-     * @return void
-     */
-    private static function freeResource($resource): void
-    {
-        if (\is_resource($resource) && (version_compare(PHP_VERSION, '8.0') < 0)) {
-            openssl_free_key($resource);
-        }
     }
 }

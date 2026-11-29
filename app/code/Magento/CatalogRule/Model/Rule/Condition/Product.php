@@ -27,16 +27,20 @@ class Product extends \Magento\Rule\Model\Condition\Product\AbstractProduct
         }
 
         $oldAttrValue = $model->getData($attrCode);
-        if ($oldAttrValue === null) {
-            if ($this->getOperator() === '<=>') {
-                return true;
-            }
-            return false;
-        }
 
         $this->_setAttributeValue($model);
 
-        $result = $this->validateAttribute($model->getData($attrCode));
+        $attrValue = $model->getData($attrCode);
+        if ($attrValue === null) {
+            if ($this->getOperator() === '<=>') {
+                $this->_restoreOldAttrValue($model, $oldAttrValue);
+                return true;
+            }
+            $this->_restoreOldAttrValue($model, $oldAttrValue);
+            return false;
+        }
+
+        $result = $this->validateAttribute($attrValue);
         $this->_restoreOldAttrValue($model, $oldAttrValue);
 
         return (bool)$result;
@@ -76,11 +80,13 @@ class Product extends \Magento\Rule\Model\Condition\Product\AbstractProduct
 
         $productValues  = $this->_entityAttributeValues[$model->getId()];
 
-        if (!isset($productValues[$storeId]) && !isset($productValues[$defaultStoreId])) {
+        if (!array_key_exists($storeId, $productValues) && !array_key_exists($defaultStoreId, $productValues)) {
             return $this;
         }
 
-        $value = isset($productValues[$storeId]) ? $productValues[$storeId] : $productValues[$defaultStoreId];
+        $value = array_key_exists($storeId, $productValues)
+            ? $productValues[$storeId]
+            : $productValues[$defaultStoreId];
 
         $value = $this->_prepareDatetimeValue($value, $model);
         $value = $this->_prepareMultiselectValue($value, $model);
@@ -122,7 +128,7 @@ class Product extends \Magento\Rule\Model\Condition\Product\AbstractProduct
     {
         $attribute = $model->getResource()->getAttribute($this->getAttribute());
         if ($attribute && $attribute->getFrontendInput() == 'multiselect') {
-            $value = strlen($value) ? explode(',', $value) : [];
+            $value = strlen((string) $value) ? explode(',', $value) : [];
         }
 
         return $value;

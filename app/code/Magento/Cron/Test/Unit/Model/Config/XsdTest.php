@@ -9,6 +9,7 @@ namespace Magento\Cron\Test\Unit\Model\Config;
 
 use Magento\Framework\Config\Dom;
 use Magento\Framework\Config\Dom\UrnResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class XsdTest extends TestCase
@@ -20,17 +21,14 @@ class XsdTest extends TestCase
 
     protected function setUp(): void
     {
-        if (!function_exists('libxml_set_external_entity_loader')) {
-            $this->markTestSkipped('Skipped on HHVM. Will be fixed in MAGETWO-45033');
-        }
         $urnResolver = new UrnResolver();
         $this->_xsdFile = $urnResolver->getRealPath('urn:magento:module:Magento_Cron:etc/crontab.xsd');
     }
 
     /**
      * @param string $xmlFile
-     * @dataProvider validXmlFileDataProvider
      */
+    #[DataProvider('validXmlFileDataProvider')]
     public function testValidXmlFile($xmlFile)
     {
         $dom = new \DOMDocument();
@@ -52,8 +50,8 @@ class XsdTest extends TestCase
     /**
      * @param string $xmlFile
      * @param array $expectedErrors
-     * @dataProvider invalidXmlFileDataProvider
      */
+    #[DataProvider('invalidXmlFileDataProvider')]
     public function testInvalidXmlFile($xmlFile, $expectedErrors)
     {
         $dom = new \DOMDocument();

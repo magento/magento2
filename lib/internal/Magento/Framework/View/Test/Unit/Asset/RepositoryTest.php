@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Framework\View\Test\Unit\Asset;
 
+use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\UrlInterface;
@@ -24,6 +25,8 @@ use Magento\Framework\View\Design\ThemeInterface;
 use Magento\Framework\View\DesignInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 
 /**
  * Unit test for Magento\Framework\View\Asset\Repository
@@ -32,6 +35,7 @@ use PHPUnit\Framework\TestCase;
  */
 class RepositoryTest extends TestCase
 {
+    use MockCreationTrait;
     /**
      * @var Repository
      */
@@ -99,13 +103,9 @@ class RepositoryTest extends TestCase
             \Magento\Framework\ObjectManager\ObjectManager::class,
             ['create', 'get']
         );
-        $this->urlMock = $this->getMockBuilder(UrlInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
-        $this->designMock = $this->getMockBuilder(DesignInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
-        $this->themeProvider = $this->getMockForAbstractClass(ThemeProviderInterface::class);
+        $this->urlMock = $this->createMock(UrlInterface::class);
+        $this->designMock = $this->createMock(DesignInterface::class);
+        $this->themeProvider = $this->createMock(ThemeProviderInterface::class);
         $this->sourceMock = $this->getMockBuilder(Source::class)
             ->disableOriginalConstructor()
             ->getMock();
@@ -130,10 +130,10 @@ class RepositoryTest extends TestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $repositoryMapMock = $this->getMockBuilder(File::class)
-            ->addMethods(['getMap'])
-            ->disableOriginalConstructor()
-            ->getMock();
+        $repositoryMapMock = $this->createPartialMockWithReflection(
+            File::class,
+            ['getMap']
+        );
         $repositoryMapMock->method('getMap')->willReturn([]);
         $this->objectManagerMock->method('get')
             ->with(RepositoryMap::class)
@@ -185,9 +185,8 @@ class RepositoryTest extends TestCase
     /**
      * @param array $params
      * @param array $result
-     * @return void
-     * @dataProvider updateDesignParamsDataProvider
-     */
+     * @return void     */
+    #[DataProvider('updateDesignParamsDataProvider')]
     public function testUpdateDesignParams($params, $result)
     {
         if (is_callable($result['themeModel'])) {
@@ -285,7 +284,7 @@ class RepositoryTest extends TestCase
             ->method('getThemeByFullPath')
             ->willReturnArgument(0);
 
-        $fallbackContextMock = $this->getMockBuilder('Magento\Framework\View\Asset\File\FallbackContex')
+        $fallbackContextMock = $this->getMockBuilder('Magento\Framework\View\Asset\File\FallbackContext')
             ->disableOriginalConstructor()
             ->getMock();
         $this->fallbackFactoryMock
@@ -330,7 +329,7 @@ class RepositoryTest extends TestCase
      */
     public function testGetStaticViewFileContext()
     {
-        $themeMock = $this->getMockForAbstractClass(ThemeInterface::class);
+        $themeMock = $this->createMock(ThemeInterface::class);
         $this->designMock
             ->expects($this->any())
             ->method('getDesignParams')
@@ -350,7 +349,7 @@ class RepositoryTest extends TestCase
             ->method('isSecure')
             ->willReturn(false);
 
-        $fallbackContextMock = $this->getMockBuilder('Magento\Framework\View\Asset\File\FallbackContex')
+        $fallbackContextMock = $this->getMockBuilder('Magento\Framework\View\Asset\File\FallbackContext')
             ->disableOriginalConstructor()
             ->getMock();
         $this->fallbackFactoryMock
@@ -372,18 +371,39 @@ class RepositoryTest extends TestCase
         );
     }
 
+    #[DataProvider('baseUrlDataProvider')]
+    public function testFallbackContextsAreCachedByBaseUrl(string $firstUrl, string $secondUrl): void
+    {
+        $contexts = [
+            $firstUrl => $this->createStub(File\FallbackContext::class),
+            $secondUrl => $this->createStub(File\FallbackContext::class),
+        ];
+        $this->urlMock->expects($this->exactly(4))
+            ->method('getBaseUrl')
+            ->with(['_type' => UrlInterface::URL_TYPE_STATIC, '_secure' => false])
+            ->willReturnOnConsecutiveCalls($firstUrl, $secondUrl, $firstUrl, $secondUrl);
+        $this->httpMock->method('isSecure')->willReturn(false);
+        $this->fallbackFactoryMock->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnCallback(function (array $arguments) use ($contexts) {
+                $this->assertArrayHasKey($arguments['baseUrl'], $contexts);
+                return $contexts[$arguments['baseUrl']];
+            });
+
+        foreach ([$firstUrl, $secondUrl, $firstUrl, $secondUrl] as $url) {
+            $this->assertSame($contexts[$url], $this->repository->getStaticViewFileContext());
+        }
+    }
+
     /**
      * @param string $filePath
      * @param string $resultFilePath
      * @param string $module
-     * @return void
-     * @dataProvider createRelatedDataProvider
-     */
+     * @return void     */
+    #[DataProvider('createRelatedDataProvider')]
     public function testCreateRelated($filePath, $resultFilePath, $module)
     {
-        $originalContextMock = $this->getMockBuilder(ContextInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $originalContextMock = $this->createMock(ContextInterface::class);
 
         $originalAssetMock = $this->getMockBuilder(File::class)
             ->disableOriginalConstructor()
@@ -432,9 +452,7 @@ class RepositoryTest extends TestCase
      */
     public function testCreateArbitrary()
     {
-        $contextMock = $this->getMockBuilder(ContextInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $contextMock = $this->createMock(ContextInterface::class);
 
         $this->contextFactoryMock
             ->expects($this->once())
@@ -472,12 +490,59 @@ class RepositoryTest extends TestCase
         );
     }
 
+    #[DataProvider('baseUrlDataProvider')]
+    public function testFileContextsAreCachedByBaseUrl(string $firstUrl, string $secondUrl): void
+    {
+        $contexts = [
+            $firstUrl => $this->createStub(File\Context::class),
+            $secondUrl => $this->createStub(File\Context::class),
+        ];
+        $this->urlMock->expects($this->exactly(4))
+            ->method('getBaseUrl')
+            ->with(['_type' => UrlInterface::URL_TYPE_STATIC])
+            ->willReturnOnConsecutiveCalls($firstUrl, $secondUrl, $firstUrl, $secondUrl);
+        $this->contextFactoryMock->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnCallback(function (array $arguments) use ($contexts) {
+                $this->assertSame(DirectoryList::STATIC_VIEW, $arguments['baseDirType']);
+                $this->assertSame('email', $arguments['contextPath']);
+                $this->assertArrayHasKey($arguments['baseUrl'], $contexts);
+                return $contexts[$arguments['baseUrl']];
+            });
+        $this->fileFactoryMock->expects($this->exactly(4))
+            ->method('create')
+            ->willReturnCallback(function (array $arguments) {
+                $asset = $this->createStub(File::class);
+                $asset->method('getContext')->willReturn($arguments['context']);
+                return $asset;
+            });
+
+        foreach ([$firstUrl, $secondUrl, $firstUrl, $secondUrl] as $url) {
+            $asset = $this->repository->createArbitrary('logo_email.png', 'email');
+            $this->assertSame($contexts[$url], $asset->getContext());
+        }
+    }
+
+    public static function baseUrlDataProvider(): array
+    {
+        return [
+            'different websites' => [
+                'https://website1.example.test/static/',
+                'https://website2.example.test/static/',
+            ],
+            'different schemes' => [
+                'http://website.example.test/static/',
+                'https://website.example.test/static/',
+            ],
+        ];
+    }
+
     /**
      * @return void
      */
     public function testGetUrl()
     {
-        $themeMock = $this->getMockForAbstractClass(ThemeInterface::class);
+        $themeMock = $this->createMock(ThemeInterface::class);
         $this->designMock
             ->expects($this->any())
             ->method('getDesignParams')
@@ -537,7 +602,7 @@ class RepositoryTest extends TestCase
     private function getThemeMock()
     {
         if (null === $this->themeMock) {
-            $this->themeMock = $this->getMockForAbstractClass(ThemeInterface::class);
+            $this->themeMock = $this->createMock(ThemeInterface::class);
         }
 
         return $this->themeMock;

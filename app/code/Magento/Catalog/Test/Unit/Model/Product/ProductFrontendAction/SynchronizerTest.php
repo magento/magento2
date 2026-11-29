@@ -18,6 +18,7 @@ use Magento\Customer\Model\Session;
 use Magento\Customer\Model\Visitor;
 use Magento\Framework\EntityManager\EntityManager;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager as ObjectManagerHelper;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -37,7 +38,7 @@ class SynchronizerTest extends TestCase
     protected $objectManagerHelper;
 
     /**
-     * @var Session|MockObject
+     * @var Session
      */
     protected $sessionMock;
 
@@ -71,27 +72,15 @@ class SynchronizerTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->sessionMock = $this->getMockBuilder(Session::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $this->visitorMock = $this->getMockBuilder(Visitor::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $this->productFrontendActionFactoryMock = $this->getMockBuilder(ProductFrontendActionFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
-        $this->entityManagerMock = $this->getMockBuilder(EntityManager::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $this->collectionFactoryMock = $this->getMockBuilder(CollectionFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
-        $this->frontendStorageConfigurationPoolMock = $this
-            ->getMockBuilder(FrontendStorageConfigurationPool::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->sessionMock = $this->createStub(Session::class);
+        $this->visitorMock = $this->createMock(Visitor::class);
+        $this->productFrontendActionFactoryMock = $this->createPartialMock(
+            ProductFrontendActionFactory::class,
+            ['create']
+        );
+        $this->entityManagerMock = $this->createMock(EntityManager::class);
+        $this->collectionFactoryMock = $this->createPartialMock(CollectionFactory::class, ['create']);
+        $this->frontendStorageConfigurationPoolMock = $this->createMock(FrontendStorageConfigurationPool::class);
 
         $this->objectManagerHelper = new ObjectManagerHelper($this);
         $this->model = $this->objectManagerHelper->getObject(
@@ -110,9 +99,9 @@ class SynchronizerTest extends TestCase
     /**
      * @inheritDoc
      */
-    public function testFilterProductActions(): void
+    #[DataProvider('existingProductsDataProvider')]
+    public function testFilterProductActions(array $existingProductIds, int $expectedDeletes): void
     {
-        $typeId = 'recently_compared_product';
         $productsData = [
             'website-1-1' => [
                 'added_at' => 12,
@@ -127,7 +116,7 @@ class SynchronizerTest extends TestCase
                 'product_id' => 3
             ]
         ];
-        $frontendConfiguration = $this->getMockForAbstractClass(FrontendStorageConfigurationInterface::class);
+        $frontendConfiguration = $this->createMock(FrontendStorageConfigurationInterface::class);
         $frontendConfiguration->expects($this->once())
             ->method('get')
             ->willReturn([
@@ -137,19 +126,14 @@ class SynchronizerTest extends TestCase
             ->method('get')
             ->with('recently_compared_product')
             ->willReturn($frontendConfiguration);
-        $action1 = $this->getMockBuilder(ProductFrontendActionInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
-        $action2 = $this->getMockBuilder(ProductFrontendActionInterface::class)
-            ->getMockForAbstractClass();
+        $action1 = $this->createStub(ProductFrontendActionInterface::class);
+        $action2 = $this->createStub(ProductFrontendActionInterface::class);
 
-        $frontendAction = $this->getMockForAbstractClass(ProductFrontendActionInterface::class);
-        $collection = $this->getMockBuilder(Collection::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $this->sessionMock->expects($this->any())
-            ->method('getCustomerId')
-            ->willReturn(1);
+        $frontendAction = $this->createStub(ProductFrontendActionInterface::class);
+        $frontendAction->method('getActionId')->willReturn(1);
+        $collection = $this->createMock(Collection::class);
+        $collection->method('getColumnValues')->with('existing_product_id')->willReturn($existingProductIds);
+        $this->sessionMock->method('getCustomerId')->willReturn(1);
         $this->visitorMock->expects($this->exactly(2))
             ->method('getId')
             ->willReturn(34);
@@ -159,38 +143,37 @@ class SynchronizerTest extends TestCase
         $collection->expects($this->once())
             ->method('addFilterByUserIdentities')
             ->with(1, 34);
-        $collection
-            ->method('addFieldToFilter')
-            ->willReturnCallback(function ($arg1, $arg2) use ($typeId) {
-                if ($arg1 == 'type_id' && $arg2 == $typeId) {
-                    return null;
-                } elseif ($arg1 == 'product_id' && $arg2 == [1, 2]) {
-                    return null;
-                }
-            });
-        $iterator = new \IteratorIterator(new \ArrayIterator([$frontendAction]));
-        $collection->expects($this->once())
+        $iterator = new \IteratorIterator(
+            new \ArrayIterator([$frontendAction, $this->createStub(ProductFrontendActionInterface::class)])
+        );
+        $collection->expects($this->exactly($expectedDeletes))
             ->method('getIterator')
             ->willReturn($iterator);
-        $this->entityManagerMock->expects($this->once())
+        $this->entityManagerMock->expects($this->exactly($expectedDeletes))
             ->method('delete')
             ->with($frontendAction);
-        $this->productFrontendActionFactoryMock->expects($this->exactly(2))
+        $this->productFrontendActionFactoryMock->expects($this->exactly(count($existingProductIds)))
             ->method('create')
-            ->willReturnCallback(function ($args) use ($action1, $action2) {
+            ->willReturnCallback(function ($args) use ($action1, $action2, $existingProductIds) {
+                $this->assertContains((int) $args['data']['product_id'], $existingProductIds);
                 if ($args['data']['added_at'] === 12) {
                     return $action1;
                 } elseif ($args['data']['added_at'] === 13) {
                     return $action2;
                 }
             });
-        $this->entityManagerMock->expects($this->exactly(2))
+        $this->entityManagerMock->expects($this->exactly(count($existingProductIds)))
             ->method('save')
-            ->willReturnCallback(function ($arg) use ($action1, $action2) {
-                if ($arg == $action1 || $arg == $action2) {
-                    return null;
-                }
-            });
+            ->with($this->logicalOr($this->identicalTo($action1), $this->identicalTo($action2)));
         $this->model->syncActions($productsData, 'recently_compared_product');
+    }
+
+    public static function existingProductsDataProvider(): array
+    {
+        return [
+            'valid products' => [[1, 2], 1],
+            'mixed batch' => [[1], 1],
+            'all deleted' => [[], 0],
+        ];
     }
 }

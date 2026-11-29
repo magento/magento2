@@ -9,6 +9,7 @@ namespace Magento\Framework\Data\Test\Unit\Argument;
 
 use Magento\Framework\TestFramework\Unit\Utility\XsdValidator;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class XsdTest extends TestCase
 {
@@ -25,18 +26,14 @@ class XsdTest extends TestCase
 
     protected function setUp(): void
     {
-        if (!function_exists('libxml_set_external_entity_loader')) {
-            $this->markTestSkipped('Skipped on HHVM. Will be fixed in MAGETWO-45033');
-        }
         $this->_typesXsdSchema = __DIR__ . "/_files/types_schema.xsd";
         $this->_xsdValidator = new XsdValidator();
     }
 
     /**
      * @param string $xmlString
-     * @param array $expectedError
-     * @dataProvider schemaCorrectlyIdentifiesInvalidTypesXmlDataProvider
-     */
+     * @param array $expectedError     */
+    #[DataProvider('schemaCorrectlyIdentifiesInvalidTypesXmlDataProvider')]
     public function testSchemaCorrectlyIdentifiesInvalidTypesXml($xmlString, $expectedError)
     {
         $actualError = $this->_xsdValidator->validate($this->_typesXsdSchema, $xmlString);

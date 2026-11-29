@@ -9,6 +9,7 @@ namespace Magento\Sales\Test\Unit\Model\Config;
 
 use Magento\Framework\Config\Dom;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class XsdTest extends TestCase
 {
@@ -19,16 +20,13 @@ class XsdTest extends TestCase
 
     protected function setUp(): void
     {
-        if (!function_exists('libxml_set_external_entity_loader')) {
-            $this->markTestSkipped('Skipped on HHVM. Will be fixed in MAGETWO-45033');
-        }
         $this->_xsdFile = "urn:magento:module:Magento_Sales:etc/sales.xsd";
     }
 
     /**
      * @param string $xmlFile
-     * @dataProvider validXmlFileDataProvider
      */
+    #[DataProvider('validXmlFileDataProvider')]
     public function testValidXmlFile($xmlFile)
     {
         $dom = new \DOMDocument();
@@ -50,8 +48,8 @@ class XsdTest extends TestCase
     /**
      * @param string $xmlFile
      * @param array $expectedErrors
-     * @dataProvider invalidXmlFileDataProvider
      */
+    #[DataProvider('invalidXmlFileDataProvider')]
     public function testInvalidXmlFile($xmlFile, $expectedErrors)
     {
         $dom = new \DOMDocument();

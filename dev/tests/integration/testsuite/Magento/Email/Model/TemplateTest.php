@@ -14,6 +14,7 @@ use Magento\Framework\View\DesignInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
@@ -42,7 +43,6 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
         }
 
         $this->model = $this->getMockBuilder(\Magento\Email\Model\Template::class)
-            ->addMethods([])
             ->setConstructorArgs(
                 [
                     $this->objectManager->get(\Magento\Framework\Model\Context::class),
@@ -60,6 +60,7 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
                     $this->objectManager->get(\Magento\Email\Model\Template\FilterFactory::class),
                 ]
             )
+            ->onlyMethods([])
             ->getMock();
 
         $this->objectManager->get(\Magento\Framework\App\State::class)->setAreaCode('frontend');
@@ -126,6 +127,64 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * @magentoAppIsolation enabled
+     * @magentoDbIsolation enabled
+     * @magentoDataFixture Magento/Store/_files/core_fixturestore.php
+     * @magentoConfigFixture default_store web/unsecure/base_url http://website1.example.test/
+     * @magentoConfigFixture default_store web/unsecure/base_link_url http://website1.example.test/
+     * @magentoConfigFixture default_store web/secure/base_url https://website1.example.test/
+     * @magentoConfigFixture default_store web/secure/base_link_url https://website1.example.test/
+     * @magentoConfigFixture fixturestore_store web/unsecure/base_url http://website2.example.test/
+     * @magentoConfigFixture fixturestore_store web/unsecure/base_link_url http://website2.example.test/
+     * @magentoConfigFixture fixturestore_store web/secure/base_url https://website2.example.test/
+     * @magentoConfigFixture fixturestore_store web/secure/base_link_url https://website2.example.test/
+     * @magentoConfigFixture default_store general/locale/code en_US
+     * @magentoConfigFixture fixturestore_store general/locale/code en_US
+     */
+    public function testAssetsUseEmulatedStoreBaseUrl(): void
+    {
+        Bootstrap::getInstance()->loadArea(Area::AREA_FRONTEND);
+        $storeManager = $this->objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
+        $stores = [$storeManager->getStore('default'), $storeManager->getStore('fixturestore')];
+        $config = $this->objectManager->get(\Magento\Framework\App\Config\MutableScopeConfigInterface::class);
+        $theme = $this->objectManager->create(\Magento\Framework\View\Design\ThemeInterface::class);
+        $theme->load('Magento/blank', 'theme_path');
+
+        foreach ($stores as $store) {
+            $config->setValue(
+                DesignInterface::XML_PATH_THEME_ID,
+                $theme->getId(),
+                ScopeInterface::SCOPE_STORE,
+                $store->getCode()
+            );
+        }
+
+        foreach ([0, 1, 0, 1] as $index) {
+            $template = $this->objectManager->create(Template::class);
+            $template->setDesignConfig(['area' => Area::AREA_FRONTEND, 'store' => $stores[$index]->getId()]);
+            $template->setTemplateType(TemplateTypesInterface::TYPE_HTML);
+            $template->setTemplateText(
+                '{{store url=""}}|{{var logo_url}}|{{view url="css/email-fonts.css"}}'
+            );
+            $urls = explode('|', $template->getProcessedTemplate());
+
+            $this->assertCount(3, $urls);
+            foreach ($urls as $url) {
+                $this->assertSame(
+                    'website' . ($index + 1) . '.example.test',
+                    parse_url($url, PHP_URL_HOST),
+                    $url
+                );
+            }
+            $this->assertStringEndsWith(
+                '/frontend/Magento/blank/en_US/Magento_Email/logo_email.png',
+                $urls[1]
+            );
+            $this->assertStringEndsWith('/frontend/Magento/blank/en_US/css/email-fonts.css', $urls[2]);
+        }
+    }
+
+    /**
      * Test template directive to ensure that templates can be loaded from modules
      *
      * @param string $area
@@ -137,8 +196,8 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
      * @magentoComponentsDir Magento/Email/Model/_files/design
      * @magentoAppIsolation enabled
      * @magentoDbIsolation enabled
-     * @dataProvider templateFallbackDataProvider
      */
+    #[DataProvider('templateFallbackDataProvider')]
     public function testTemplateFallback($area, $templateId, $expectedOutput, $mockThemeFallback = false)
     {
         $this->mockModel();
@@ -206,7 +265,6 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
      * @magentoComponentsDir Magento/Email/Model/_files/design
      * @magentoAppIsolation enabled
      * @magentoDbIsolation enabled
-     * @dataProvider templateDirectiveDataProvider
      *
      * @param string $area
      * @param int $templateType
@@ -216,6 +274,7 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
      * @param string $storeConfigPath
      * @param bool $mockAdminTheme
      */
+    #[DataProvider('templateDirectiveDataProvider')]
     public function testTemplateDirective(
         $area,
         $templateType,
@@ -439,13 +498,13 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
      * @magentoComponentsDir Magento/Email/Model/_files/design
      * @magentoAppIsolation enabled
      * @magentoDbIsolation enabled
-     * @dataProvider templateStylesVariableDataProvider
      *
      * @param string $area
      * @param string $expectedOutput
      * @param array $unexpectedOutputs
      * @param array $templateForDatabase
      */
+    #[DataProvider('templateStylesVariableDataProvider')]
     public function testTemplateStylesVariable($area, $expectedOutput, $unexpectedOutputs, $templateForDatabase = [])
     {
         if (count($templateForDatabase)) {
@@ -461,14 +520,7 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
         } else {
             // <!--@styles @--> parsing only via the loadDefault method. Since email template files won't contain
             // @styles comments by default, it is necessary to mock an object to return testable contents
-            $themeDirectory = $this->getMockBuilder(\Magento\Framework\Filesystem\Directory\ReadInterface::class)
-                ->disableOriginalConstructor()
-                ->onlyMethods(
-                    [
-                        'readFile',
-                    ]
-                )
-                ->getMockForAbstractClass();
+            $themeDirectory = $this->createMock(\Magento\Framework\Filesystem\Directory\ReadInterface::class);
 
             $themeDirectory->expects($this->once())
                 ->method('readFile')
@@ -714,8 +766,8 @@ class TemplateTest extends \PHPUnit\Framework\TestCase
 
     /**
      * @param $config
-     * @dataProvider setDesignConfigExceptionDataProvider
      */
+    #[DataProvider('setDesignConfigExceptionDataProvider')]
     public function testSetDesignConfigException($config)
     {
         $this->expectException(\Magento\Framework\Exception\LocalizedException::class);

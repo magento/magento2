@@ -148,9 +148,13 @@ class CategoryRepository implements CategoryRepositoryInterface, ResetAfterReque
      */
     public function get($categoryId, $storeId = null)
     {
-        $cacheKey = $storeId ?? $this->storeManager->getStore()->getId();
+        if ($categoryId === null || $categoryId === '') {
+            throw NoSuchEntityException::singleField('id', $categoryId);
+        }
+
+        $cacheKey = (string) ($storeId ?? $this->storeManager->getStore()->getId());
+
         if (!isset($this->instances[$categoryId][$cacheKey])) {
-            /** @var Category $category */
             $category = $this->categoryFactory->create();
             if (null !== $storeId) {
                 $category->setStoreId($storeId);

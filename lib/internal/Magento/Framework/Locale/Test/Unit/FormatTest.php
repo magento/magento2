@@ -13,14 +13,17 @@ use Magento\Framework\App\ScopeInterface;
 use Magento\Framework\App\ScopeResolverInterface;
 use Magento\Framework\Locale\Format;
 use Magento\Framework\Locale\ResolverInterface;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tests class for Number locale format
  */
 class FormatTest extends TestCase
 {
+    use MockCreationTrait;
     /**
      * @var Format
      */
@@ -54,13 +57,19 @@ class FormatTest extends TestCase
         $this->currency = $this->getMockBuilder(Currency::class)
             ->disableOriginalConstructor()
             ->getMock();
-        $this->scope = $this->getMockBuilder(ScopeInterface::class)
-            ->addMethods(['getCurrentCurrency'])
-            ->getMockForAbstractClass();
+        $this->scope = $this->createPartialMockWithReflection(
+            ScopeInterface::class,
+            [
+                'getCurrentCurrency',  // Custom method not in interface
+                'getCode',            // ScopeInterface methods
+                'getId',
+                'getScopeType',
+                'getScopeTypeName',
+                'getName'
+            ]
+        );
 
-        $this->scopeResolver = $this->getMockBuilder(ScopeResolverInterface::class)
-            ->onlyMethods(['getScope'])
-            ->getMockForAbstractClass();
+        $this->scopeResolver = $this->createMock(ScopeResolverInterface::class);
         $this->scopeResolver->expects($this->any())
             ->method('getScope')
             ->willReturn($this->scope);
@@ -82,9 +91,8 @@ class FormatTest extends TestCase
     /**
      * @param string $localeCode
      * @param string $currencyCode
-     * @param array $expectedResult
-     * @dataProvider getPriceFormatDataProvider
-     */
+     * @param array $expectedResult     */
+    #[DataProvider('getPriceFormatDataProvider')]
     public function testGetPriceFormat($localeCode, $currencyCode, array $expectedResult): void
     {
         $this->scope->expects($this->once())
@@ -93,8 +101,15 @@ class FormatTest extends TestCase
 
         $this->currency->method('getCode')->willReturn($currencyCode);
         $result = $this->formatModel->getPriceFormat($localeCode);
-        $intersection = array_intersect_assoc($result, $expectedResult);
-        $this->assertCount(count($expectedResult), $intersection);
+        foreach ($expectedResult as $key => $expected) {
+            $this->assertArrayHasKey($key, $result);
+            if (is_array($expected)) {
+                // Some symbols differ between ICU versions; any listed value is accepted.
+                $this->assertContains($result[$key], $expected);
+            } else {
+                $this->assertSame($expected, $result[$key]);
+            }
+        }
     }
 
     /**
@@ -103,7 +118,8 @@ class FormatTest extends TestCase
      */
     public static function getPriceFormatDataProvider(): array
     {
-        $swissGroupSymbol = INTL_ICU_VERSION >= 59.1 ? '’' : '\'';
+        // ICU 59.1+ uses U+2019 for de_CH grouping; newer ICU (e.g. 78.x) returns ASCII apostrophe again.
+        $swissGroupSymbol = INTL_ICU_VERSION >= 59.1 ? ['’', '\''] : '\'';
         return [
             ['en_US', 'USD', ['decimalSymbol' => '.', 'groupSymbol' => ',']],
             ['de_DE', 'EUR', ['decimalSymbol' => ',', 'groupSymbol' => '.']],
@@ -116,9 +132,8 @@ class FormatTest extends TestCase
      *
      * @param mixed $value
      * @param float $expected
-     * @param string $locale
-     * @dataProvider provideNumbers
-     */
+     * @param string $locale     */
+    #[DataProvider('provideNumbers')]
     public function testGetNumber(string $value, float $expected, ?string $locale = null): void
     {
         if ($locale !== null) {

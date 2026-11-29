@@ -9,6 +9,7 @@ namespace Magento\Test\Integrity\Magento\Framework\Cache;
 
 use Magento\Framework\Config\Dom\UrnResolver;
 use Magento\Framework\TestFramework\Unit\Utility\XsdValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -37,9 +38,6 @@ class ConfigTest extends TestCase
      */
     protected function setUp(): void
     {
-        if (!function_exists('libxml_set_external_entity_loader')) {
-            $this->markTestSkipped('Skipped on HHVM. Will be fixed in MAGETWO-45033');
-        }
         $this->urnResolver = new UrnResolver();
         $this->xsdSchema = $this->urnResolver->getRealPath(
             'urn:magento:framework:Cache/etc/cache.xsd'
@@ -52,8 +50,8 @@ class ConfigTest extends TestCase
      *
      * @param string $xmlString
      * @param array $expectedError
-     * @dataProvider schemaCorrectlyIdentifiesInvalidXmlDataProvider
      */
+    #[DataProvider('schemaCorrectlyIdentifiesInvalidXmlDataProvider')]
     public function testSchemaCorrectlyIdentifiesInvalidXml(
         string $xmlString,
         array $expectedError

@@ -15,6 +15,7 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use PHPUnit\Framework\MockObject\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Stomp\Network\Connection;
 
 class ConfigTest extends TestCase
@@ -59,7 +60,9 @@ class ConfigTest extends TestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['getConfigData'])
             ->getMock();
-        $this->connectionFactory = $this->createMock(ConnectionFactory::class);
+        $this->connectionFactory = $this->getMockBuilder(ConnectionFactory::class)
+            ->onlyMethods(['create'])
+            ->getMock();
         $this->stompConfig = new Config($this->deploymentConfigMock, 'stomp', $this->connectionFactory);
     }
 
@@ -168,9 +171,8 @@ class ConfigTest extends TestCase
     /**
      * @param array $config
      * @param array $expected
-     * @return void
-     * @dataProvider configDataProvider
-     */
+     * @return void     */
+    #[DataProvider('configDataProvider')]
     public function testCreateConnection(array $config, array $expected): void
     {
         $this->deploymentConfigMock->expects($this->once())
@@ -234,5 +236,6 @@ class ConfigTest extends TestCase
             ->willReturn($connectionMock);
 
         $this->assertEquals($connectionMock, $this->stompConfig->getConnection());
+        $this->assertSame($connectionMock, $this->stompConfig->getConnection());
     }
 }

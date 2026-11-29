@@ -60,6 +60,8 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
             } else {
                 $subSelect = null;
             }
+            $datesRange = $subSelect !== null ? $this->getRange($subSelect) : null;
+
             $this->_clearTableByDateRange($this->getMainTable(), $from, $to, $subSelect);
 
             $periodExpr = $connection->getDatePartSql(
@@ -76,7 +78,10 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
                 'store_id' => 'o.store_id',
                 'order_status' => 'o.status',
                 'orders_count' => new \Zend_Db_Expr('COUNT(o.entity_id)'),
-                'total_qty_ordered' => new \Zend_Db_Expr('SUM(oi.total_qty_ordered)'),
+                'total_qty_ordered' => new \Zend_Db_Expr(
+                    'SUM(CASE WHEN COALESCE(o.base_total_canceled, 0) > 0'
+                    . ' THEN oi.total_qty_invoiced ELSE oi.total_qty_ordered END)'
+                ),
                 'total_qty_invoiced' => new \Zend_Db_Expr('SUM(oi.total_qty_invoiced)'),
                 'total_income_amount' => new \Zend_Db_Expr(
                     sprintf(
@@ -217,8 +222,8 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
                 [\Magento\Sales\Model\Order::STATE_PENDING_PAYMENT, \Magento\Sales\Model\Order::STATE_NEW]
             );
 
-            if ($subSelect !== null) {
-                $select->having($this->_makeConditionFromDateRangeSelect($subSelect, 'period'));
+            if ($datesRange !== null) {
+                $select->having($this->getConnection()->prepareSqlCondition('period', ['in' => $datesRange]));
             }
 
             $select->group([$periodExpr, 'o.store_id', 'o.status']);
@@ -236,8 +241,8 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
             $select->reset();
             $select->from($this->getMainTable(), $columns)->where('store_id <> 0');
 
-            if ($subSelect !== null) {
-                $select->where($this->_makeConditionFromDateRangeSelect($subSelect, 'period'));
+            if ($datesRange !== null) {
+                $select->where($this->getConnection()->prepareSqlCondition('period', ['in' => $datesRange]));
             }
 
             $select->group(['period', 'order_status']);
