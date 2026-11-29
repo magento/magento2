@@ -324,11 +324,21 @@ class DynamicStorage extends BaseDbStorage
     /**
      * Return base name for path
      *
+     * The last path segment; a path without one (empty or ending with "/") is returned as is.
+     * Not a regular expression: the lazy pattern backtracks quadratically on a long path ending
+     * with "/", exceeds pcre.backtrack_limit and preg_replace() returns null (TypeError, HTTP 500).
+     *
      * @param string|null $string
      * @return string
      */
     private function getBaseName($string): string
     {
-        return preg_replace('|.*?([^/]+)$|', '\1', $string, 1);
+        $string = (string)$string;
+        $slash = strrpos($string, '/');
+        if ($slash === false || $slash === strlen($string) - 1) {
+            return $string;
+        }
+
+        return substr($string, $slash + 1);
     }
 }
