@@ -7,12 +7,12 @@ declare(strict_types=1);
 
 namespace Magento\Catalog\Test\Unit\ViewModel\Product;
 
+use Magento\Catalog\Helper\Image as ImageHelper;
 use Magento\Catalog\ViewModel\Product\Gallery;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\Exception;
@@ -76,11 +76,6 @@ class GalleryTest extends TestCase
 
         $galleryImages->expects(self::never())->method('getFirstItem');
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL)
-            ->willReturn(false);
-
         $result = $this->galleryViewModel->getMainProductImage();
 
         self::assertSame('https://example.com/img2.jpg', $result);
@@ -105,11 +100,6 @@ class GalleryTest extends TestCase
             ->method('getFirstItem')
             ->willReturn($image1);
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL)
-            ->willReturn(false);
-
         $result = $this->galleryViewModel->getMainProductImage();
 
         self::assertSame('https://example.com/img1.jpg', $result);
@@ -119,7 +109,7 @@ class GalleryTest extends TestCase
      * @return void
      * @throws NoSuchEntityException
      */
-    public function testGetMainProductImageAppendsStoreCodeWhenStoreInUrlEnabled(): void
+    public function testGetMainProductImageDoesNotAppendStoreCodeWhenStoreInUrlEnabled(): void
     {
         $image = $this->createImageMock('https://example.com/img.jpg');
         $galleryImages = $this->createGalleryImagesMock([$image], $image);
@@ -133,21 +123,36 @@ class GalleryTest extends TestCase
             ->with($image)
             ->willReturn(true);
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
+        $this->scopeConfig->method('isSetFlag')
             ->with(Store::XML_PATH_STORE_IN_URL)
             ->willReturn(true);
-
-        $store = $this->createMock(StoreInterface::class);
-        $store->expects(self::once())->method('getCode')->willReturn('secondview');
-
-        $this->storeManager->expects(self::once())
-            ->method('getStore')
-            ->willReturn($store);
+        $this->storeManager->expects(self::never())->method('getStore');
 
         $result = $this->galleryViewModel->getMainProductImage();
 
-        self::assertSame('https://example.com/img.jpg?___store=secondview', $result);
+        self::assertSame('https://example.com/img.jpg', $result);
+    }
+
+    /**
+     * @return void
+     * @throws NoSuchEntityException
+     */
+    public function testGetMainProductImageReturnsPlaceholderWhenProductHasNoImages(): void
+    {
+        $galleryImages = $this->createMock(Collection::class);
+        $galleryImages->method('getItems')->willReturn([]);
+        $galleryImages->expects(self::never())->method('getFirstItem');
+
+        $imageHelper = $this->createMock(ImageHelper::class);
+        $imageHelper->expects(self::once())
+            ->method('getDefaultPlaceholderUrl')
+            ->with('image')
+            ->willReturn('https://example.com/placeholder.jpg');
+
+        $this->block->method('getGalleryImages')->willReturn($galleryImages);
+        $this->block->method('getData')->with('imageHelper')->willReturn($imageHelper);
+
+        self::assertSame('https://example.com/placeholder.jpg', $this->galleryViewModel->getMainProductImage());
     }
 
     /**
