@@ -122,11 +122,9 @@ class ClassGenerator extends \Laminas\Code\Generator\ClassGenerator implements
             ) {
                 $parametersArray = [];
                 foreach ($methodOptions['parameters'] as $position => $parameterOptions) {
-                    $parameterObject = new \Laminas\Code\Generator\ParameterGenerator();
+                    $parameterObject = new ParameterGenerator();
                     $this->_setDataToObject($parameterObject, $parameterOptions, $this->_parameterOptions);
-                    if (!empty($parameterOptions['sensitiveParameter'])) {
-                        $parameterObject->setSensitiveParameter(true);
-                    }
+                    $this->applySensitiveParameter($parameterObject, $parameterOptions);
                     $parameterObject->setPosition((int) $position);
                     $parametersArray[] = $parameterObject;
                 }
@@ -149,6 +147,20 @@ class ClassGenerator extends \Laminas\Code\Generator\ClassGenerator implements
             $this->addMethodFromGenerator($methodObject);
         }
         return $this;
+    }
+
+    /**
+     * Mark the generated parameter #[\SensitiveParameter] when its options ask for it
+     *
+     * @param ParameterGenerator $parameter
+     * @param array $parameterOptions
+     * @return void
+     */
+    private function applySensitiveParameter(ParameterGenerator $parameter, array $parameterOptions): void
+    {
+        if (!empty($parameterOptions['sensitiveParameter'])) {
+            $parameter->setSensitiveParameter(true);
+        }
     }
 
     /**
