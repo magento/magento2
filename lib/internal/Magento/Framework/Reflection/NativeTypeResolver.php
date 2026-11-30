@@ -85,12 +85,35 @@ class NativeTypeResolver
             return $this->resolveRelativeName($method, $type);
         }
         if (!$type->isBuiltin()) {
+            if ($this->isEnum($name)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Method %1$s::%2$s() declares enum return type "%3$s", which the Web API cannot serialize. '
+                        . 'Return the scalar value and add a @return annotation such as string or int.',
+                    $method->getDeclaringClass()->getName(),
+                    $method->getName(),
+                    (string) $type
+                ));
+            }
             return '\\' . $name;
         }
         if (in_array($name, ['int', 'string', 'bool', 'float', 'mixed', 'void'], true)) {
             return $name;
         }
         throw $this->unsupportedReturn($method, $type);
+    }
+
+    /**
+     * Check whether a class name is an enum.
+     *
+     * @param string $name
+     * @return bool
+     */
+    private function isEnum(string $name): bool
+    {
+        // setup:di:compile reflects getExtensionAttributes() before the generated
+        // *ExtensionInterface exists; autoloading it there would start code generation.
+        $autoload = !str_ends_with($name, 'ExtensionInterface');
+        return enum_exists($name, $autoload);
     }
 
     /**

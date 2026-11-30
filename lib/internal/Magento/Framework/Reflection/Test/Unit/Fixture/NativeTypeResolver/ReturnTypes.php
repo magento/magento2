@@ -92,16 +92,16 @@ abstract class ReturnTypes extends \stdClass
     /**
      * Declare a return type whose class must remain unloaded.
      *
-     * @return NotLoadedReturn
+     * @return NotLoadedReturnExtensionInterface
      */
-    abstract public function notLoadedClass(): NotLoadedReturn;
+    abstract public function notLoadedClass(): NotLoadedReturnExtensionInterface;
 
     /**
      * Declare a nullable return type whose class must remain unloaded.
      *
-     * @return NotLoadedReturn|null
+     * @return NotLoadedReturnExtensionInterface|null
      */
-    abstract public function nullableNotLoadedClass(): ?NotLoadedReturn;
+    abstract public function nullableNotLoadedClass(): ?NotLoadedReturnExtensionInterface;
 
     /**
      * Declare the interfaceName return type.

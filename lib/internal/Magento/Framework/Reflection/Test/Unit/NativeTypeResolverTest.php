@@ -126,18 +126,6 @@ class NativeTypeResolverTest extends TestCase
                 'description' => '',
                 'parameterCount' => 0,
             ]],
-            'enumName' => [ReturnTypes::class, 'enumName', [
-                'type' => '\\' . Status::class,
-                'isRequired' => true,
-                'description' => '',
-                'parameterCount' => 0,
-            ]],
-            'nullableEnum' => [ReturnTypes::class, 'nullableEnum', [
-                'type' => '\\' . Status::class,
-                'isRequired' => false,
-                'description' => '',
-                'parameterCount' => 0,
-            ]],
         ];
     }
 
@@ -211,7 +199,7 @@ class NativeTypeResolverTest extends TestCase
     #[DataProvider('notLoadedReturnProvider')]
     public function testResolveReturnWithoutAutoloading(string $method, bool $isRequired): void
     {
-        $className = __NAMESPACE__ . '\Fixture\NativeTypeResolver\NotLoadedReturn';
+        $className = __NAMESPACE__ . '\Fixture\NativeTypeResolver\NotLoadedReturnExtensionInterface';
         self::assertFalse(class_exists($className, false));
         $reflection = new \ReflectionMethod(ReturnTypes::class, $method);
         $resolver = new NativeTypeResolver();
@@ -278,6 +266,29 @@ class NativeTypeResolverTest extends TestCase
             'neverType' => ['neverType', 'never', false],
             'objectType' => ['objectType', 'object', false],
             'callableType' => ['callableType', 'callable', false],
+        ];
+    }
+
+    #[DataProvider('enumReturnProvider')]
+    public function testRejectEnumReturn(string $method, string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(sprintf(
+            'Method %1$s::%2$s() declares enum return type "%3$s", which the Web API cannot serialize. '
+                . 'Return the scalar value and add a @return annotation such as string or int.',
+            ReturnTypes::class,
+            $method,
+            $type
+        ), '/') . '$/D');
+
+        (new NativeTypeResolver())->resolveReturn(new \ReflectionMethod(ReturnTypes::class, $method));
+    }
+
+    public static function enumReturnProvider(): array
+    {
+        return [
+            'enumName' => ['enumName', Status::class],
+            'nullableEnum' => ['nullableEnum', '?' . Status::class],
         ];
     }
 
