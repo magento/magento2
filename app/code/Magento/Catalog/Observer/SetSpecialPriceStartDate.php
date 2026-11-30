@@ -50,29 +50,58 @@ class SetSpecialPriceStartDate implements ObserverInterface
         /** @var  $product \Magento\Catalog\Model\Product */
         $product = $observer->getEvent()->getProduct();
         if ($product->getSpecialPrice() && $product->getSpecialFromDate() === null) {
-            $product->setData('special_from_date', $this->resolveStartDate());
+            $product->setData('special_from_date', $this->resolveStartDate($product));
         }
         return $this;
     }
 
     /**
-     * Earliest current store-view date.
+     * Earliest current date of the product's store views.
      *
      * A website behind the default timezone is then already inside the interval.
+     * Stores the product is not assigned to are ignored.
      *
+     * @param \Magento\Catalog\Model\Product $product
      * @return string
      */
-    private function resolveStartDate(): string
+    private function resolveStartDate($product): string
     {
         $dates = [];
-        foreach ($this->getStoreManager()->getStores() as $store) {
-            $dates[] = $this->localeDate->scopeDate($store)->format('Y-m-d');
+        foreach ($this->collectStoreIds($product) as $storeId) {
+            $dates[] = $this->localeDate->scopeDate($storeId)->format('Y-m-d');
         }
         if ($dates === []) {
             return $this->localeDate->date()->setTime(0, 0)->format('Y-m-d H:i:s');
         }
 
         return min($dates) . ' 00:00:00';
+    }
+
+    /**
+     * Store views for this product, or every store view when it is not assigned yet.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @return int[]
+     */
+    private function collectStoreIds($product): array
+    {
+        $storeIds = $product->getStoreIds();
+        if (!is_array($storeIds) || $storeIds === []) {
+            $storeIds = [];
+            foreach ($this->getStoreManager()->getStores() as $store) {
+                $storeIds[] = $store->getId();
+            }
+        }
+
+        $ids = [];
+        foreach ($storeIds as $storeId) {
+            $storeId = (int)$storeId;
+            if ($storeId > 0) {
+                $ids[$storeId] = $storeId;
+            }
+        }
+
+        return array_values($ids);
     }
 
     /**

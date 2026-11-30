@@ -15,7 +15,6 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Stdlib\DateTime\Timezone;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
-use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -81,7 +80,7 @@ class SetSpecialPriceStartDateTest extends TestCase
 
         $this->productMock = $this->createPartialMock(
             Product::class,
-            ['getSpecialPrice', 'getSpecialFromDate', 'setData']
+            ['getSpecialPrice', 'getSpecialFromDate', 'setData', 'getStoreIds']
         );
 
         $this->observer = $this->objectManager->getObject(
@@ -93,19 +92,17 @@ class SetSpecialPriceStartDateTest extends TestCase
     }
 
     /**
-     * An empty start date uses the earliest store-view date, not the default timezone.
+     * An empty start date uses the earliest date of the product's store views.
      */
     public function testExecuteModifySpecialFromDate(): void
     {
-        $laterStore = $this->createMock(Store::class);
-        $earlierStore = $this->createMock(Store::class);
         $storeManager = $this->createMock(StoreManagerInterface::class);
-        $storeManager->method('getStores')->willReturn([$laterStore, $earlierStore]);
+        $storeManager->expects($this->never())->method('getStores');
 
         $this->timezone->expects($this->exactly(2))
             ->method('scopeDate')
-            ->willReturnCallback(function ($store) use ($laterStore) {
-                $day = $store === $laterStore ? '2026-01-02' : '2026-01-01';
+            ->willReturnCallback(function ($storeId) {
+                $day = (int)$storeId === 5 ? '2026-01-01' : '2026-01-02';
                 return new \DateTime($day . ' 00:00:00');
             });
         $this->timezone->expects($this->never())->method('date');
@@ -126,6 +123,7 @@ class SetSpecialPriceStartDateTest extends TestCase
 
         $this->productMock->expects($this->once())->method('getSpecialPrice')->willReturn(15);
         $this->productMock->expects($this->once())->method('getSpecialFromDate')->willReturn(null);
+        $this->productMock->expects($this->once())->method('getStoreIds')->willReturn([0, 2, 5]);
         $this->productMock->expects($this->once())
             ->method('setData')
             ->with('special_from_date', '2026-01-01 00:00:00');
