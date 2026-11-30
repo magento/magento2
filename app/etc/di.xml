@@ -45,6 +45,11 @@
     <preference for="\Magento\Framework\Setup\SchemaSetupInterface" type="\Magento\Framework\Setup\SchemaSetup" />
     <preference for="\Magento\Framework\Setup\ModuleDataSetupInterface" type="\Magento\Framework\Setup\ModuleDataSetup" />
     <preference for="Magento\Framework\App\ExceptionHandlerInterface" type="Magento\Framework\App\ExceptionHandler" />
+    <type name="Magento\Framework\Setup\ModuleDataSetup">
+        <arguments>
+            <argument name="setupCache" xsi:type="object" shared="false">Magento\Framework\Setup\SetupCache</argument>
+        </arguments>
+    </type>
     <type name="Magento\Store\Model\Store">
         <arguments>
             <argument name="currencyInstalled" xsi:type="string">system/currency/installed</argument>

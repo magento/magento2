@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace Magento\Framework\Setup;
 
+use Magento\Framework\App\ObjectManager;
+
 /**
  * Module data setup implementation for data manipulation during setup operations
  *
@@ -54,17 +56,20 @@ class ModuleDataSetup extends \Magento\Framework\Module\Setup implements ModuleD
      *
      * @param \Magento\Framework\Module\Setup\Context $context
      * @param string $connectionName
+     * @param SetupCache|null $setupCache
      */
     public function __construct(
         \Magento\Framework\Module\Setup\Context $context,
-        $connectionName = ModuleDataSetupInterface::DEFAULT_SETUP_CONNECTION
+        $connectionName = ModuleDataSetupInterface::DEFAULT_SETUP_CONNECTION,
+        ?SetupCache $setupCache = null
     ) {
         parent::__construct($context->getResourceModel(), $connectionName);
         $this->_eventManager = $context->getEventManager();
         $this->_logger = $context->getLogger();
         $this->_migrationFactory = $context->getMigrationFactory();
         $this->filesystem = $context->getFilesystem();
-        $this->setupCache = new SetupCache();
+        // Row cache of this setup instance only; a shared instance would serve rows cached by an earlier setup run.
+        $this->setupCache = $setupCache ?? ObjectManager::getInstance()->create(SetupCache::class);
     }
 
     /**
