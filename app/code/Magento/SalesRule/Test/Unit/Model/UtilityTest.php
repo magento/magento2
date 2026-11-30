@@ -646,12 +646,12 @@ class UtilityTest extends TestCase
     }
 
     /**
-     * A rule without address-level conditions cannot be affected by eligible-item totals,
+     * A rule without cart conditions cannot be affected by eligible-item totals,
      * so the cart is not walked at all.
      *
      * @return void
      */
-    public function testCanProcessRuleSkipsEligibleItemTotalsWhenRuleHasNoAddressConditions(): void
+    public function testCanProcessRuleSkipsEligibleItemTotalsWhenRuleHasNoConditions(): void
     {
         $actionsCombine = $this->createMock(RuleCombine::class);
         $actionsCombine->method('getConditions')->willReturn([$this->createStub(AbstractCondition::class)]);

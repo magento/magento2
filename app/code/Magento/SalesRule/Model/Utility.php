@@ -136,7 +136,7 @@ class Utility
          * only, so that excluded items do not count toward the condition threshold.
          */
         $savedTotals = null;
-        if ($this->ruleHasItemRestrictions($rule) && $this->ruleHasAddressConditions($rule)) {
+        if ($this->ruleHasItemRestrictions($rule) && $this->ruleHasCartConditions($rule)) {
             $savedTotals = $this->setEligibleItemsTotalsOnAddress($rule, $address);
         }
         try {
@@ -174,12 +174,12 @@ class Utility
     }
 
     /**
-     * Check if the rule has address-level conditions to evaluate
+     * Check if the rule has any cart conditions to evaluate
      *
      * @param Rule $rule
      * @return bool
      */
-    private function ruleHasAddressConditions(Rule $rule): bool
+    private function ruleHasCartConditions(Rule $rule): bool
     {
         return $this->combineHasConditions($rule->getConditions());
     }
