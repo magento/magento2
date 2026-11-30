@@ -9,6 +9,7 @@ namespace Magento\Framework\Cache\Test\Unit\Frontend\Adapter\SymfonyAdapters;
 
 use Magento\Framework\Cache\Frontend\Adapter\OptimizedPredisClient;
 use Magento\Framework\Cache\Frontend\Adapter\SymfonyAdapters\RedisTagAdapter;
+use Magento\Framework\Cache\Test\Unit\Frontend\Adapter\SymfonyAdapters\RedisTagAdapterTest\MembershipRedis;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use ReflectionClass;
@@ -311,7 +312,7 @@ class RedisTagAdapterTest extends TestCase
             public array $execQueue = [];
 
             // phpcs:ignore Magento2.CodeAnalysis.EmptyBlock
-            public function __call($method, $args): static
+            public function __call($_method, $_args): static
             {
                 return $this;
             }
@@ -328,71 +329,12 @@ class RedisTagAdapterTest extends TestCase
         foreach ($presentByTag as $tag => $ids) {
             $presentByKey['cache:tags:' . $tag] = array_fill_keys($ids, true);
         }
-        $redis = new class ($pipeline, $state, $smallMembers, $present, $presentByKey) extends OptimizedPredisClient {
-            /** @var object */
-            private object $pipe;
-
-            /** @var stdClass */
-            private stdClass $st;
-
-            /** @var string[] */
-            private array $smallMembers;
-
-            /** @var array<string, true> */
-            private array $present;
-
-            /** @var array<string, array<string, true>> */
-            private array $presentByKey;
-
-            public function __construct(
-                object $pipe,
-                stdClass $st,
-                array $smallMembers,
-                array $present,
-                array $presentByKey
-            ) {
-                $this->pipe = $pipe;
-                $this->st = $st;
-                $this->smallMembers = $smallMembers;
-                $this->present = $present;
-                $this->presentByKey = $presentByKey;
-            }
-
-            public function pipeline(...$_arguments)
-            {
-                return $this->pipe;
-            }
-
-            // phpcs:ignore Magento2.CodeAnalysis.EmptyBlock
-            public function __call($commandID, $arguments)
-            {
-                $lower = strtolower((string)$commandID);
-
-                if ($lower === 'sinter') {
-                    $this->st->sinterCalled = true;
-                    return [];
-                }
-
-                if ($lower === 'smembers') {
-                    $key = (string)($arguments[0] ?? '');
-                    $this->st->sMembersKeys[] = $key;
-                    return $key === 'cache:tags:tagA' ? $this->smallMembers : [];
-                }
-
-                if ($lower === 'smismember') {
-                    $key = (string)($arguments[0] ?? '');
-                    $members = array_slice($arguments, 1);
-                    $allowed = $this->presentByKey[$key] ?? $this->present;
-                    $flags = [];
-                    foreach ($members as $member) {
-                        $flags[] = isset($allowed[$member]) ? 1 : 0;
-                    }
-                    return $flags;
-                }
-
-                return null;
-            }
-        };
+        $redis = new MembershipRedis();
+        $redis->pipe = $pipeline;
+        $redis->st = $state;
+        $redis->smallMembers = $smallMembers;
+        $redis->present = $present;
+        $redis->presentByKey = $presentByKey;
 
         return [$redis, $state];
     }
