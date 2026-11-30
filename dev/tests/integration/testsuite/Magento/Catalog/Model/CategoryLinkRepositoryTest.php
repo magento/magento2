@@ -68,20 +68,14 @@ class CategoryLinkRepositoryTest extends TestCase
     protected function setUp(): void
     {
         $this->objectManager = Bootstrap::getObjectManager();
-        $this->categoryLinkRepository = $this->objectManager->get(CategoryLinkRepositoryInterface::class);
+        $this->categoryLinkRepository = $this->objectManager->create(
+            CategoryLinkRepositoryInterface::class,
+            ['categoryRepository' => $this->objectManager->create(CategoryRepository::class)]
+        );
         $this->productLinkFactory = $this->objectManager->get(CategoryProductLinkInterfaceFactory::class);
         $this->resourceConnection = $this->objectManager->get(ResourceConnection::class);
         $this->fixtures = $this->objectManager->get(DataFixtureStorageManager::class)->getStorage();
         parent::setUp();
-    }
-
-    /**
-     * @inheritdoc
-     */
-    protected function tearDown(): void
-    {
-        $this->objectManager->removeSharedInstance(CategoryRepository::class);
-        parent::tearDown();
     }
 
     /**
@@ -204,6 +198,65 @@ class CategoryLinkRepositoryTest extends TestCase
         $this->assertNotEmpty(
             $categoryBasedRewrites,
             'A category based url rewrite is expected for the newly assigned product.'
+        );
+    }
+
+    /**
+     * Re-assigning a product right after removing it must write the link again.
+     *
+     * @return void
+     */
+    #[
+        DataFixture(ProductFixture::class, as: 'p1'),
+        DataFixture(ProductFixture::class, as: 'p2'),
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(
+            AssignProductsFixture::class,
+            ['category' => '$category$', 'products' => ['$p1$', '$p2$']]
+        ),
+    ]
+    public function testSaveAfterDeleteByIdsRestoresLink(): void
+    {
+        $category = $this->fixtures->get('category');
+        $product = $this->fixtures->get('p1');
+
+        $this->assertTrue(
+            $this->categoryLinkRepository->deleteByIds((int)$category->getId(), $product->getSku())
+        );
+        $this->assertTrue($this->saveLink((int)$category->getId(), (string)$product->getSku(), 5));
+
+        $positions = $this->getAssignedPositions((int)$category->getId());
+        $this->assertArrayHasKey((int)$product->getId(), $positions);
+        $this->assertSame(5, $positions[(int)$product->getId()]);
+    }
+
+    /**
+     * Removing a product right after assigning it must find and delete the new link.
+     *
+     * @return void
+     */
+    #[
+        DataFixture(ProductFixture::class, as: 'p1'),
+        DataFixture(ProductFixture::class, as: 'p2'),
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(
+            AssignProductsFixture::class,
+            ['category' => '$category$', 'products' => ['$p1$']]
+        ),
+    ]
+    public function testDeleteByIdsAfterSaveRemovesLink(): void
+    {
+        $category = $this->fixtures->get('category');
+        $product = $this->fixtures->get('p2');
+
+        $this->assertTrue($this->saveLink((int)$category->getId(), (string)$product->getSku(), 3));
+        $this->assertTrue(
+            $this->categoryLinkRepository->deleteByIds((int)$category->getId(), $product->getSku())
+        );
+
+        $this->assertSame(
+            [(int)$this->fixtures->get('p1')->getId()],
+            array_keys($this->getAssignedPositions((int)$category->getId()))
         );
     }
 
