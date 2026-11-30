@@ -41,10 +41,13 @@ class MembershipRedis extends OptimizedPredisClient
     public array $presentByKey;
 
     /**
-     * @param mixed ...$_arguments
+     * Predis requires this signature. The stub ignores the arguments.
+     *
+     * @param mixed ...$arguments
      * @return object
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-    public function pipeline(...$_arguments)
+    public function pipeline(...$arguments)
     {
         return $this->pipe;
     }
