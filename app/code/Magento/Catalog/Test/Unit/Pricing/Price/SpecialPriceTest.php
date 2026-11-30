@@ -10,9 +10,11 @@ namespace Magento\Catalog\Test\Unit\Pricing\Price;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Pricing\Price\SpecialPrice;
+use Magento\Catalog\Model\Pricing\SpecialPriceService;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Pricing\PriceInfoInterface;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Store\Model\Store;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -123,5 +125,42 @@ class SpecialPriceTest extends TestCase
                 'specialPriceValue'      => false,
             ]
         ];
+    }
+
+    /**
+     * The product page checks the special-price interval in the product store.
+     */
+    public function testIsScopeDateInIntervalUsesProductStore(): void
+    {
+        $store = $this->createMock(Store::class);
+        $product = $this->createPartialMock(
+            Product::class,
+            ['getSpecialFromDate', 'getSpecialToDate', 'getStore', 'getPriceInfo']
+        );
+        $product->method('getPriceInfo')->willReturn($this->createMock(PriceInfoInterface::class));
+        $product->method('getStore')->willReturn($store);
+        $product->method('getSpecialFromDate')->willReturn('2026-01-01');
+        $product->method('getSpecialToDate')->willReturn('2026-01-31');
+
+        $localeDate = $this->createMock(TimezoneInterface::class);
+        $localeDate->expects($this->once())
+            ->method('isScopeDateInInterval')
+            ->with($store, '2026-01-01', '2026-01-31')
+            ->willReturn(true);
+
+        $specialPriceService = $this->createMock(SpecialPriceService::class);
+        $specialPriceService->method('execute')->with('2026-01-31')->willReturn('2026-01-31');
+
+        $model = $this->objectManager->getObject(
+            SpecialPrice::class,
+            [
+                'saleableItem' => $product,
+                'localeDate' => $localeDate,
+                'priceCurrency' => $this->priceCurrencyMock,
+                'specialPriceService' => $specialPriceService,
+            ]
+        );
+
+        $this->assertTrue($model->isScopeDateInInterval());
     }
 }

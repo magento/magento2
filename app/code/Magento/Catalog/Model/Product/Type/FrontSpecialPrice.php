@@ -81,12 +81,13 @@ class FrontSpecialPrice extends Price
         $specialPrices = $this->getSpecialPrices($product);
         $specialPrice = !(empty($specialPrices)) ? min($specialPrices) : $product->getSpecialPrice();
 
-        $specialPrice =  $this->calculateSpecialPrice(
+        $store = $product->getStore();
+        $specialPrice = $this->calculateSpecialPrice(
             $finalPrice,
             $specialPrice,
             $product->getSpecialFromDate(),
             $product->getSpecialToDate(),
-            WebsiteInterface::ADMIN_CODE
+            $store ?: WebsiteInterface::ADMIN_CODE
         );
         $product->setData('special_price', $specialPrice);
 
