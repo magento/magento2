@@ -317,6 +317,10 @@ class TypeProcessor
      */
     public function getGetterReturnType($methodReflection)
     {
+        $ownNativeReturn = $this->getUndocumentedNativeReturn($methodReflection);
+        if ($ownNativeReturn !== null) {
+            return $ownNativeReturn;
+        }
         $returnAnnotation = $this->getMethodReturnAnnotation($methodReflection);
         if ($returnAnnotation === null) {
             $nativeReturn = $this->getNativeTypeResolver()->resolveReturn($methodReflection);
@@ -907,6 +911,27 @@ class TypeProcessor
             $type = $this->getArrayItemType($type);
         }
         return $type;
+    }
+
+    /**
+     * Resolve the native return type of a method that has no docblock of its own.
+     *
+     * Such a method's own signature wins over a @return inherited from a parent. A native type
+     * the resolver rejects, such as array, falls through to the inherited @return.
+     *
+     * @param MethodReflection $methodReflection
+     * @return array|null
+     */
+    private function getUndocumentedNativeReturn(MethodReflection $methodReflection): ?array
+    {
+        if ($methodReflection->getDocBlock()) {
+            return null;
+        }
+        try {
+            return $this->getNativeTypeResolver()->resolveReturn($methodReflection);
+        } catch (\InvalidArgumentException $e) {
+            return null;
+        }
     }
 
     /**

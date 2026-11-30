@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace Magento\Framework\Api;
 
+use Laminas\Code\Reflection\ClassReflection;
+use Magento\Framework\Reflection\TypeProcessor;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class ExtensionAttributesFactoryNativeReturnTest extends \PHPUnit\Framework\TestCase
@@ -14,8 +16,7 @@ class ExtensionAttributesFactoryNativeReturnTest extends \PHPUnit\Framework\Test
     #[DataProvider('getterReturnTypeProvider')]
     public function testGetterReturnType(string $fixtureName, bool $accepted): void
     {
-        require_once __DIR__ . '/Fixture/ExtensionAttributesFactory/' . $fixtureName . 'Interface.php';
-        $interfaceName = 'Magento\\Framework\\Api\\TestFixture\\' . $fixtureName . 'Interface';
+        $interfaceName = $this->loadFixture($fixtureName);
         $objectManager = $this->createMock(\Magento\Framework\ObjectManagerInterface::class);
         $factory = new ExtensionAttributesFactory($objectManager);
 
@@ -54,6 +55,36 @@ class ExtensionAttributesFactoryNativeReturnTest extends \PHPUnit\Framework\Test
             'documented return' => ['DocumentedReturn', true],
             'wrong native return' => ['WrongNativeReturn', false],
             'union native return' => ['UnionNativeReturn', false],
+            'undocumented child overrides documented parent' => ['NativeChild', true],
+            'described child inherits documented parent return' => ['DescribedChild', false],
         ];
+    }
+
+    #[DataProvider('acceptedFixtureProvider')]
+    public function testTypeProcessorResolvesAcceptedReturnType(string $fixtureName): void
+    {
+        $interfaceName = $this->loadFixture($fixtureName);
+        $method = (new ClassReflection($interfaceName))->getMethod('getExtensionAttributes');
+
+        self::assertSame(
+            '\\Magento\\Framework\\Api\\TestFixture\\' . $fixtureName . 'ExtensionInterface',
+            (new TypeProcessor())->getGetterReturnType($method)['type']
+        );
+    }
+
+    public static function acceptedFixtureProvider(): array
+    {
+        $accepted = array_filter(
+            self::getterReturnTypeProvider(),
+            static fn (array $case): bool => $case[1]
+        );
+        return array_map(static fn (array $case): array => [$case[0]], $accepted);
+    }
+
+    private function loadFixture(string $fixtureName): string
+    {
+        require_once __DIR__ . '/Fixture/ExtensionAttributesFactory/DocumentedReturnInterface.php';
+        require_once __DIR__ . '/Fixture/ExtensionAttributesFactory/' . $fixtureName . 'Interface.php';
+        return 'Magento\\Framework\\Api\\TestFixture\\' . $fixtureName . 'Interface';
     }
 }

@@ -107,7 +107,10 @@ class TypeProcessorNativeTypesTest extends TestCase
                 'type' => 'string', 'isRequired' => true, 'description' => '', 'parameterCount' => 1,
             ]],
             [$walk, 'getFromInterface', [
-                'type' => 'string', 'isRequired' => true, 'description' => 'Contract.', 'parameterCount' => 0,
+                'type' => 'int', 'isRequired' => true, 'description' => '', 'parameterCount' => 0,
+            ]],
+            [$walk, 'getItemsFromInterface', [
+                'type' => 'string[]', 'isRequired' => true, 'description' => 'Items.', 'parameterCount' => 0,
             ]],
             [$walk, 'getFromUndocumented', [
                 'type' => 'int', 'isRequired' => true, 'description' => '', 'parameterCount' => 0,

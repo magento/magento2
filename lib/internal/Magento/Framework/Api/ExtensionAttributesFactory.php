@@ -65,7 +65,10 @@ class ExtensionAttributesFactory
         $methodDocBlock = (string) $methodReflection->getDocComment();
         $pattern = "/@return\s+" . str_replace('\\', '\\\\', $extensionInterfaceName) . "/";
         $hasExpectedReturnType = preg_match($pattern, $methodDocBlock);
-        if (!$hasExpectedReturnType && !preg_match('/@return\b/', $methodDocBlock)) {
+        if (!$hasExpectedReturnType
+            && !preg_match('/@return\b/', $methodDocBlock)
+            && ($methodDocBlock === '' || !$this->inheritsReturnAnnotation($methodReflection))
+        ) {
             $returnType = $methodReflection->getReturnType();
             $hasExpectedReturnType = $returnType instanceof \ReflectionNamedType
                 && ltrim($returnType->getName(), '\\') === ltrim($extensionInterfaceName, '\\');
@@ -81,6 +84,26 @@ class ExtensionAttributesFactory
         $extensionFactoryName = $extensionClassName . 'Factory';
         $extensionFactory = $this->objectManager->create($extensionFactoryName);
         return $extensionFactory->create($data);
+    }
+
+    /**
+     * Check whether the method inherits a @return annotation, as TypeProcessor reads it.
+     *
+     * TypeProcessor uses an inherited @return for a documented method without one, so the native type
+     * may only be accepted here when it is the type TypeProcessor resolves too.
+     *
+     * @param \ReflectionMethod $methodReflection
+     * @return bool
+     */
+    private function inheritsReturnAnnotation(\ReflectionMethod $methodReflection): bool
+    {
+        $methodName = $methodReflection->getName();
+        foreach ($methodReflection->getDeclaringClass()->getInterfaces() as $interface) {
+            if ($interface->hasMethod($methodName)) {
+                return (bool) preg_match('/@return\b/', (string) $interface->getMethod($methodName)->getDocComment());
+            }
+        }
+        return false;
     }
 
     /**

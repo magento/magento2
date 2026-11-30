@@ -13,4 +13,9 @@ interface DocumentedContractInterface
      * @return string Contract.
      */
     public function getFromInterface(): int;
+
+    /**
+     * @return string[] Items.
+     */
+    public function getItemsFromInterface(): array;
 }

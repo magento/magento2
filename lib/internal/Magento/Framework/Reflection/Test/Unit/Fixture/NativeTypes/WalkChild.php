@@ -14,6 +14,11 @@ class WalkChild extends WalkParent implements DocumentedContractInterface, Undoc
         return 1;
     }
 
+    public function getItemsFromInterface(): array
+    {
+        return [];
+    }
+
     /**
      * @inheritdoc
      */
