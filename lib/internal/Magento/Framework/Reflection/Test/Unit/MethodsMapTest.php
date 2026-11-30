@@ -11,6 +11,7 @@ use Magento\Framework\Api\AttributeTypeResolverInterface;
 use Magento\Framework\Cache\FrontendInterface;
 use Magento\Framework\Reflection\FieldNamer;
 use Magento\Framework\Reflection\MethodsMap;
+use Magento\Framework\Reflection\NativeTypeResolver;
 use Magento\Framework\Reflection\TypeCaster;
 use Magento\Framework\Reflection\TypeProcessor;
 use Magento\Framework\Reflection\Test\Unit\Fixture\NativeTypes;
@@ -50,7 +51,7 @@ class MethodsMapTest extends TestCase
             MethodsMap::class,
             [
                 'cache' => $cacheMock,
-                'typeProcessor' => new TypeProcessor(),
+                'typeProcessor' => new TypeProcessor(new NativeTypeResolver()),
                 'typeResolver' => $attributeTypeResolverMock,
                 'fieldNamer' => $fieldNamerMock,
             ]

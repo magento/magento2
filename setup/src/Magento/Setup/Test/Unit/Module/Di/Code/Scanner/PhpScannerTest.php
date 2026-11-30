@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Setup\Test\Unit\Module\Di\Code\Scanner;
 
+use Magento\Framework\Reflection\NativeTypeResolver;
 use Magento\Framework\Reflection\TypeProcessor;
 use Magento\Framework\TestFramework\Unit\Autoloader\GeneratedClassesAutoloader;
 
@@ -54,7 +55,7 @@ class PhpScannerTest extends TestCase
         ];
         $objectManagerHelper->prepareObjectManager($objects);
         $this->log = $this->createMock(Log::class);
-        $this->scanner = new PhpScanner($this->log, new TypeProcessor());
+        $this->scanner = new PhpScanner($this->log, new TypeProcessor(new NativeTypeResolver()));
         $this->testDir = str_replace('\\', '/', realpath(__DIR__ . '/../../') . '/_files');
     }
 

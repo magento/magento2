@@ -12,6 +12,7 @@ use Laminas\Code\Reflection\DocBlock\Tag\ReturnTag;
 use Laminas\Code\Reflection\DocBlockReflection;
 use Laminas\Code\Reflection\MethodReflection;
 use Laminas\Code\Reflection\ParameterReflection;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\SerializationException;
 use Magento\Framework\Phrase;
 use Magento\Setup\Module\Di\Code\Reader\FileScanner;
@@ -56,21 +57,17 @@ class TypeProcessor
     private $nameFinder;
 
     /**
-     * @var NativeTypeResolver|null
+     * @var NativeTypeResolver
      */
-    private $nativeTypeResolver;
+    private readonly NativeTypeResolver $nativeTypeResolver;
 
     /**
-     * Get the native type resolver.
-     *
-     * @return NativeTypeResolver
+     * @param NativeTypeResolver|null $nativeTypeResolver
      */
-    private function getNativeTypeResolver(): NativeTypeResolver
+    public function __construct(?NativeTypeResolver $nativeTypeResolver = null)
     {
-        if ($this->nativeTypeResolver === null) {
-            $this->nativeTypeResolver = new NativeTypeResolver();
-        }
-        return $this->nativeTypeResolver;
+        $this->nativeTypeResolver = $nativeTypeResolver
+            ?? ObjectManager::getInstance()->get(NativeTypeResolver::class);
     }
 
     /**
@@ -323,7 +320,7 @@ class TypeProcessor
         }
         $returnAnnotation = $this->getMethodReturnAnnotation($methodReflection);
         if ($returnAnnotation === null) {
-            $nativeReturn = $this->getNativeTypeResolver()->resolveReturn($methodReflection);
+            $nativeReturn = $this->nativeTypeResolver->resolveReturn($methodReflection);
             if ($nativeReturn !== null) {
                 return $nativeReturn;
             }
@@ -576,7 +573,7 @@ class TypeProcessor
      */
     public function getParamType(ParameterReflection $param)
     {
-        $this->getNativeTypeResolver()->assertNamedParameter($param);
+        $this->nativeTypeResolver->assertNamedParameter($param);
         $type = $param->detectType();
         if ($type === 'null') {
             throw new \LogicException(
@@ -928,7 +925,7 @@ class TypeProcessor
             return null;
         }
         try {
-            return $this->getNativeTypeResolver()->resolveReturn($methodReflection);
+            return $this->nativeTypeResolver->resolveReturn($methodReflection);
         } catch (\InvalidArgumentException $e) {
             return null;
         }

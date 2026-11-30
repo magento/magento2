@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\Reflection\Test\Unit;
 
 use Laminas\Code\Reflection\ClassReflection;
+use Magento\Framework\Reflection\NativeTypeResolver;
 use Magento\Framework\Reflection\Test\Unit\Fixture\NativeTypes;
 use Magento\Framework\Reflection\TypeProcessor;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,7 +23,7 @@ class TypeProcessorNativeTypesTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->typeProcessor = new TypeProcessor();
+        $this->typeProcessor = new TypeProcessor(new NativeTypeResolver());
     }
 
     #[DataProvider('compatibleReturnProvider')]

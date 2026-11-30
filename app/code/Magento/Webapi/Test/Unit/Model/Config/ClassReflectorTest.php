@@ -9,8 +9,8 @@ namespace Magento\Webapi\Test\Unit\Model\Config;
 
 use Laminas\Code\Reflection\ClassReflection;
 use Laminas\Code\Reflection\MethodReflection;
+use Magento\Framework\Reflection\NativeTypeResolver;
 use Magento\Framework\Reflection\TypeProcessor;
-use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Webapi\Model\Config\ClassReflector;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -20,8 +20,6 @@ use PHPUnit\Framework\TestCase;
  */
 class ClassReflectorTest extends TestCase
 {
-    use MockCreationTrait;
-
     /** @var TypeProcessor|MockObject */
     protected $_typeProcessor;
 
@@ -33,10 +31,10 @@ class ClassReflectorTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->_typeProcessor = $this->createPartialMockWithReflection(
-            TypeProcessor::class,
-            ['process']
-        );
+        $this->_typeProcessor = $this->getMockBuilder(TypeProcessor::class)
+            ->setConstructorArgs([new NativeTypeResolver()])
+            ->onlyMethods(['process'])
+            ->getMock();
         $this->_typeProcessor->expects(
             $this->any()
         )->method(
@@ -58,7 +56,7 @@ class ClassReflectorTest extends TestCase
 
     public function testReflectMethodWithoutDocBlock(): void
     {
-        $reflector = new ClassReflector(new TypeProcessor());
+        $reflector = new ClassReflector(new TypeProcessor(new NativeTypeResolver()));
 
         $data = $reflector->reflectClassMethods(
             UndocumentedServiceForClassReflector::class,
@@ -72,7 +70,7 @@ class ClassReflectorTest extends TestCase
 
     public function testReflectMethodWithPartialParameterDocumentation(): void
     {
-        $reflector = new ClassReflector(new TypeProcessor());
+        $reflector = new ClassReflector(new TypeProcessor(new NativeTypeResolver()));
 
         $data = $reflector->reflectClassMethods(
             PartialDocBlockServiceForClassReflector::class,

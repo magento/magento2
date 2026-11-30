@@ -10,6 +10,7 @@ namespace Magento\Framework\Reflection\Test\Unit;
 
 use Laminas\Code\Reflection\ClassReflection;
 use Magento\Framework\Exception\SerializationException;
+use Magento\Framework\Reflection\NativeTypeResolver;
 use Magento\Framework\Reflection\Test\Unit\Fixture\TSample;
 use Magento\Framework\Reflection\Test\Unit\Fixture\TSampleInterface;
 use Magento\Framework\Reflection\Test\Unit\Fixture\UseClasses\SampleOne;
@@ -36,7 +37,7 @@ class TypeProcessorTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->typeProcessor = new TypeProcessor();
+        $this->typeProcessor = new TypeProcessor(new NativeTypeResolver());
     }
 
     /**
