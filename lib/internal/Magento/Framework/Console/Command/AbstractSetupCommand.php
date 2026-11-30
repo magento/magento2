@@ -14,8 +14,6 @@ use Symfony\Component\Console\Input\InputOption;
  * An abstract class for Magento CLI commands that support bootstrap initialization parameters.
  *
  * Provides the --magento-init-params option to customize Magento initialization.
- *
- * @api
  */
 abstract class AbstractSetupCommand extends Command
 {

@@ -21,7 +21,7 @@ abstract class AbstractMaintenanceCommand extends AbstractSetupCommand
     /**
      * Names of input option
      */
-    const INPUT_KEY_IP = 'ip';
+    public const INPUT_KEY_IP = 'ip';
 
     /**
      * @var MaintenanceMode

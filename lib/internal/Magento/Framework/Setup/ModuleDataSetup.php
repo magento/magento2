@@ -24,22 +24,16 @@ class ModuleDataSetup extends \Magento\Framework\Module\Setup implements ModuleD
     private $setupCache;
 
     /**
-     * Event manager
-     *
      * @var \Magento\Framework\Event\ManagerInterface
      */
     private $_eventManager;
 
     /**
-     * Logger
-     *
      * @var \Psr\Log\LoggerInterface
      */
     private $_logger;
 
     /**
-     * Migration factory
-     *
      * @var \Magento\Framework\Module\Setup\MigrationFactory
      */
     private $_migrationFactory;
