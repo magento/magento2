@@ -1,6 +1,6 @@
 <?php
 /**
- * Copyright 2025 Adobe
+ * Copyright 2026 Adobe
  * All Rights Reserved.
  */
 declare(strict_types=1);
@@ -133,6 +133,26 @@ class DeployPackageTest extends TestCase
     }
 
     /**
+     * Parent package of an ancestor theme compiles the file in its own theme context and must not be reused
+     *
+     * @return void
+     */
+    public function testFileOfParentThemePackageIsDeployed(): void
+    {
+        $parentPackage = $this->createPackage('en_US', null, 'Magento/blank');
+        $parentPackage->method('getFile')->with(self::FILE_ID)->willReturn($this->createInheritedFile());
+
+        $package = $this->createPackage('en_US', $parentPackage);
+        $package->method('getFiles')->willReturn([$this->createInheritedFile()]);
+
+        $this->deployStaticFile->method('readFile')->willReturn('content');
+        $this->deployStaticFile->expects($this->never())->method('copyFile');
+        $this->deployStaticFile->expects($this->once())->method('deployFile');
+
+        $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
      * @return array
      */
     private function getOptions(): array
@@ -143,15 +163,16 @@ class DeployPackageTest extends TestCase
     /**
      * @param string $locale
      * @param Package|null $parentPackage
+     * @param string $theme
      * @return Package|MockObject
      */
-    private function createPackage(string $locale, ?Package $parentPackage = null)
+    private function createPackage(string $locale, ?Package $parentPackage = null, string $theme = 'Magento/luma')
     {
         $package = $this->createMock(Package::class);
         $package->method('getArea')->willReturn('frontend');
-        $package->method('getTheme')->willReturn('Magento/luma');
+        $package->method('getTheme')->willReturn($theme);
         $package->method('getLocale')->willReturn($locale);
-        $package->method('getPath')->willReturn('frontend/Magento/luma/' . $locale);
+        $package->method('getPath')->willReturn('frontend/' . $theme . '/' . $locale);
         $package->method('getParent')->willReturn($parentPackage);
         $package->method('getPostProcessors')->willReturn([]);
 

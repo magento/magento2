@@ -1,6 +1,6 @@
 <?php
 /**
- * Copyright 2025 Adobe
+ * Copyright 2026 Adobe
  * All Rights Reserved.
  */
 declare(strict_types=1);
@@ -93,7 +93,8 @@ class QuickDeployTest extends TestCase
     }
 
     /**
-     * Package with own locale specific files must be compiled instead of reusing another locale
+     * Package with locale specific files, own or inherited from an ancestor, must be compiled instead of reusing
+     * another locale
      *
      * @return void
      */
@@ -170,14 +171,25 @@ class QuickDeployTest extends TestCase
         $package->method('getInheritanceLevel')->willReturn(1);
         $package->method('getParentPackages')->willReturn($parentPackages);
 
-        $files = [];
+        $files = [$this->createFile('default')];
         if ($withLocaleSpecificFile) {
-            $file = $this->createMock(PackageFile::class);
-            $file->method('getOrigPackage')->willReturn($package);
-            $files[] = $file;
+            $files[] = $this->createFile($locale);
         }
         $package->method('getFiles')->willReturn($files);
 
         return $package;
+    }
+
+    /**
+     * @param string $locale
+     * @return PackageFile|MockObject
+     */
+    private function createFile(string $locale)
+    {
+        $file = $this->createMock(PackageFile::class);
+        $file->method('getLocale')->willReturn($locale);
+        $file->method('getOrigPackage')->willReturn($this->createMock(Package::class));
+
+        return $file;
     }
 }
