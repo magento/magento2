@@ -70,7 +70,8 @@ class FrontSpecialPrice extends Price
     /**
      * @inheritdoc
      *
-     * @deprecated 103.0.2
+     * @deprecated 103.0.2 Replaced by the parent price model
+     * @see \Magento\Catalog\Model\Product\Type\Price::_applySpecialPrice()
      */
     protected function _applySpecialPrice($product, $finalPrice)
     {
