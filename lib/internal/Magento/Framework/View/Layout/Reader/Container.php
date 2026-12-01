@@ -85,6 +85,10 @@ class Container implements Layout\ReaderInterface
                 break;
 
             case self::TYPE_REFERENCE_CONTAINER:
+                $path = (string) $currentElement->getAttribute('ifconfig');
+                if ($path !== '' && !$this->configCondition->isVisible(['configPath' => $path])) {
+                    return $this;
+                }
                 $this->containerReference($readerContext->getScheduledStructure(), $currentElement);
                 break;
 
@@ -109,9 +113,10 @@ class Container implements Layout\ReaderInterface
         $containerName = $currentElement->getAttribute('name');
         $elementData = $scheduledStructure->getStructureElementData($containerName);
 
-        if (!$this->isReferenceContainerActive($currentElement)) {
-            return;
-        }
+        // Think this can be removed but commenting out for now if not.
+        // if (!$this->isReferenceContainerActive($currentElement)) {
+        //     return;
+        // }
 
         if (isset($elementData['attributes'])) {
             $keys = array_keys($elementData['attributes']);
@@ -146,9 +151,6 @@ class Container implements Layout\ReaderInterface
         Layout\ScheduledStructure $scheduledStructure,
         Layout\Element $currentElement
     ) {
-        if (!$this->isReferenceContainerActive($currentElement)) {
-            return;
-        }
         $containerName = $currentElement->getAttribute('name');
         $containerRemove = filter_var($currentElement->getAttribute('remove'), FILTER_VALIDATE_BOOLEAN);
         if ($containerRemove) {

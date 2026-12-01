@@ -144,6 +144,9 @@ class Block implements Layout\ReaderInterface
                 $this->scheduleBlock($scheduledStructure, $currentElement);
                 break;
             case self::TYPE_REFERENCE_BLOCK:
+                if (!$this->isReferenceBlockActive($currentElement)) {
+                    return $this;
+                }
                 $this->scheduleReference($scheduledStructure, $currentElement);
                 break;
             default:
@@ -238,9 +241,6 @@ class Block implements Layout\ReaderInterface
         ScheduledStructure $scheduledStructure,
         Element $currentElement
     ) {
-        if (!$this->isReferenceBlockActive($currentElement)) {
-            return;
-        }
         $elementName = $currentElement->getAttribute('name');
         $elementRemove = filter_var($currentElement->getAttribute('remove'), FILTER_VALIDATE_BOOLEAN);
         if ($elementRemove) {
