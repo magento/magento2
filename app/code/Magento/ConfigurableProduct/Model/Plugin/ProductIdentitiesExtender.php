@@ -26,11 +26,6 @@ class ProductIdentitiesExtender implements ResetAfterRequestInterface
     private $configurableType;
 
     /**
-     * @var ProductRepositoryInterface
-     */
-    private $productRepository;
-
-    /**
      * @var ProductWebsiteLink
      */
     private $productWebsiteLink;
@@ -41,9 +36,15 @@ class ProductIdentitiesExtender implements ResetAfterRequestInterface
     private $cacheParentIdsByChild = [];
 
     /**
+     * @var array
+     */
+    private $cacheWebsiteIdsByParent = [];
+
+    /**
      * @param ConfigurableType $configurableType
-     * @param ProductRepositoryInterface $productRepository
+     * @param ProductRepositoryInterface $productRepository Not used any more: parents are not loaded.
      * @param ProductWebsiteLink $productWebsiteLink
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         ConfigurableType $configurableType,
@@ -51,17 +52,20 @@ class ProductIdentitiesExtender implements ResetAfterRequestInterface
         ProductWebsiteLink $productWebsiteLink
     ) {
         $this->configurableType = $configurableType;
-        $this->productRepository = $productRepository;
         $this->productWebsiteLink = $productWebsiteLink;
     }
 
     /**
-     * Add parent identities to product identities
+     * Add the cache tags of the configurable parents to the identities of a child product
+     *
+     * Only the parent's own product cache tag is added. The parent is not loaded: a full product
+     * load per parent ran for every child product shown in a listing (category, search, widgets)
+     * just to read back that tag, because an unchanged, freshly loaded product has no other
+     * product-specific identities.
      *
      * @param Product $subject
      * @param array $identities
      * @return array
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function afterGetIdentities(Product $subject, array $identities): array
     {
@@ -70,19 +74,13 @@ class ProductIdentitiesExtender implements ResetAfterRequestInterface
         }
 
         $store = $subject->getStore();
-        $parentProductsIdentities = [];
+        $checkWebsite = Store::DEFAULT_STORE_ID !== (int) $store->getId();
         foreach ($this->getParentIdsByChild($subject->getId()) as $parentId) {
-            $addParentIdentities = true;
-            if (Store::DEFAULT_STORE_ID !== (int) $store->getId()) {
-                $parentWebsiteIds = $this->productWebsiteLink->getWebsiteIdsByProductId($parentId);
-                $addParentIdentities = in_array($store->getWebsiteId(), $parentWebsiteIds);
+            if ($checkWebsite && !in_array($store->getWebsiteId(), $this->getParentWebsiteIds($parentId))) {
+                continue;
             }
-            if ($addParentIdentities) {
-                $parentProduct = $this->productRepository->getById($parentId);
-                $parentProductsIdentities[] = $parentProduct->getIdentities();
-            }
+            $identities[] = Product::CACHE_TAG . '_' . $parentId;
         }
-        $identities = array_merge($identities, ...$parentProductsIdentities);
 
         return array_unique($identities);
     }
@@ -103,10 +101,26 @@ class ProductIdentitiesExtender implements ResetAfterRequestInterface
     }
 
     /**
+     * Get the website ids of a parent product with cache use
+     *
+     * @param int|string $parentId
+     * @return array
+     */
+    private function getParentWebsiteIds($parentId): array
+    {
+        if (!isset($this->cacheWebsiteIdsByParent[$parentId])) {
+            $this->cacheWebsiteIdsByParent[$parentId] = $this->productWebsiteLink->getWebsiteIdsByProductId($parentId);
+        }
+
+        return $this->cacheWebsiteIdsByParent[$parentId];
+    }
+
+    /**
      * @inheritDoc
      */
     public function _resetState(): void
     {
         $this->cacheParentIdsByChild = [];
+        $this->cacheWebsiteIdsByParent = [];
     }
 }
