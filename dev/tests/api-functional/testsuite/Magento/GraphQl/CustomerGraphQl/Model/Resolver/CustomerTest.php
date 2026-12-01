@@ -1028,12 +1028,36 @@ QUERY;
         $this->runDeletionAmongConcurrentReads($token, $deletedAddressId, 1);
 
         for ($read = 1; $read <= 3; $read++) {
-            $this->assertContains(
-                $keptAddressId,
+            $this->assertSame(
+                [$keptAddressId],
                 $this->fetchAddressIds($token),
-                sprintf('Read %d: the address that was not deleted is missing from the customer query', $read)
+                sprintf('Read %d: the customer query must contain exactly the address that was not deleted', $read)
             );
         }
+    }
+
+    /**
+     * Scenario: One of two cached addresses is deleted via deleteCustomerAddressV2 with no concurrent requests
+     * Expected: Subsequent customer queries contain exactly the address that was not deleted
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testSerialDeletionOfOneOfTwoAddressesLeavesExactlyTheOtherAddress(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $keptAddressId = $this->createAddressViaGraphQl($token, 'Kept Street');
+        $deletedAddressId = $this->createAddressViaGraphQl($token, 'Deleted Street');
+        $this->assertEqualsCanonicalizing([$keptAddressId, $deletedAddressId], $this->fetchAddressIds($token));
+        $this->assertEqualsCanonicalizing([$keptAddressId, $deletedAddressId], $this->fetchAddressIds($token));
+
+        $response = $this->postGraphQl($this->getDeleteAddressV2Mutation($deletedAddressId), $token);
+        $this->assertTrue($response['data']['deleteCustomerAddressV2']);
+
+        $this->assertSame([$keptAddressId], $this->fetchAddressIds($token));
+        $this->assertSame([$keptAddressId], $this->fetchAddressIds($token));
     }
 
     /**
