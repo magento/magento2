@@ -37,7 +37,7 @@ class Container implements Layout\ReaderInterface
      */
     protected $readerPool;
 
-    protected \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig;
+    protected \Magento\Framework\View\Layout\ConfigCondition $scopeConfig;
 
     /**
      * Constructor
@@ -48,14 +48,14 @@ class Container implements Layout\ReaderInterface
     public function __construct(
         Layout\ScheduledStructure\Helper $helper,
         Layout\ReaderPool $readerPool,
-        ?\Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig = null
+        ?\Magento\Framework\View\Layout\ConfigCondition $scopeConfig = null
     ) {
         $this->helper = $helper;
         $this->readerPool = $readerPool;
         if ($scopeConfig === null) {
             $this->scopeConfig
                 = \Magento\Framework\App\ObjectManager::getInstance()
-                ->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
+                ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
         } else {
             $this->scopeConfig = $scopeConfig;
         }
@@ -173,6 +173,6 @@ class Container implements Layout\ReaderInterface
             return true;
         }
 
-        return $this->scopeConfig->isSetFlag($ifconfig, \Magento\Store\Model\ScopeInterface::SCOPE_STORE);
+        return $this->scopeConfig->isVisible(['configPath' => $ifconfig]);
     }
 }

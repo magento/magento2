@@ -82,7 +82,7 @@ class Block implements Layout\ReaderInterface
      */
     private $conditionReader;
 
-    protected \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig;
+    protected \Magento\Framework\View\Layout\ConfigCondition $scopeConfig;
 
     /**
      * @deprecated 101.0.0 'acl' attribute name is deprecated. Use self::ATTRIBUTE_ACL instead.
@@ -108,7 +108,7 @@ class Block implements Layout\ReaderInterface
         InterpreterInterface $argumentInterpreter,
         Condition $conditionReader,
         $scopeType = null,
-        ?\Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig = null
+        ?\Magento\Framework\View\Layout\ConfigCondition $scopeConfig = null
     ) {
         $this->helper = $helper;
         $this->argumentParser = $argumentParser;
@@ -119,7 +119,7 @@ class Block implements Layout\ReaderInterface
         if ($scopeConfig === null) {
             $this->scopeConfig
                 = \Magento\Framework\App\ObjectManager::getInstance()
-                ->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
+                ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
         } else {
             $this->scopeConfig = $scopeConfig;
         }
@@ -269,7 +269,7 @@ class Block implements Layout\ReaderInterface
             return true;
         }
 
-        return $this->scopeConfig->isSetFlag($ifconfig, \Magento\Store\Model\ScopeInterface::SCOPE_STORE);
+        return $this->scopeConfig->isVisible(['configPath' => $ifconfig]);
     }
 
     /**
