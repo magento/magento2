@@ -10,7 +10,6 @@ declare(strict_types=1);
  */
 namespace Magento\Framework\View\Test\Unit\Layout\Reader;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\View\Layout\AclCondition;
@@ -22,7 +21,6 @@ use Magento\Framework\View\Layout\Reader\Visibility\Condition;
 use Magento\Framework\View\Layout\ReaderPool;
 use Magento\Framework\View\Layout\ScheduledStructure;
 use Magento\Framework\View\Layout\ScheduledStructure\Helper;
-use Magento\Store\Model\ScopeInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Rule\InvokedCount;
 use PHPUnit\Framework\TestCase;
@@ -194,10 +192,10 @@ class BlockTest extends TestCase
      */
     public function testReferenceBlockWithIfconfigDoesNotScheduleWhenConfigIsDisabled(): void
     {
-        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig = $this->createMock(ConfigCondition::class);
         $scopeConfig->expects($this->once())
-            ->method('isSetFlag')
-            ->with('config_path', ScopeInterface::SCOPE_STORE)
+            ->method('isVisible')
+            ->with(['configPath' => 'config_path'])
             ->willReturn(false);
 
         $this->context->expects($this->once())
@@ -209,10 +207,11 @@ class BlockTest extends TestCase
         $this->scheduledStructure->expects($this->never())
             ->method('setStructureElementData');
 
-        $this->prepareReaderPool(
+        $this->currentElement = $this->getElement(
             '<referenceBlock name="test_reference" ifconfig="config_path" />',
             'referenceBlock'
         );
+        $this->readerPool->expects($this->never())->method('interpret');
 
         $objectManager = new ObjectManager($this);
         $condition = $objectManager->getObject(Condition::class);
