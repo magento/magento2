@@ -18,6 +18,7 @@ use Magento\Framework\ObjectManager\Test\Unit\Factory\Fixture\AutowireOptional\I
 use Magento\Framework\ObjectManager\Test\Unit\Factory\Fixture\AutowireRedeclared;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 /**
  * Preserve constructor inheritance, legacy definitions, and runtime fallbacks.
@@ -105,5 +106,28 @@ class AutowireCompatibilityTest extends TestCase
 
         self::assertSame($objectManager->get(\stdClass::class), $instance->dependency);
         self::assertNull($instance->unattributed);
+    }
+
+    /**
+     * Explicit null overrides compiled injection while an absent argument uses the shared instance.
+     */
+    public function testCompiledFactoryHonorsExplicitNullArgument(): void
+    {
+        $config = $this->createMock(Config::class);
+        $config->method('getArguments')->willReturnMap([
+            [AutowireOptional::class, [
+                'dependency' => ['_i_' => stdClass::class],
+                'unattributed' => ['_vn_' => true],
+            ]],
+        ]);
+        $config->method('getInstanceType')->willReturnMap([
+            [AutowireOptional::class, AutowireOptional::class],
+        ]);
+        $dependency = new stdClass();
+        $sharedInstances = [stdClass::class => $dependency];
+        $factory = new Compiled($config, $sharedInstances);
+
+        self::assertSame($dependency, $factory->create(AutowireOptional::class)->dependency);
+        self::assertNull($factory->create(AutowireOptional::class, ['dependency' => null])->dependency);
     }
 }

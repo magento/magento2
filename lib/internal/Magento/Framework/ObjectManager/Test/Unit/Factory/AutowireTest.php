@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Framework\ObjectManager\Test\Unit\Factory;
 
+use Error;
 use Magento\Framework\ObjectManager\Config\Config;
 use Magento\Framework\ObjectManager\Factory\Dynamic\Developer;
 use Magento\Framework\ObjectManager\Factory\Dynamic\Production;
@@ -158,6 +159,27 @@ class AutowireTest extends TestCase
         $factory->setObjectManager(new ObjectManager($factory, $config));
 
         $this->expectException(\Error::class);
+        $this->expectExceptionMessage('Cannot instantiate interface Countable');
+        $factory->create(AutowireInterface::class);
+    }
+
+    /**
+     * An unresolved dependency reports the same error on subsequent creation attempts.
+     */
+    public function testUnresolvableDependencyCanBeRetriedAfterError(): void
+    {
+        $config = new Config();
+        $factory = new Developer($config);
+        $factory->setObjectManager(new ObjectManager($factory, $config));
+
+        try {
+            $factory->create(AutowireInterface::class);
+            self::fail('Expected an Error for the unresolved interface dependency.');
+        } catch (Error $error) {
+            self::assertSame('Cannot instantiate interface Countable', $error->getMessage());
+        }
+
+        $this->expectException(Error::class);
         $this->expectExceptionMessage('Cannot instantiate interface Countable');
         $factory->create(AutowireInterface::class);
     }
