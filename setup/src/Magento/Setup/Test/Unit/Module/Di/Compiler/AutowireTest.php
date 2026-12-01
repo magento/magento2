@@ -29,8 +29,8 @@ class AutowireTest extends TestCase
     #[DataProvider('constructorProvider')]
     public function testCompilesConstructor(string $className, bool $autowire, bool $shared): void
     {
-        $config = $this->createMock(ConfigInterface::class);
-        $config->method('getArguments')->with($className)->willReturn([]);
+        $config = $this->createStub(ConfigInterface::class);
+        $config->method('getArguments')->willReturnMap([[$className, []]]);
         $config->method('isShared')->willReturnMap([[\stdClass::class, $shared]]);
         $constructor = (new ClassReaderDecorator(new ClassReader()))->getConstructor($className);
 
@@ -64,8 +64,8 @@ class AutowireTest extends TestCase
     #[DataProvider('configuredArgumentProvider')]
     public function testConfiguredArgumentWins(array $arguments, array $expected): void
     {
-        $config = $this->createMock(ConfigInterface::class);
-        $config->method('getArguments')->with(AutowireOptional::class)->willReturn($arguments);
+        $config = $this->createStub(ConfigInterface::class);
+        $config->method('getArguments')->willReturnMap([[AutowireOptional::class, $arguments]]);
         $config->method('isShared')->willReturnMap([
             [\stdClass::class, true],
             ['ConfiguredDependency', false],
@@ -122,7 +122,7 @@ class AutowireTest extends TestCase
      */
     public function testCompilesInterfaceDependency(): void
     {
-        $config = $this->createMock(ConfigInterface::class);
+        $config = $this->createStub(ConfigInterface::class);
         $config->method('getArguments')->willReturn([]);
         $config->method('isShared')->willReturnMap([[\Countable::class, true]]);
         $constructor = (new ClassReaderDecorator(new ClassReader()))->getConstructor(AutowireInterface::class);
@@ -138,7 +138,7 @@ class AutowireTest extends TestCase
      */
     public function testObjectConfigurationMatchesRequiredDependency(): void
     {
-        $config = $this->createMock(ConfigInterface::class);
+        $config = $this->createStub(ConfigInterface::class);
         $config->method('getArguments')->willReturn(['dependency' => new \stdClass()]);
         $config->method('isShared')->willReturnMap([[\stdClass::class, true]]);
         $resolver = new ArgumentsResolver($config);

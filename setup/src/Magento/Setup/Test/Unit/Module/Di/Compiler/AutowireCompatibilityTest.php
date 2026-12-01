@@ -30,7 +30,7 @@ class AutowireCompatibilityTest extends TestCase
     #[DataProvider('constructorProvider')]
     public function testCompilesConstructor(string $className, bool $autowire): void
     {
-        $config = $this->createMock(ConfigInterface::class);
+        $config = $this->createStub(ConfigInterface::class);
         $config->method('getArguments')->willReturn([]);
         $config->method('isShared')->willReturnMap([[\stdClass::class, true]]);
         $constructor = (new ClassReaderDecorator(new ClassReader()))->getConstructor($className);
@@ -81,7 +81,7 @@ class AutowireCompatibilityTest extends TestCase
      */
     public function testUnattributedNullConfigurationIsUnchanged(): void
     {
-        $config = $this->createMock(ConfigInterface::class);
+        $config = $this->createStub(ConfigInterface::class);
         $config->method('getArguments')->willReturn(['optional' => null, 'required' => null]);
         $config->method('isShared')->willReturnMap([[\stdClass::class, true]]);
 
@@ -99,7 +99,7 @@ class AutowireCompatibilityTest extends TestCase
      */
     public function testInterceptorSubstitutionPreservesInjection(): void
     {
-        $config = $this->createMock(ConfigInterface::class);
+        $config = $this->createStub(ConfigInterface::class);
         $config->method('getArguments')->willReturn([]);
         $config->method('isShared')->willReturnMap([[\stdClass::class, true]]);
         $reader = new ClassReaderDecorator(new ClassReader());

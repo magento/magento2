@@ -72,7 +72,7 @@ class AutowireCompatibilityTest extends TestCase
     #[DataProvider('factoryProvider')]
     public function testAcceptsLegacyTuple(string $factoryClass): void
     {
-        $definitions = $this->createMock(DefinitionInterface::class);
+        $definitions = $this->createStub(DefinitionInterface::class);
         $definitions->method('getParameters')->willReturn([
             ['dependency', \stdClass::class, false, null, false],
             ['unattributed', \stdClass::class, false, null, false],
@@ -87,7 +87,7 @@ class AutowireCompatibilityTest extends TestCase
      */
     public function testCompiledFactoryRuntimeFallback(): void
     {
-        $config = $this->createMock(Config::class);
+        $config = $this->createStub(Config::class);
         $config->method('getArguments')->willReturnMap([
             [AutowireOptional::class, null],
             [\stdClass::class, []],
@@ -113,7 +113,7 @@ class AutowireCompatibilityTest extends TestCase
      */
     public function testCompiledFactoryHonorsExplicitNullArgument(): void
     {
-        $config = $this->createMock(Config::class);
+        $config = $this->createStub(Config::class);
         $config->method('getArguments')->willReturnMap([
             [AutowireOptional::class, [
                 'dependency' => ['_i_' => stdClass::class],
