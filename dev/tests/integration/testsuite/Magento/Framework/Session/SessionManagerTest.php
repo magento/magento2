@@ -46,6 +46,63 @@ namespace Magento\Framework\Session {
     }
 
     /**
+     * Read queued headers from the emulated response when the session engine is emulated.
+     *
+     * @return string[]
+     */
+    function headers_list()
+    {
+        global $emulateSessionEngine;
+        if (!$emulateSessionEngine) {
+            return call_user_func_array('\headers_list', func_get_args());
+        }
+        return SessionManagerTest::$emulatedHeaders;
+    }
+
+    /**
+     * Queue a response header when the session engine is emulated.
+     *
+     * @param string $header
+     * @param bool $replace
+     * @param int $responseCode
+     * @return void
+     */
+    function header(string $header, bool $replace = true, int $responseCode = 0): void
+    {
+        global $emulateSessionEngine;
+        if (!$emulateSessionEngine) {
+            call_user_func_array('\header', func_get_args());
+            return;
+        }
+        if ($replace) {
+            header_remove(explode(':', $header, 2)[0]);
+        }
+        SessionManagerTest::$emulatedHeaders[] = $header;
+    }
+
+    /**
+     * Remove queued response headers when the session engine is emulated.
+     *
+     * @param string|null $name
+     * @return void
+     */
+    function header_remove(?string $name = null): void
+    {
+        global $emulateSessionEngine;
+        if (!$emulateSessionEngine) {
+            call_user_func_array('\header_remove', func_get_args());
+            return;
+        }
+        $keptHeaders = [];
+        foreach (SessionManagerTest::$emulatedHeaders as $header) {
+            if ($name !== null && strcasecmp(explode(':', $header, 2)[0], $name) !== 0) {
+                $keptHeaders[] = $header;
+            }
+        }
+        SessionManagerTest::$emulatedHeaders = $keptHeaders;
+    }
+
+    /**
      * Mock ini_set global function
      *
      * @param string $varName
@@ -223,6 +280,11 @@ namespace Magento\Framework\Session {
         public static $useCookiesAtStart = [];
 
         /**
+         * @var string[]
+         */
+        public static $emulatedHeaders = [];
+
+        /**
          * @var \Magento\Framework\Session\SessionManagerInterface
          */
         private $model;
@@ -293,6 +355,7 @@ namespace Magento\Framework\Session {
             self::$emulatedSessionId = '';
             self::$emulatedSessionActive = false;
             self::$useCookiesAtStart = [];
+            self::$emulatedHeaders = [];
             self::$isIniSetInvoked = [];
             self::$isSessionSetSaveHandlerInvoked = false;
             if ($this->model !== null) {
@@ -564,6 +627,53 @@ namespace Magento\Framework\Session {
             $concurrentModel = $this->createEmulatedModel($concurrentCookieManager);
 
             $this->assertSame('pre-login-id', $concurrentModel->getSessionId());
+        }
+
+        public function testRestartOfSupersededSessionDropsQueuedSessionCookie(): void
+        {
+            $this->emulateRequestWithSession('old-session-id', ['quote_id' => 5]);
+            $cookieManager = $this->createSessionCookieManager('old-session-id');
+            $cookieManager->expects($this->once())->method('setPublicCookie');
+            $this->model = $this->createEmulatedModel($cookieManager);
+            $sessionName = $this->model->getName();
+            header('X-Test: 1');
+            header('Set-Cookie: ' . $sessionName . '=old-session-id; path=/', false);
+            header('Set-Cookie: ' . $sessionName . '_cid=keep', false);
+            header('Set-Cookie: other=1', false);
+            $this->model->writeClose();
+            $storedData = json_decode(self::$emulatedSessionStore['old-session-id'], true);
+            $storedData['destroyed'] = time();
+            self::$emulatedSessionStore['old-session-id'] = json_encode($storedData);
+
+            $this->model->start();
+
+            $this->assertSame(
+                ['X-Test: 1', 'Set-Cookie: ' . $sessionName . '_cid=keep', 'Set-Cookie: other=1'],
+                headers_list()
+            );
+        }
+
+        public function testRestartOfCurrentSessionKeepsQueuedSessionCookie(): void
+        {
+            $this->emulateRequestWithSession('old-session-id', ['quote_id' => 5]);
+            $cookieManager = $this->createSessionCookieManager('old-session-id');
+            $cookieManager->expects($this->exactly(2))->method('setPublicCookie');
+            $this->model = $this->createEmulatedModel($cookieManager);
+            $sessionName = $this->model->getName();
+            $headers = [
+                'X-Test: 1',
+                'Set-Cookie: ' . $sessionName . '=old-session-id; path=/',
+                'Set-Cookie: ' . $sessionName . '_cid=keep',
+                'Set-Cookie: other=1',
+            ];
+            foreach ($headers as $line) {
+                header($line, false);
+            }
+            $this->model->writeClose();
+
+            $this->model->start();
+
+            $this->assertSame($headers, headers_list());
         }
 
         public function testRestartOfSupersededSessionDoesNotLetPhpSendItsCookie(): void

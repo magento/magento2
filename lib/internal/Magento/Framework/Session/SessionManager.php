@@ -197,6 +197,9 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
                     $this->clearStorage();
                     $_SESSION = [self::SUPERSEDED_AT_KEY => $_SESSION[self::SUPERSEDED_AT_KEY]];
                 }
+                if ($isSuperseded) {
+                    $this->removeQueuedSessionCookie();
+                }
 
                 $this->validator->validate($this);
                 if (!$isSuperseded) {
@@ -214,6 +217,41 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
             $this->storage->init(isset($_SESSION) ? $_SESSION : []);
         }
         return $this;
+    }
+
+    /**
+     * Remove session cookies queued before the session was found to be superseded, which would send the old id.
+     */
+    private function removeQueuedSessionCookie(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+
+        $sessionName = $this->getName();
+        $cookiesToKeep = [];
+        $hasSessionCookie = false;
+        foreach (headers_list() as $line) {
+            $header = explode(':', $line, 2);
+            if (strcasecmp($header[0], 'Set-Cookie') !== 0 || !isset($header[1])) {
+                continue;
+            }
+            $cookie = explode('=', ltrim($header[1]), 2);
+            if (isset($cookie[1]) && $cookie[0] === $sessionName) {
+                $hasSessionCookie = true;
+            } else {
+                $cookiesToKeep[] = $line;
+            }
+        }
+
+        if (!$hasSessionCookie) {
+            return;
+        }
+
+        header_remove('Set-Cookie');
+        foreach ($cookiesToKeep as $line) {
+            header($line, false);
+        }
     }
 
     /**
