@@ -38,6 +38,11 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
     protected static $urlHostCache = [];
 
     /**
+     * @var string|null
+     */
+    private static ?string $useCookiesBeforeSupersededRestart = null;
+
+    /**
      * @var ValidatorInterface
      */
     protected $validator;
@@ -184,7 +189,7 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
                 // Need to apply the config options so they can be ready by session_start
                 $this->initIniOptions();
                 $this->registerSaveHandler();
-                session_start();
+                $this->startNativeSession();
                 $isSuperseded = isset($_SESSION[self::SUPERSEDED_AT_KEY]);
                 if ($isSuperseded
                     && $_SESSION[self::SUPERSEDED_AT_KEY] < time() - $this->sessionConfig->getCookieLifetime()
@@ -209,6 +214,41 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
             $this->storage->init(isset($_SESSION) ? $_SESSION : []);
         }
         return $this;
+    }
+
+    /**
+     * Start the PHP session without letting a restarted superseded session send its id back
+     *
+     * When a session closed earlier in the request is started again, its id is already set, so PHP
+     * queues the session cookie itself instead of reading it from the request. That header bypasses
+     * the cookie manager, and for a superseded session it would replace the browser's current id.
+     *
+     * @return void
+     */
+    private function startNativeSession(): void
+    {
+        $this->restoreUseCookies();
+        if (session_id() !== '' && isset($_SESSION[self::SUPERSEDED_AT_KEY])) {
+            self::$useCookiesBeforeSupersededRestart = (string)ini_get('session.use_cookies');
+            ini_set('session.use_cookies', '0');
+        }
+        session_start();
+    }
+
+    /**
+     * Restore session.use_cookies after a superseded session restart, once no session is active
+     *
+     * PHP rejects session ini changes while a session is active, so the restore waits for the next start.
+     *
+     * @return void
+     */
+    private function restoreUseCookies(): void
+    {
+        if (self::$useCookiesBeforeSupersededRestart === null || session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+        ini_set('session.use_cookies', self::$useCookiesBeforeSupersededRestart);
+        self::$useCookiesBeforeSupersededRestart = null;
     }
 
     /**
@@ -539,9 +579,11 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
 
             // Start session with new session ID
             session_id($newSessionId);
+            $this->restoreUseCookies();
             session_start();
             $_SESSION = $oldSession;
         } else {
+            $this->restoreUseCookies();
             session_start();
         }
         // phpstan:ignore
@@ -633,5 +675,6 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
     public function _resetState(): void
     {
         static::$urlHostCache = [];
+        $this->restoreUseCookies();
     }
 }

@@ -112,6 +112,7 @@ namespace Magento\Framework\Session {
         }
         $data = SessionManagerTest::$emulatedSessionStore[SessionManagerTest::$emulatedSessionId] ?? null;
         $_SESSION = $data === null ? [] : json_decode($data, true);
+        SessionManagerTest::$useCookiesAtStart[] = SessionManagerTest::$isIniSetInvoked['session.use_cookies'] ?? null;
         SessionManagerTest::$emulatedSessionActive = true;
         return true;
     }
@@ -217,6 +218,11 @@ namespace Magento\Framework\Session {
         public static $emulatedSessionActive = false;
 
         /**
+         * @var array
+         */
+        public static $useCookiesAtStart = [];
+
+        /**
          * @var \Magento\Framework\Session\SessionManagerInterface
          */
         private $model;
@@ -277,11 +283,16 @@ namespace Magento\Framework\Session {
         protected function tearDown(): void
         {
             global $mockPHPFunctions, $emulateSessionEngine;
+            if ($emulateSessionEngine && $this->model !== null) {
+                $this->model->writeClose();
+                $this->model->_resetState();
+            }
             $mockPHPFunctions = false;
             $emulateSessionEngine = false;
             self::$emulatedSessionStore = [];
             self::$emulatedSessionId = '';
             self::$emulatedSessionActive = false;
+            self::$useCookiesAtStart = [];
             self::$isIniSetInvoked = [];
             self::$isSessionSetSaveHandlerInvoked = false;
             if ($this->model !== null) {
@@ -553,6 +564,52 @@ namespace Magento\Framework\Session {
             $concurrentModel = $this->createEmulatedModel($concurrentCookieManager);
 
             $this->assertSame('pre-login-id', $concurrentModel->getSessionId());
+        }
+
+        public function testRestartOfSupersededSessionDoesNotLetPhpSendItsCookie(): void
+        {
+            $this->emulateRequestWithSession('old-session-id', ['destroyed' => time(), 'quote_id' => 5]);
+            $cookieManager = $this->createSessionCookieManager('old-session-id');
+            $cookieManager->expects($this->never())->method('setPublicCookie');
+            $this->model = $this->createEmulatedModel($cookieManager);
+            $this->model->writeClose();
+
+            $this->model->start();
+
+            $this->assertSame([null, '0'], self::$useCookiesAtStart);
+            $this->assertSame('old-session-id', $this->model->getSessionId());
+            $this->assertSame(5, $_SESSION['quote_id']);
+        }
+
+        public function testRegenerateIdAfterSupersededRestartSendsCookieForNewId(): void
+        {
+            $this->emulateRequestWithSession('old-session-id', ['destroyed' => time()]);
+            $cookieManager = $this->createSessionCookieManager('old-session-id');
+            $cookieManager->expects($this->never())->method('setPublicCookie');
+            $this->model = $this->createEmulatedModel($cookieManager);
+            $this->model->writeClose();
+            $this->model->start();
+            $useCookies = (string)\ini_get('session.use_cookies');
+
+            $this->model->regenerateId();
+
+            $this->assertSame([null, '0', $useCookies], self::$useCookiesAtStart);
+            $this->assertNotSame('old-session-id', $this->model->getSessionId());
+        }
+
+        public function testRestartOfCurrentSessionKeepsPhpSessionCookie(): void
+        {
+            $this->emulateRequestWithSession('current-session-id', ['quote_id' => 5]);
+            $cookieManager = $this->createSessionCookieManager('current-session-id');
+            $cookieManager->expects($this->exactly(2))
+                ->method('setPublicCookie')
+                ->with($this->anything(), 'current-session-id', $this->anything());
+            $this->model = $this->createEmulatedModel($cookieManager);
+            $this->model->writeClose();
+
+            $this->model->start();
+
+            $this->assertSame([null, null], self::$useCookiesAtStart);
         }
 
         /**
