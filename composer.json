@@ -40,7 +40,7 @@
         "colinmollenhour/cache-backend-redis": "^1.16",
         "colinmollenhour/credis": "^1.15",
         "colinmollenhour/php-redis-session-abstract": "^2.0",
-        "composer/composer": "^2.2",
+        "composer/composer": "^2.11",
         "duosecurity/duo_api_php": "^1.2",
         "duosecurity/duo_universal_php": "^1.0",
         "elasticsearch/elasticsearch": "^8.15",
@@ -95,7 +95,7 @@
         "tedivm/jshrink": "^1.4",
         "tubalmartin/cssmin": "^4.1",
         "web-token/jwt-framework": "^4.0",
-        "webonyx/graphql-php": "^15.0",
+        "webonyx/graphql-php": "^15.43",
         "wikimedia/less.php": "^5.5"
     },
     "require-dev": {
