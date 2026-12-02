@@ -109,7 +109,7 @@ class GoogleOptimizer extends AbstractModifier
     {
         $codeModel = $this->getCodeModel();
 
-        $data[$this->locator->getProduct()->getId()]['google_experiment'] = [
+        $data[$this->locator->getProduct()->getId() ?? '']['google_experiment'] = [
             'experiment_script' => $codeModel ? $codeModel->getExperimentScript() : '',
             'code_id' => $codeModel ? $codeModel->getCodeId() : '',
         ];
