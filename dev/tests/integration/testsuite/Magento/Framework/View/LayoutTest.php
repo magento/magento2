@@ -632,7 +632,8 @@ class LayoutTest extends TestCase
     {
         $this->layout->setXml(
             simplexml_load_string(
-                '<layout><container name="root"><block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
+                '<layout><container name="root">'
+                . '<block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
                 . '<referenceBlock name="target" remove="true"/></container></layout>',
                 Element::class
             )
@@ -650,8 +651,10 @@ class LayoutTest extends TestCase
     {
         $this->layout->setXml(
             simplexml_load_string(
-                '<layout><container name="root"><block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
-                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" remove="true"/></container></layout>',
+                '<layout><container name="root">'
+                . '<block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
+                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" '
+                . 'remove="true"/></container></layout>',
                 Element::class
             )
         );
@@ -672,8 +675,10 @@ class LayoutTest extends TestCase
     {
         $this->layout->setXml(
             simplexml_load_string(
-                '<layout><container name="root"><block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
-                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" remove="true"/></container></layout>',
+                '<layout><container name="root">'
+                . '<block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
+                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" '
+                . 'remove="true"/></container></layout>',
                 Element::class
             )
         );
@@ -694,8 +699,10 @@ class LayoutTest extends TestCase
     {
         $this->layout->setXml(
             simplexml_load_string(
-                '<layout><container name="root"><block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
-                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" template="override.phtml"/></container></layout>',
+                '<layout><container name="root">'
+                . '<block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
+                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" '
+                . 'template="override.phtml"/></container></layout>',
                 Element::class
             )
         );
@@ -718,8 +725,10 @@ class LayoutTest extends TestCase
     {
         $this->layout->setXml(
             simplexml_load_string(
-                '<layout><container name="root"><block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
-                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" template="override.phtml"/></container></layout>',
+                '<layout><container name="root">'
+                . '<block class="Magento\\Framework\\View\\Element\\Text" name="target" template="original.phtml"/>'
+                . '<referenceBlock name="target" ifconfig="company_contact/general/enabled" '
+                . 'template="override.phtml"/></container></layout>',
                 Element::class
             )
         );

@@ -231,7 +231,10 @@ class DomTest extends TestCase
         $actualErrors = [];
         $result = $dom->validate('urn:magento:framework:View/Layout/etc/page_configuration.xsd', $actualErrors);
 
-        $this->assertTrue($result, 'Expected validation to succeed for referenceBlock with ifconfig. ' . print_r($actualErrors, true));
+        $this->assertTrue(
+            $result,
+            'Expected validation to succeed for referenceBlock with ifconfig. ' . print_r($actualErrors, true)
+        );
         $this->assertEmpty($actualErrors);
     }
 

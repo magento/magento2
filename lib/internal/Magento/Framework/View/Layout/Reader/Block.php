@@ -82,7 +82,10 @@ class Block implements Layout\ReaderInterface
      */
     private $conditionReader;
 
-    protected \Magento\Framework\View\Layout\ConfigCondition $scopeConfig;
+    /**
+     * @var \Magento\Framework\View\Layout\ConfigCondition
+     */
+    protected \Magento\Framework\View\Layout\ConfigCondition $configCondition;
 
     /**
      * @deprecated 101.0.0 'acl' attribute name is deprecated. Use self::ATTRIBUTE_ACL instead.
@@ -100,6 +103,7 @@ class Block implements Layout\ReaderInterface
      * @param InterpreterInterface $argumentInterpreter
      * @param Condition $conditionReader
      * @param string|null $scopeType
+     * @param \Magento\Framework\View\Layout\ConfigCondition|null $configCondition
      */
     public function __construct(
         Layout\ScheduledStructure\Helper $helper,
@@ -108,7 +112,7 @@ class Block implements Layout\ReaderInterface
         InterpreterInterface $argumentInterpreter,
         Condition $conditionReader,
         $scopeType = null,
-        ?\Magento\Framework\View\Layout\ConfigCondition $scopeConfig = null
+        ?\Magento\Framework\View\Layout\ConfigCondition $configCondition = null
     ) {
         $this->helper = $helper;
         $this->argumentParser = $argumentParser;
@@ -116,12 +120,12 @@ class Block implements Layout\ReaderInterface
         $this->scopeType = $scopeType;
         $this->argumentInterpreter = $argumentInterpreter;
         $this->conditionReader = $conditionReader;
-        if ($scopeConfig === null) {
-            $this->scopeConfig
+        if ($configCondition === null) {
+            $this->configCondition
                 = \Magento\Framework\App\ObjectManager::getInstance()
                 ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
         } else {
-            $this->scopeConfig = $scopeConfig;
+            $this->configCondition = $configCondition;
         }
     }
 
@@ -269,7 +273,7 @@ class Block implements Layout\ReaderInterface
             return true;
         }
 
-        return $this->scopeConfig->isVisible(['configPath' => $ifconfig]);
+        return $this->configCondition->isVisible(['configPath' => $ifconfig]);
     }
 
     /**
