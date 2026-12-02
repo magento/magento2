@@ -561,6 +561,45 @@ class ConsumersRunnerTest extends TestCase
         ];
     }
 
+    public function testManagedConsumerFailureLogsBoundedStderr(): void
+    {
+        $this->configureManagedConsumers([$this->createConsumer('exportProcessor')]);
+        $process = $this->createMock(Process::class);
+        $process->expects($this->once())->method('disableOutput')->willReturnSelf();
+        $process->expects($this->once())->method('start')->willReturnCallback(
+            static function (callable $callback): void {
+                $callback(Process::OUT, 'not logged');
+                $callback(Process::ERR, str_repeat('x', 10000) . 'stderr-tail');
+            }
+        );
+        $process->expects($this->once())->method('wait')->willReturn(1);
+        $process->method('isTerminated')->willReturn(false);
+        $process->method('isSuccessful')->willReturn(false);
+        $process->method('isOutputDisabled')->willReturn(true);
+        $process->method('getExitCode')->willReturn(1);
+        $process->method('getEnv')->willReturn([
+            'MAGENTO_CONSUMER_NAME' => 'exportProcessor',
+            'MAGENTO_CONSUMER_RUN_ID' => str_repeat('a', 32),
+        ]);
+        $this->processFactoryMock->expects($this->once())->method('create')->willReturn($process);
+        $this->shellBackgroundMock->expects($this->never())->method('execute');
+        $this->loggerMock->expects($this->once())->method('critical')->with(
+            'Managed consumer process failed.',
+            $this->callback(static function (array $context): bool {
+                return $context['consumer'] === 'exportProcessor'
+                    && $context['exit_code'] === 1
+                    && strlen($context['stderr']) === 8192
+                    && str_ends_with($context['stderr'], 'stderr-tail')
+                    && !str_contains($context['stderr'], 'not logged');
+            })
+        );
+
+        $failure = $this->runConsumersAndGetFailure();
+
+        $this->assertInstanceOf(ProcessFailedException::class, $failure);
+        $this->assertSame($process, $failure->getProcess());
+    }
+
     #[DataProvider('invalidManagedConsumerConfigurationProvider')]
     public function testManagedConsumersRequireBoundedDraining(int $maxMessages, int $waitForMessages): void
     {

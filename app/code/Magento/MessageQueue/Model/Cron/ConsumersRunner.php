@@ -16,6 +16,7 @@ use Magento\Framework\App\DeploymentConfig;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\Process;
 use Symfony\Component\Process\ProcessFactory;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\MessageQueue\Model\CheckIsAvailableMessagesInQueue;
@@ -29,6 +30,8 @@ use Magento\MessageQueue\Model\CheckIsAvailableMessagesInQueue;
  */
 class ConsumersRunner
 {
+    private const ERROR_OUTPUT_LIMIT = 8192;
+
     /**
      * Shell command line wrapper for executing command in background
      *
@@ -86,6 +89,11 @@ class ConsumersRunner
      * @var ManagerInterface
      */
     private ManagerInterface $eventManager;
+
+    /**
+     * @var array<int, string>
+     */
+    private array $managedProcessErrorOutput = [];
 
     /**
      * @param PhpExecutableFinder $phpExecutableFinder The executable finder specifically designed
@@ -231,16 +239,28 @@ class ConsumersRunner
     private function waitForConsumers(array $processes, ?\Throwable $failure): void
     {
         foreach ($processes as $process) {
+            $processId = spl_object_id($process);
+            $environment = $process->getEnv();
+            $context = [
+                'consumer' => $environment['MAGENTO_CONSUMER_NAME'] ?? 'unknown',
+                'stderr' => $this->managedProcessErrorOutput[$processId] ?? '',
+            ];
             try {
-                if ($process->wait() !== 0) {
+                $exitCode = $process->wait();
+                if ($exitCode !== 0) {
                     $failure ??= new ProcessFailedException($process);
+                    $context['exit_code'] = $exitCode;
+                    $this->logger->critical('Managed consumer process failed.', $context);
                 }
             } catch (\Throwable $exception) {
                 $failure ??= $exception;
+                $context['exception'] = $exception;
+                $this->logger->critical('Managed consumer process failed.', $context);
+            } finally {
+                unset($this->managedProcessErrorOutput[$processId]);
             }
             try {
                 if ($process->isTerminated()) {
-                    $environment = $process->getEnv();
                     $this->eventManager->dispatch(
                         'consumer_process_terminated',
                         [
@@ -292,7 +312,17 @@ class ConsumersRunner
             ],
         ]);
         $process->disableOutput();
-        $process->start();
+        $processId = spl_object_id($process);
+        $this->managedProcessErrorOutput[$processId] = '';
+        $process->start(function (string $type, string $data) use ($processId): void {
+            if ($type === Process::ERR) {
+                $tail = substr($data, -self::ERROR_OUTPUT_LIMIT);
+                $this->managedProcessErrorOutput[$processId] = substr(
+                    $this->managedProcessErrorOutput[$processId] . $tail,
+                    -self::ERROR_OUTPUT_LIMIT
+                );
+            }
+        });
         $processes[] = $process;
     }
 

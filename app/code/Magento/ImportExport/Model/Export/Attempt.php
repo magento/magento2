@@ -208,6 +208,9 @@ class Attempt
             ['running', 'publishing']
         );
         $this->current['state'] = $state;
+        if ($state === 'failed') {
+            $this->cleanupFailedOutput();
+        }
         $this->notify($this->current['attempt_id']);
     }
 
@@ -281,6 +284,47 @@ class Attempt
         );
         if ($count !== 1) {
             throw new LocalizedException(__('The export attempt is no longer owned by this worker.'));
+        }
+    }
+
+    /**
+     * Remove staging output only while this worker owns a failed attempt.
+     */
+    private function cleanupFailedOutput(): void
+    {
+        $attempt = $this->current;
+        if ($attempt === null) {
+            return;
+        }
+
+        try {
+            $this->resource->lock($attempt['attempt_id'], function (array $row) use ($attempt): void {
+                if ($row['state'] !== 'failed'
+                    || $row['owner_token'] !== $attempt['owner_token']
+                    || $row['owner_host'] === ''
+                    || $row['owner_host'] !== gethostname()
+                ) {
+                    return;
+                }
+
+                $directory = $this->filesystem->getDirectoryWrite(DirectoryList::VAR_IMPORT_EXPORT);
+                if (get_class($directory->getDriver()) !== File::class) {
+                    return;
+                }
+                if ($directory->isFile($row['temp_path'])) {
+                    $directory->delete($row['temp_path']);
+                }
+                $this->resource->update(
+                    $row['attempt_id'],
+                    [
+                        'cleanup_state' => 'complete',
+                        'cleanup_checked_at' => gmdate('Y-m-d H:i:s'),
+                    ],
+                    ['owner_token = ?' => $attempt['owner_token'], 'state = ?' => 'failed']
+                );
+            });
+        } catch (\Throwable $exception) {
+            $this->logger->critical('Failed export output cleanup remains pending.', ['exception' => $exception]);
         }
     }
 
