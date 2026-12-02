@@ -24,7 +24,7 @@ class Grid extends \Magento\Checkout\Block\Cart
     /**
      * Config settings path to determine when pager on checkout/cart/index will be visible
      */
-    const XPATH_CONFIG_NUMBER_ITEMS_TO_DISPLAY_PAGER = 'checkout/cart/number_items_to_display_pager';
+    public const XPATH_CONFIG_NUMBER_ITEMS_TO_DISPLAY_PAGER = 'checkout/cart/number_items_to_display_pager';
 
     /**
      * @var Collection
@@ -105,7 +105,8 @@ class Grid extends \Magento\Checkout\Block\Cart
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
+     *
      * @since 100.1.7
      */
     protected function _prepareLayout()
@@ -178,7 +179,8 @@ class Grid extends \Magento\Checkout\Block\Cart
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
+     *
      * @since 100.1.7
      */
     public function getItems()
@@ -191,6 +193,7 @@ class Grid extends \Magento\Checkout\Block\Cart
 
     /**
      * Verify if display pager on shopping cart
+     *
      * If cart block has custom_items and items qty in the shopping cart<limit from stores configuration
      *
      * @return bool
