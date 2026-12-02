@@ -273,7 +273,7 @@ class Block implements Layout\ReaderInterface
             return true;
         }
 
-        return $this->configCondition->isVisible(['configPath' => $ifconfig]);
+        return (bool) $this->configCondition->isVisible(['configPath' => $ifconfig]);
     }
 
     /**

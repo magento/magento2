@@ -139,8 +139,8 @@ class ContainerTest extends TestCase
 
     public function testReferenceContainerWithIfconfigDoesNotScheduleWhenConfigIsDisabled(): void
     {
-        $scopeConfig = $this->createMock(ConfigCondition::class);
-        $scopeConfig->expects($this->once())
+        $configCondition = $this->createMock(ConfigCondition::class);
+        $configCondition->expects($this->once())
             ->method('isVisible')
             ->with(['configPath' => 'config_path'])
             ->willReturn(false);
@@ -177,10 +177,9 @@ class ContainerTest extends TestCase
             [
                 'helper' => $this->helperMock,
                 'readerPool' => $this->readerPoolMock,
-                'scopeConfig' => $scopeConfig,
+                'configCondition' => $configCondition,
             ]
         );
-        $this->container->configCondition = $scopeConfig;
 
         $this->container->interpret($contextMock, $elementCurrent);
     }

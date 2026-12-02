@@ -192,8 +192,8 @@ class BlockTest extends TestCase
      */
     public function testReferenceBlockWithIfconfigDoesNotScheduleWhenConfigIsDisabled(): void
     {
-        $scopeConfig = $this->createMock(ConfigCondition::class);
-        $scopeConfig->expects($this->once())
+        $configCondition = $this->createMock(ConfigCondition::class);
+        $configCondition->expects($this->once())
             ->method('isVisible')
             ->with(['configPath' => 'config_path'])
             ->willReturn(false);
@@ -219,7 +219,7 @@ class BlockTest extends TestCase
             'readerPool' => $this->readerPool,
             'conditionReader' => $condition,
             'scopeType' => 'scope',
-            'scopeConfig' => $scopeConfig,
+            'configCondition' => $configCondition,
         ]);
 
         $block->interpret($this->context, $this->currentElement);
