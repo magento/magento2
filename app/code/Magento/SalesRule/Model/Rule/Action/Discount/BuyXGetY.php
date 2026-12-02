@@ -30,7 +30,7 @@ class BuyXGetY extends AbstractDiscount
         $baseItemOriginalPrice = $this->validator->getItemBaseOriginalPrice($item);
 
         // Use effective per-item price after previously applied discounts
-        $itemQtyTotal = $item->getQty();
+        $itemQtyTotal = $item->getTotalQty();
         $perItemPrevDiscount = (float) $item->getDiscountAmount() / $itemQtyTotal;
         $perItemBasePrevDiscount = (float) $item->getBaseDiscountAmount() / $itemQtyTotal;
 
