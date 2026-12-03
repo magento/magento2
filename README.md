@@ -57,7 +57,7 @@ We use labels in the GitHub issues and pull requests to help the participants re
 
 ## Security
 
-[Security](https://developer.adobe.com/commerce/php/architecture/basics/security) is one of the highest priorities at Adobe. To learn more about reporting security concerns, visit the [Adobe Bug Bounty Program](https://hackerone.com/adobe).
+[Security](https://developer.adobe.com/commerce/php/architecture/basics/security) is one of the highest priorities at Adobe. To learn more about reporting security concerns, visit the [Adobe Bug Bounty Program](https://app.intigriti.com/programs/adobe/adobepublic/detail).
 
 Stay up-to-date on the latest security news and patches by signing up for [Security Alert Notifications](https://magento.com/security/sign-up).
 
