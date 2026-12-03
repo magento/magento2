@@ -1567,6 +1567,17 @@ class ShipmentServiceTest extends TestCase
             ],
         ];
 
+        return array_merge($cases, self::getNonstandardServiceIdentityCases());
+    }
+
+    /**
+     * Build domestic single-piece cases with NONSTANDARD response metadata.
+     *
+     * @return array
+     */
+    private static function getNonstandardServiceIdentityCases(): array
+    {
+        $cases = [];
         foreach (['PRIORITY_MAIL' => 73.06, 'USPS_GROUND_ADVANTAGE' => 58.16] as $mailClass => $price) {
             $code = $mailClass . '_MACHINABLE_SINGLE-PIECE';
             $singlePiece = [
