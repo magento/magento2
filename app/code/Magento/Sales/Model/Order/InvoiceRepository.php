@@ -11,11 +11,12 @@ use Magento\Sales\Api\InvoiceRepositoryInterface;
 use Magento\Sales\Model\ResourceModel\Metadata;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Api\Data\InvoiceSearchResultInterfaceFactory as SearchResultFactory;
+use Magento\Sales\Model\EntityCacheInterface;
 
 /**
- * Class InvoiceRepository
+ * Repository for loading and persisting invoices.
  */
-class InvoiceRepository implements InvoiceRepositoryInterface
+class InvoiceRepository implements InvoiceRepositoryInterface, EntityCacheInterface
 {
     /**
      * \Magento\Sales\Api\Data\InvoiceInterface[]
@@ -82,6 +83,8 @@ class InvoiceRepository implements InvoiceRepositoryInterface
     }
 
     /**
+     * Create a new invoice instance.
+     *
      * @return \Magento\Sales\Api\Data\InvoiceInterface
      */
     public function create()
@@ -143,9 +146,18 @@ class InvoiceRepository implements InvoiceRepositoryInterface
     }
 
     /**
+     * @inheritdoc
+     */
+    public function removeFromRegistry(int $id): void
+    {
+        unset($this->registry[$id]);
+    }
+
+    /**
      * Retrieve collection processor
      *
-     * @deprecated 101.0.0
+     * @deprecated 101.0.0 Use constructor injection instead of lazy dependency lookup.
+     * @see InvoiceRepository::__construct()
      * @return CollectionProcessorInterface
      */
     private function getCollectionProcessor()
