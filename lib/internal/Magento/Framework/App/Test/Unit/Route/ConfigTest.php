@@ -14,6 +14,7 @@ use Magento\Framework\Config\CacheInterface;
 use Magento\Framework\Config\ScopeInterface;
 use Magento\Framework\Serialize\SerializerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -35,7 +36,7 @@ class ConfigTest extends TestCase
     protected $_cacheMock;
 
     /**
-     * @var MockObject
+     * @var ScopeInterface
      */
     protected $_configScopeMock;
 
@@ -53,9 +54,9 @@ class ConfigTest extends TestCase
     {
         $this->_readerMock = $this->createMock(Reader::class);
         $this->_cacheMock = $this->createMock(CacheInterface::class);
-        $this->_configScopeMock = $this->createMock(ScopeInterface::class);
+        $this->_configScopeMock = $this->createStub(ScopeInterface::class);
         $this->_areaList = $this->createMock(AreaList::class);
-        $this->_configScopeMock->expects($this->any())
+        $this->_configScopeMock
             ->method('getCurrentScope')
             ->willReturn('areaCode');
         $objectManager = new ObjectManager($this);
@@ -77,7 +78,13 @@ class ConfigTest extends TestCase
         $this->_cacheMock->expects($this->once())
             ->method('load')
             ->with('areaCode::RoutesConfig')
-            ->willReturn('["expected"]');
+            ->willReturn('serializedData');
+        $this->serializerMock->expects($this->once())
+            ->method('unserialize')
+            ->with('serializedData')
+            ->willReturn(['anotherRoute' => ['frontName' => 'anotherFrontName']]);
+        $this->_readerMock->expects($this->never())->method('read');
+        $this->_areaList->expects($this->never())->method('getDefaultRouter');
         $this->assertEquals('routerCode', $this->_config->getRouteFrontName('routerCode'));
     }
 
@@ -92,6 +99,8 @@ class ConfigTest extends TestCase
             ->method('unserialize')
             ->with('serializedData')
             ->willReturn($data);
+        $this->_readerMock->expects($this->never())->method('read');
+        $this->_areaList->expects($this->never())->method('getDefaultRouter');
         $this->assertEquals('routerCode', $this->_config->getRouteByFrontName('routerName'));
     }
 
@@ -105,59 +114,67 @@ class ConfigTest extends TestCase
             ->method('unserialize')
             ->with('serializedData')
             ->willReturn([]);
+        $this->_readerMock->expects($this->never())->method('read');
+        $this->_areaList->expects($this->never())->method('getDefaultRouter');
         $this->assertFalse($this->_config->getRouteByFrontName('routerName'));
     }
 
-    public function testGetRouteByFrontNameNoCache()
-    {
+    #[DataProvider('getRouteByFrontNameNoCacheDataProvider')]
+    public function testGetRouteByFrontNameNoCache(
+        string $scope,
+        ?string $defaultRouter,
+        array $routers,
+        array $routes,
+        string|false $expectedRoute
+    ): void {
+        $cacheId = $scope . '::RoutesConfig';
+        $serializedData = json_encode($routes);
+
         $this->_cacheMock->expects($this->once())
             ->method('load')
-            ->with('scope::RoutesConfig')
-            ->willReturn('false');
+            ->with($cacheId)
+            ->willReturn(false);
+        $this->_readerMock->expects($this->once())
+            ->method('read')
+            ->with($scope)
+            ->willReturn($routers);
+        $this->_areaList->expects($this->once())
+            ->method('getDefaultRouter')
+            ->with($scope)
+            ->willReturn($defaultRouter);
+        $this->serializerMock->expects($this->once())
+            ->method('serialize')
+            ->with($routes)
+            ->willReturn($serializedData);
+        $this->_cacheMock->expects($this->once())
+            ->method('save')
+            ->with($serializedData, $cacheId);
 
+        $this->assertSame($expectedRoute, $this->_config->getRouteByFrontName('routerName', $scope));
+    }
+
+    /**
+     * @return array
+     */
+    public static function getRouteByFrontNameNoCacheDataProvider(): array
+    {
         $routes = [
             'routerCode' => [
                 'frontName' => 'routerName',
             ],
         ];
 
-        $routers = [
-            'default_router' => [
-                'routes' => $routes,
+        return [
+            'configured default router' => [
+                'frontend',
+                'standard',
+                ['standard' => ['routes' => $routes]],
+                $routes,
+                'routerCode',
             ],
+            'missing default router' => ['webapi_rest', null, [], [], false],
+            'default router without routes' => ['frontend', 'standard', [], [], false],
         ];
-
-        $serializedData = json_encode($routes);
-
-        $this->_readerMock->expects(
-            $this->once()
-        )->method(
-            'read'
-        )->with(
-            'scope'
-        )->willReturn(
-            $routers
-        );
-
-        $this->_areaList->expects(
-            $this->once()
-        )->method(
-            'getDefaultRouter'
-        )->with(
-            'scope'
-        )->willReturn(
-            'default_router'
-        );
-
-        $this->serializerMock->expects($this->once())
-            ->method('serialize')
-            ->willReturn($serializedData);
-
-        $this->_cacheMock->expects($this->once())
-            ->method('save')
-            ->with($serializedData, 'scope::RoutesConfig');
-
-        $this->assertEquals('routerCode', $this->_config->getRouteByFrontName('routerName', 'scope'));
     }
 
     public function testGetModulesByFrontName()
@@ -172,6 +189,8 @@ class ConfigTest extends TestCase
             ->method('unserialize')
             ->with('serializedData')
             ->willReturn($data);
+        $this->_readerMock->expects($this->never())->method('read');
+        $this->_areaList->expects($this->never())->method('getDefaultRouter');
         $this->assertEquals(['Module1'], $this->_config->getModulesByFrontName('routerName'));
     }
 }

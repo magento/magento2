@@ -106,7 +106,7 @@ class AreaList implements ResetAfterRequestInterface
      * Retrieve default area router id
      *
      * @param string $areaCode
-     * @return string
+     * @return string|null
      */
     public function getDefaultRouter($areaCode)
     {
