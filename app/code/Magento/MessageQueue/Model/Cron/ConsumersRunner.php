@@ -31,6 +31,7 @@ use Magento\MessageQueue\Model\CheckIsAvailableMessagesInQueue;
 class ConsumersRunner
 {
     private const ERROR_OUTPUT_LIMIT = 8192;
+    private const CONSUMER_RESTART_INTERVAL = 60;
 
     /**
      * Shell command line wrapper for executing command in background
@@ -140,53 +141,66 @@ class ConsumersRunner
 
     /**
      * Runs consumers processes
-     *
-     * @SuppressWarnings(PHPMD.CyclomaticComplexity)
      */
     public function run(): void
     {
         $runByCron = $this->deploymentConfig->get('cron_consumers_runner/cron_run', true);
-        $multipleProcesses = $this->deploymentConfig->get('cron_consumers_runner/multiple_processes', []);
 
         if (!$runByCron) {
             return;
         }
 
         $maxMessages = (int) $this->deploymentConfig->get('cron_consumers_runner/max_messages', 10000);
-        $allowedConsumers = $this->deploymentConfig->get('cron_consumers_runner/consumers', []);
         $waitForConsumers = $this->getWaitForConsumers($maxMessages);
-        $php = $this->phpExecutableFinder->find() ?: 'php';
         $processes = [];
         $failure = null;
 
         try {
-            foreach ($this->consumerConfig->getConsumers() as $consumer) {
-                if (!$this->canBeRun($consumer, $allowedConsumers)) {
-                    continue;
-                }
+            $this->startConsumers($waitForConsumers, $processes, $maxMessages);
+        } catch (\Throwable $exception) {
+            $failure = $exception;
+        }
 
-                if (array_key_exists($consumer->getName(), $multipleProcesses)) {
-                    $numberOfProcesses = $multipleProcesses[$consumer->getName()];
+        $this->waitForConsumers($processes, $failure, $waitForConsumers, $maxMessages);
+    }
 
-                    for ($i = 1; $i <= $numberOfProcesses; $i++) {
-                        if ($this->lockManager->isLocked(md5($consumer->getName() . '-' . $i))) { //phpcs:ignore
-                            continue;
-                        }
-                        $arguments = [
-                            $consumer->getName(),
-                            '--multi-process=' . $i
-                        ];
+    /**
+     * Launch eligible consumers while preserving worker locks during refresh.
+     *
+     * @param array $waitForConsumers
+     * @param array $processes
+     * @param int $maxMessages
+     * @param bool $backgroundOnly
+     * @return void
+     * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+     */
+    private function startConsumers(
+        array $waitForConsumers,
+        array &$processes,
+        int $maxMessages,
+        bool $backgroundOnly = false
+    ): void {
+        $multipleProcesses = $this->deploymentConfig->get('cron_consumers_runner/multiple_processes', []);
+        $allowedConsumers = $this->deploymentConfig->get('cron_consumers_runner/consumers', []);
+        $php = $this->phpExecutableFinder->find() ?: 'php';
 
-                        if ($maxMessages) {
-                            $arguments = $this->addMaxMessagesArgument($arguments, $consumer, $maxMessages);
-                        }
+        foreach ($this->consumerConfig->getConsumers() as $consumer) {
+            if (($backgroundOnly && in_array($consumer->getName(), $waitForConsumers, true))
+                || !$this->canBeRun($consumer, $allowedConsumers)
+            ) {
+                continue;
+            }
 
-                        $this->startConsumer($php, $arguments, $waitForConsumers, $processes);
+            if (array_key_exists($consumer->getName(), $multipleProcesses)) {
+                $numberOfProcesses = $multipleProcesses[$consumer->getName()];
+
+                for ($i = 1; $i <= $numberOfProcesses; $i++) {
+                    if ($this->lockManager->isLocked(md5($consumer->getName() . '-' . $i))) { //phpcs:ignore
+                        continue;
                     }
-                } else if (!$this->lockManager->isLocked(md5($consumer->getName()))) { //phpcs:ignore
                     $arguments = [
                         $consumer->getName(),
-                        '--single-thread'
+                        '--multi-process=' . $i
                     ];
 
                     if ($maxMessages) {
@@ -195,12 +209,19 @@ class ConsumersRunner
 
                     $this->startConsumer($php, $arguments, $waitForConsumers, $processes);
                 }
-            }
-        } catch (\Throwable $exception) {
-            $failure = $exception;
-        }
+            } else if (!$this->lockManager->isLocked(md5($consumer->getName()))) { //phpcs:ignore
+                $arguments = [
+                    $consumer->getName(),
+                    '--single-thread'
+                ];
 
-        $this->waitForConsumers($processes, $failure);
+                if ($maxMessages) {
+                    $arguments = $this->addMaxMessagesArgument($arguments, $consumer, $maxMessages);
+                }
+
+                $this->startConsumer($php, $arguments, $waitForConsumers, $processes);
+            }
+        }
     }
 
     /**
@@ -234,48 +255,100 @@ class ConsumersRunner
      *
      * @param array $processes
      * @param \Throwable|null $failure
+     * @param array $waitForConsumers
+     * @param int $maxMessages
      * @return void
      */
-    private function waitForConsumers(array $processes, ?\Throwable $failure): void
-    {
-        foreach ($processes as $process) {
-            $processId = spl_object_id($process);
-            $environment = $process->getEnv();
-            $context = [
-                'consumer' => $environment['MAGENTO_CONSUMER_NAME'] ?? 'unknown',
-                'stderr' => $this->managedProcessErrorOutput[$processId] ?? '',
-            ];
-            try {
-                $exitCode = $process->wait();
-                if ($exitCode !== 0) {
-                    $failure ??= new ProcessFailedException($process);
-                    $context['exit_code'] = $exitCode;
-                    $this->logger->critical('Managed consumer process failed.', $context);
+    private function waitForConsumers(
+        array $processes,
+        ?\Throwable $failure,
+        array $waitForConsumers,
+        int $maxMessages
+    ): void {
+        $nextRestart = hrtime(true) + self::CONSUMER_RESTART_INTERVAL * 1000000000;
+        $this->finishStoppedConsumers($processes, $failure);
+        while ($processes) {
+            if ($failure === null && hrtime(true) >= $nextRestart) {
+                try {
+                    $this->startConsumers($waitForConsumers, $processes, $maxMessages, true);
+                } catch (\Throwable $exception) {
+                    $failure = $exception;
                 }
-            } catch (\Throwable $exception) {
-                $failure ??= $exception;
-                $context['exception'] = $exception;
-                $this->logger->critical('Managed consumer process failed.', $context);
-            } finally {
-                unset($this->managedProcessErrorOutput[$processId]);
+                $nextRestart = hrtime(true) + self::CONSUMER_RESTART_INTERVAL * 1000000000;
             }
-            try {
-                if ($process->isTerminated()) {
-                    $this->eventManager->dispatch(
-                        'consumer_process_terminated',
-                        [
-                            'consumer_name' => $environment['MAGENTO_CONSUMER_NAME'],
-                            'run_token' => $environment['MAGENTO_CONSUMER_RUN_ID'],
-                        ]
-                    );
-                }
-            } catch (\Throwable $exception) {
-                $failure ??= $exception;
-            }
+            usleep(100000);
+            $this->finishStoppedConsumers($processes, $failure);
         }
 
         if ($failure !== null) {
             throw $failure;
+        }
+    }
+
+    /**
+     * Reconcile stopped children without waiting behind a running child.
+     *
+     * @param array $processes
+     * @param \Throwable|null $failure
+     * @return void
+     */
+    private function finishStoppedConsumers(array &$processes, ?\Throwable &$failure): void
+    {
+        foreach ($processes as $key => $process) {
+            try {
+                if ($process->isRunning()) {
+                    continue;
+                }
+            } catch (\Throwable $exception) {
+                $failure ??= $exception;
+            }
+            $this->finishConsumer($process, $failure);
+            unset($processes[$key]);
+        }
+    }
+
+    /**
+     * Report a stopped child and reconcile only its owned work.
+     *
+     * @param Process $process
+     * @param \Throwable|null $failure
+     * @return void
+     */
+    private function finishConsumer(Process $process, ?\Throwable &$failure): void
+    {
+        $processId = spl_object_id($process);
+        $environment = $process->getEnv();
+        $context = [
+            'consumer' => $environment['MAGENTO_CONSUMER_NAME'] ?? 'unknown',
+        ];
+        try {
+            $exitCode = $process->wait();
+            if ($exitCode !== 0) {
+                $failure ??= new ProcessFailedException($process);
+                $context['stderr'] = $this->managedProcessErrorOutput[$processId] ?? '';
+                $context['exit_code'] = $exitCode;
+                $this->logger->critical('Managed consumer process failed.', $context);
+            }
+        } catch (\Throwable $exception) {
+            $failure ??= $exception;
+            $context['stderr'] = $this->managedProcessErrorOutput[$processId] ?? '';
+            $context['exception'] = $exception;
+            $this->logger->critical('Managed consumer process failed.', $context);
+        } finally {
+            unset($this->managedProcessErrorOutput[$processId]);
+        }
+        try {
+            if ($process->isTerminated()) {
+                $this->eventManager->dispatch(
+                    'consumer_process_terminated',
+                    [
+                        'consumer_name' => $environment['MAGENTO_CONSUMER_NAME'],
+                        'run_token' => $environment['MAGENTO_CONSUMER_RUN_ID'],
+                    ]
+                );
+            }
+        } catch (\Throwable $exception) {
+            $failure ??= $exception;
         }
     }
 

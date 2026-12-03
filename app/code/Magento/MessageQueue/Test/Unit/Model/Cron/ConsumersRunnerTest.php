@@ -565,14 +565,20 @@ class ConsumersRunnerTest extends TestCase
     {
         $this->configureManagedConsumers([$this->createConsumer('exportProcessor')]);
         $process = $this->createMock(Process::class);
+        $outputCallback = null;
         $process->expects($this->once())->method('disableOutput')->willReturnSelf();
         $process->expects($this->once())->method('start')->willReturnCallback(
-            static function (callable $callback): void {
-                $callback(Process::OUT, 'not logged');
-                $callback(Process::ERR, str_repeat('x', 10000) . 'stderr-tail');
+            static function (callable $callback) use (&$outputCallback): void {
+                $outputCallback = $callback;
             }
         );
-        $process->expects($this->once())->method('wait')->willReturn(1);
+        $process->expects($this->once())->method('wait')->willReturnCallback(
+            static function () use (&$outputCallback): int {
+                $outputCallback(Process::OUT, 'not logged');
+                $outputCallback(Process::ERR, str_repeat('x', 10000) . 'stderr-tail');
+                return 1;
+            }
+        );
         $process->method('isTerminated')->willReturn(false);
         $process->method('isSuccessful')->willReturn(false);
         $process->method('isOutputDisabled')->willReturn(true);
