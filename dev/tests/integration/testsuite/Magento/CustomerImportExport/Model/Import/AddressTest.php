@@ -3,6 +3,7 @@
  * Copyright 2014 Adobe
  * All Rights Reserved.
  */
+declare(strict_types=1);
 
 /**
  * Test class for \Magento\CustomerImportExport\Model\Import\Address
@@ -19,6 +20,7 @@ use Magento\Customer\Model\Indexer\Processor;
 use Magento\Customer\Model\ResourceModel\Address\Collection;
 use Magento\Customer\Test\Fixture\Customer as CustomerFixture;
 use Magento\Customer\Test\Fixture\CustomerAttribute;
+use Magento\Eav\Model\Config as EavConfig;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Filesystem\DirectoryList;
@@ -41,6 +43,7 @@ use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\Framework\Indexer\StateInterface;
 use Magento\TestFramework\ObjectManager;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 
 /**
@@ -641,6 +644,106 @@ class AddressTest extends TestCase
                 $this->assertEquals($existingId, $address->getId());
             }
         }
+    }
+
+    /**
+     * @magentoAppIsolation enabled
+     * @magentoDataFixture Magento/Customer/_files/import_export/customer_with_addresses.php
+     */
+    #[DataProvider('optionalTelephoneProvider')]
+    public function testImportOptionalTelephone(array $telephoneData, bool $strictMode): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $attribute = $objectManager->get(EavConfig::class)->getAttribute('customer_address', 'telephone');
+        $originalRequired = $attribute->getIsRequired();
+        $connection = $this->customerResource->getConnection();
+        $originalSqlMode = $connection->fetchOne('SELECT @@SESSION.sql_mode');
+        try {
+            $attribute->setIsRequired(false)->save();
+            $connection->query(
+                'SET SESSION sql_mode = ?',
+                [$strictMode ? 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION' : '']
+            );
+            $customer = $this->getCustomer('BetsyParker@example.com');
+            $existingAddress = $this->getAddresses(['parent_id' => $customer->getId()])[0];
+            $row = [
+                '_website' => 'base',
+                '_email' => $customer->getEmail(),
+                '_entity_id' => null,
+                'firstname' => 'Optional',
+                'lastname' => 'Telephone',
+                'street' => '1 Test Street',
+                'city' => 'Austin',
+                'country_id' => 'US',
+                'region' => 'Texas',
+                'postcode' => '78701',
+                'company' => null,
+            ];
+            $this->importJsonAddresses([array_replace($row, $telephoneData)]);
+            $newAddress = $this->getAddresses(
+                ['parent_id' => $customer->getId(), 'firstname' => 'Optional']
+            )[0];
+            $this->assertSame('', $newAddress->getTelephone());
+            $this->assertNull($newAddress->getCompany());
+
+            $updateRow = array_replace(
+                $row,
+                ['_entity_id' => $existingAddress->getId(), 'firstname' => 'Updated'],
+                $telephoneData
+            );
+            $rows = [$updateRow];
+            if (array_key_exists('telephone', $telephoneData)) {
+                $rows[] = array_replace($row, ['firstname' => 'Valid', 'telephone' => '5125550100']);
+            }
+            $this->importJsonAddresses($rows);
+            $objectManager->get(AddressRegistry::class)->remove($existingAddress->getId());
+            $updatedAddress = $this->getAddresses(['entity_id' => $existingAddress->getId()])[0];
+            $this->assertSame('Updated', $updatedAddress->getFirstname());
+            $this->assertSame(
+                array_key_exists('telephone', $telephoneData) ? '' : $existingAddress->getTelephone(),
+                $updatedAddress->getTelephone()
+            );
+            if (array_key_exists('telephone', $telephoneData)) {
+                $validAddress = $this->getAddresses(
+                    ['parent_id' => $customer->getId(), 'firstname' => 'Valid']
+                )[0];
+                $this->assertSame('5125550100', $validAddress->getTelephone());
+            }
+        } finally {
+            $connection->query('SET SESSION sql_mode = ?', [$originalSqlMode]);
+            $attribute->setIsRequired($originalRequired)->save();
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function optionalTelephoneProvider(): array
+    {
+        return [
+            'null, non-strict' => [['telephone' => null], false],
+            'empty, non-strict' => [['telephone' => ''], false],
+            'omitted, non-strict' => [[], false],
+            'null, strict' => [['telephone' => null], true],
+            'empty, strict' => [['telephone' => ''], true],
+            'omitted, strict' => [[], true],
+        ];
+    }
+
+    /**
+     * @param array $rows
+     * @return void
+     */
+    private function importJsonAddresses(array $rows): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $importer = $objectManager->create(Address::class);
+        $source = $objectManager->create(Json::class, ['items' => $rows]);
+        $errors = $importer->setParameters(['behavior' => ImportModel::BEHAVIOR_ADD_UPDATE])
+            ->setSource($source)
+            ->validateData();
+        $this->assertImportValidationPassed($errors);
+        $this->assertTrue($importer->importData());
     }
 
     /**
