@@ -8,6 +8,9 @@ namespace Magento\Sales\Model;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\DB\Adapter\LockWaitException;
+use Magento\Sales\Exception\CouldNotInvoiceException;
 use Magento\Sales\Api\Data\InvoiceCommentCreationInterface;
 use Magento\Sales\Api\Data\InvoiceCreationArgumentsInterface;
 use Magento\Sales\Api\InvoiceOrderInterface;
@@ -150,9 +153,14 @@ class InvoiceOrder implements InvoiceOrderInterface
         ?InvoiceCommentCreationInterface $comment = null,
         ?InvoiceCreationArgumentsInterface $arguments = null
     ) {
-        return $this->orderMutex->execute(
-            (int) $orderId,
+        $transaction = new DocumentTransaction(
+            $this->resourceConnection->getConnection('sales'),
             \Closure::fromCallable([$this, 'createInvoice']),
+            [[$this->orderRepository, $orderId]]
+        );
+        [$order, $invoice] = $transaction->execute(
+            $this->orderMutex,
+            (int) $orderId,
             [
                 $orderId,
                 $capture,
@@ -161,13 +169,23 @@ class InvoiceOrder implements InvoiceOrderInterface
                 $appendComment,
                 $comment,
                 $arguments
-            ]
+            ],
+            $this->logger,
+            CouldNotInvoiceException::class,
+            __('Could not save an invoice, see error log for details')
         );
+        if ($notify) {
+            $transaction->notify(
+                fn () => $this->notifierInterface->notify($order, $invoice, $appendComment ? $comment : null)
+            );
+        }
+        return $invoice->getEntityId();
     }
 
     /**
      * Creates invoice for provided order ID
      *
+     * @param DocumentTransaction $transaction
      * @param int $orderId
      * @param bool $capture
      * @param array $items
@@ -175,7 +193,7 @@ class InvoiceOrder implements InvoiceOrderInterface
      * @param bool $appendComment
      * @param \Magento\Sales\Api\Data\InvoiceCommentCreationInterface|null $comment
      * @param \Magento\Sales\Api\Data\InvoiceCreationArgumentsInterface|null $arguments
-     * @return int
+     * @return array
      * @throws \Magento\Sales\Api\Exception\DocumentValidationExceptionInterface
      * @throws \Magento\Sales\Api\Exception\CouldNotInvoiceExceptionInterface
      * @throws \Magento\Framework\Exception\InputException
@@ -184,6 +202,7 @@ class InvoiceOrder implements InvoiceOrderInterface
      * @SuppressWarnings(PHPMD.UnusedPrivateMethod)
      */
     private function createInvoice(
+        DocumentTransaction $transaction,
         $orderId,
         $capture = false,
         array $items = [],
@@ -216,6 +235,9 @@ class InvoiceOrder implements InvoiceOrderInterface
             );
         }
         try {
+            if ($capture) {
+                $transaction->beforeOnlinePayment();
+            }
             $order = $this->paymentAdapter->pay($order, $invoice, $capture);
             $order->setState(
                 $this->orderStateResolver->getStateForOrder($order, [OrderStateResolverInterface::IN_PROGRESS])
@@ -224,18 +246,15 @@ class InvoiceOrder implements InvoiceOrderInterface
             $invoice->setState(\Magento\Sales\Model\Order\Invoice::STATE_PAID);
             $this->invoiceRepository->save($invoice);
             $this->orderRepository->save($order);
+        } catch (DeadlockException|LockWaitException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->critical($e);
             throw new \Magento\Sales\Exception\CouldNotInvoiceException(
-                __('Could not save an invoice, see error log for details')
+                __('Could not save an invoice, see error log for details'),
+                $e
             );
         }
-        if ($notify) {
-            if (!$appendComment) {
-                $comment = null;
-            }
-            $this->notifierInterface->notify($order, $invoice, $comment);
-        }
-        return $invoice->getEntityId();
+        return [$order, $invoice];
     }
 }
