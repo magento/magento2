@@ -33,3 +33,5 @@ Type,Type
 Quantity,Quantity
 AttributeSetText,AttributeSetText
 StatusText,StatusText
+Top,Top
+Bottom,Bottom
