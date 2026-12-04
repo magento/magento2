@@ -38,7 +38,7 @@ if ($viewModel->isLoginAsCustomerEnabled()): ?>
         <input type="hidden" name="assistance_allowed" value=""/>
 
         <div class="field-tooltip toggle">
-            <span id="tooltip-label" class="label"><span>Tooltip</span></span>
+            <span id="tooltip-label" class="label"><span><?= $escaper->escapeHtml(__('Tooltip')) ?></span></span>
             <span id="tooltip" class="field-tooltip-action action-help" tabindex="0" data-toggle="dropdown"
                   data-bind="mageInit: {'dropdown':{'activeClass': '_active', 'parent': '.field-tooltip.toggle'}}"
                   aria-labelledby="tooltip-label" aria-haspopup="true" aria-expanded="false" role="button">
