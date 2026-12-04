@@ -156,6 +156,114 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
     }
 
     /**
+     * A cart created for a customer gets the default address as its billing address, with its
+     * customer_address_id already set. When the submitted billing address is typed exactly like
+     * that stored address (same case, as any REST/GraphQL client would send it) and is a separate
+     * object with save_in_address_book: 1, it matches the isEqual() branch in
+     * updateCustomerBillingAddressId(), which sets customer_address_id and returns before
+     * linkToExistingCustomerAddress() runs. save_in_address_book is therefore never reset to 0 and
+     * QuoteManagement::_prepareCustomerQuote() saves a second copy of the address on order placement.
+     *
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Customer/_files/customer_address.php
+     * @magentoDataFixture Magento/Catalog/_files/product_virtual_in_stock.php
+     * @magentoConfigFixture current_store carriers/flatrate/active 1
+     * @magentoConfigFixture current_store payment/checkmo/active 1
+     *
+     * @return void
+     */
+    public function testBillingAddressMatchingDefaultQuoteAddressIsNotDuplicated(): void
+    {
+        $this->assertSame(1, $this->countCustomerAddresses(), 'The fixture has to provide one address.');
+
+        $quoteId = $this->createCartWithItem();
+        $order = $this->placeOrderWithAddresses(
+            $quoteId,
+            $this->createAddressEqualToTheStoredOne(),
+            $this->createAddressTypedExactlyLikeTheStoredOne()
+        );
+
+        $this->assertSame(
+            1,
+            $this->countCustomerAddresses(),
+            'A billing address typed exactly like the default one must not add another entry'
+            . ' to the address book.'
+        );
+        $this->assertEquals(
+            self::EXISTING_ADDRESS_ID,
+            $order->getBillingAddress()->getCustomerAddressId(),
+            'The order has to reference the address that already existed.'
+        );
+    }
+
+    /**
+     * The shipping-address counterpart has no analogous defensive id-forcing in
+     * QuoteManagement::_prepareCustomerQuote() - the exported customer address object has no ID, and
+     * since the billing branch's `setId()` safety net does not exist for shipping, a shipping address
+     * typed exactly like the default one duplicates it in the address book.
+     *
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Customer/_files/customer_address.php
+     * @magentoDataFixture Magento/Catalog/_files/taxable_simple_product.php
+     * @magentoConfigFixture current_store carriers/flatrate/active 1
+     * @magentoConfigFixture current_store payment/checkmo/active 1
+     *
+     * @return void
+     */
+    public function testShippingAddressMatchingDefaultQuoteAddressIsNotDuplicated(): void
+    {
+        $this->assertSame(1, $this->countCustomerAddresses(), 'The fixture has to provide one address.');
+
+        $quoteId = $this->createCartWithItem('taxable_product');
+        $order = $this->placeOrderWithAddresses(
+            $quoteId,
+            $this->createAddressTypedExactlyLikeTheStoredOne(),
+            $this->createAddressEqualToTheStoredOne()
+        );
+
+        $this->assertSame(
+            1,
+            $this->countCustomerAddresses(),
+            'A shipping address typed exactly like the default one must not add another entry'
+            . ' to the address book.'
+        );
+        $this->assertEquals(
+            self::EXISTING_ADDRESS_ID,
+            $order->getShippingAddress()->getCustomerAddressId(),
+            'The order has to reference the address that already existed.'
+        );
+    }
+
+    /**
+     * Build the billing address exactly as it is typed a second time into "Add new address".
+     *
+     * Unlike createAddressEqualToTheStoredOne(), this is not case-swapped or padded - it matches the
+     * stored address, and thus the quote's default billing address, character for character.
+     *
+     * @return AddressInterface
+     */
+    private function createAddressTypedExactlyLikeTheStoredOne(): AddressInterface
+    {
+        $customer = $this->customerRepository->getById(self::CUSTOMER_ID);
+
+        /** @var AddressInterface $address */
+        $address = $this->addressFactory->create();
+        $address->setFirstname('John')
+            ->setLastname('Smith')
+            ->setCompany('CompanyName')
+            ->setStreet(['Green str, 67'])
+            ->setCity('CityM')
+            ->setRegionId(1)
+            ->setCountryId('US')
+            ->setPostcode('75477')
+            ->setTelephone('3468676')
+            ->setEmail($customer->getEmail())
+            ->setSaveInAddressBook(1);
+
+        return $address;
+    }
+
+    /**
      * Build the address the customer types into the "Add new address" form.
      *
      * The values are the ones of the Magento/Customer/_files/customer_address.php fixture, written the
@@ -185,17 +293,18 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
     }
 
     /**
-     * Create a cart for the fixture customer and put a shippable product into it.
+     * Create a cart for the fixture customer and put a product into it.
      *
+     * @param string $sku
      * @return int
      */
-    private function createCartWithItem(): int
+    private function createCartWithItem(string $sku = 'virtual-product'): int
     {
         $quoteId = (int)$this->cartManagement->createEmptyCartForCustomer(self::CUSTOMER_ID);
 
         /** @var CartItemInterface $cartItem */
         $cartItem = Bootstrap::getObjectManager()->create(CartItemInterface::class);
-        $cartItem->setSku('virtual-product')
+        $cartItem->setSku($sku)
             ->setQty(1)
             ->setQuoteId($quoteId);
         $this->cartItemRepository->save($cartItem);
@@ -212,10 +321,26 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
      */
     private function placeOrder(int $quoteId, AddressInterface $shippingAddress)
     {
+        return $this->placeOrderWithAddresses($quoteId, $shippingAddress, $shippingAddress);
+    }
+
+    /**
+     * Submit distinct shipping and billing addresses and place the order.
+     *
+     * @param int $quoteId
+     * @param AddressInterface $shippingAddress
+     * @param AddressInterface $billingAddress
+     * @return \Magento\Sales\Api\Data\OrderInterface
+     */
+    private function placeOrderWithAddresses(
+        int $quoteId,
+        AddressInterface $shippingAddress,
+        AddressInterface $billingAddress
+    ) {
         /** @var ShippingInformationInterface $addressInformation */
         $addressInformation = Bootstrap::getObjectManager()->create(ShippingInformationInterface::class);
         $addressInformation->setShippingAddress($shippingAddress)
-            ->setBillingAddress($shippingAddress)
+            ->setBillingAddress($billingAddress)
             ->setShippingCarrierCode('flatrate')
             ->setShippingMethodCode('flatrate');
 

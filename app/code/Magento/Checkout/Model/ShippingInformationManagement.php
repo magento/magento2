@@ -361,7 +361,7 @@ class ShippingInformationManagement implements ShippingInformationManagementInte
         if ($quoteShippingAddress->getCustomerAddressId() &&
             $this->addressComparator->isEqual($address, $quoteShippingAddress)
         ) {
-            $address->setCustomerAddressId($quoteShippingAddress->getCustomerAddressId());
+            $this->useCustomerAddress($quote, $address, (int)$quoteShippingAddress->getCustomerAddressId());
             return;
         }
 
@@ -384,7 +384,7 @@ class ShippingInformationManagement implements ShippingInformationManagementInte
         if ($quoteBillingAddress->getCustomerAddressId() &&
             $this->addressComparator->isEqual($billingAddress, $quoteBillingAddress)
         ) {
-            $billingAddress->setCustomerAddressId($quoteBillingAddress->getCustomerAddressId());
+            $this->useCustomerAddress($quote, $billingAddress, (int)$quoteBillingAddress->getCustomerAddressId());
             return;
         }
 
@@ -413,17 +413,35 @@ class ShippingInformationManagement implements ShippingInformationManagementInte
             return;
         }
 
-        $address->setCustomerAddressId($matchingAddressId);
-        // The entry already exists, so there is nothing left to write. Skipping the write also keeps
-        // the data that is not part of the comparison - custom attributes, default billing/shipping
-        // flags - on the stored address untouched.
-        $address->setSaveInAddressBook(0);
-        // QuoteManagement::_prepareCustomerQuote() re-saves the address as a new one whenever
-        // getCustomerId() is empty, regardless of the save-in-address-book flag or the address ID
-        // set above - exportCustomerAddress() does not carry customer_address_id over as the id of
-        // the exported object. Setting the owner here closes that gate and keeps the order pointed
-        // at the existing address book entry instead of a freshly duplicated one.
-        $address->setCustomerId((int)$quote->getCustomerId());
+        $this->useCustomerAddress($quote, $address, $matchingAddressId);
+    }
+
+    /**
+     * Point the address at an existing address book entry so that order placement does not save a copy of it.
+     *
+     * The entry already exists, so there is nothing left to write. Skipping the write also keeps the
+     * data that is not part of the comparison - custom attributes, default billing/shipping flags - on
+     * the stored address untouched.
+     *
+     * QuoteManagement::_prepareCustomerQuote() re-saves the address as a new one whenever getCustomerId()
+     * is empty, regardless of the save-in-address-book flag or the address ID set above -
+     * exportCustomerAddress() does not carry customer_address_id over as the id of the exported object.
+     * Setting the owner here closes that gate and keeps the order pointed at the existing address book
+     * entry instead of a freshly duplicated one.
+     *
+     * @param Quote $quote
+     * @param AddressInterface $address
+     * @param int $customerAddressId
+     * @return void
+     */
+    private function useCustomerAddress(Quote $quote, AddressInterface $address, int $customerAddressId): void
+    {
+        $address->setCustomerAddressId($customerAddressId);
+
+        if ($address->getSaveInAddressBook()) {
+            $address->setSaveInAddressBook(0);
+            $address->setCustomerId((int)$quote->getCustomerId());
+        }
     }
 
     /**
