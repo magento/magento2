@@ -101,7 +101,8 @@ class Config implements ConfigInterface, ResetAfterRequestInterface
         }
 
         $routers = $this->_reader->read($scope);
-        $routes = $routers[$this->_areaList->getDefaultRouter($scope)]['routes'] ?? null;
+        $defaultRouter = $this->_areaList->getDefaultRouter($scope);
+        $routes = $defaultRouter === null ? [] : ($routers[$defaultRouter]['routes'] ?? []);
         $routesData = $this->getSerializer()->serialize($routes);
         $this->_cache->save($routesData, $cacheId);
         $this->_routes[$scope] = $routes;
