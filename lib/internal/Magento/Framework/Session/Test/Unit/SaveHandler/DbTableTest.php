@@ -215,6 +215,64 @@ class DbTableTest extends TestCase
     }
 
     /**
+     * Data provider for testValidateId
+     *
+     * @return array
+     */
+    public static function validateIdDataProvider()
+    {
+        return [
+            'session_exists' => ['storedSessionId' => self::SESSION_ID, 'expected' => true],
+            'session_not_exists' => ['storedSessionId' => false, 'expected' => false]
+        ];
+    }
+
+    /**
+     * @param string|false $storedSessionId
+     * @param bool $expected
+     */
+    #[DataProvider('validateIdDataProvider')]
+    public function testValidateId($storedSessionId, $expected)
+    {
+        $connection = $this->createPartialMockWithReflection(
+            Mysql::class,
+            ['from', 'where', 'select', 'fetchOne', 'isTableExists']
+        );
+        $connection->expects($this->once())->method('isTableExists')->willReturn(true);
+        $connection->expects($this->once())->method('select')->willReturnSelf();
+        $connection->expects(
+            $this->once()
+        )->method(
+            'from'
+        )->with(
+            self::SESSION_TABLE,
+            [self::COLUMN_SESSION_ID]
+        )->willReturnSelf();
+        $connection->expects(
+            $this->once()
+        )->method(
+            'where'
+        )->with(
+            self::COLUMN_SESSION_ID . ' = :' . self::COLUMN_SESSION_ID
+        )->willReturn(
+            self::SELECT_OBJECT
+        );
+        $connection->expects(
+            $this->once()
+        )->method(
+            'fetchOne'
+        )->with(
+            self::SELECT_OBJECT,
+            [self::COLUMN_SESSION_ID => self::SESSION_ID]
+        )->willReturn(
+            $storedSessionId
+        );
+        $this->_prepareResourceMock($connection);
+
+        $this->assertSame($expected, $this->_model->validateId(self::SESSION_ID));
+    }
+
+    /**
      * Data provider for testWrite
      *
      * @return array

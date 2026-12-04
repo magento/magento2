@@ -143,6 +143,42 @@ class Redis implements \SessionHandlerInterface
     }
 
     /**
+     * Create a new session ID
+     *
+     * @return string
+     * @throws SessionException
+     */
+    public function create_sid(): string // phpcs:ignore PSR1.Methods.CamelCapsMethodName
+    {
+        $sessionId = session_create_id();
+        if ($sessionId === false) {
+            throw new SessionException(new Phrase('Failed to create a new session ID.'));
+        }
+
+        return $sessionId;
+    }
+
+    /**
+     * Check whether a session with the given ID exists in Redis
+     *
+     * Delegates to the Redis session handler library when it can validate IDs. Its read() takes the session lock,
+     * so it cannot serve as an existence check and every ID is accepted otherwise, as before.
+     *
+     * @param string $id
+     * @return bool
+     * @throws SessionException
+     */
+    public function validateId(string $id): bool
+    {
+        $connection = $this->getConnection();
+        if (method_exists($connection, 'validateId')) {
+            return (bool) $connection->validateId($id);
+        }
+
+        return true;
+    }
+
+    /**
      * Get the number of failed lock attempts
      *
      * @return int
