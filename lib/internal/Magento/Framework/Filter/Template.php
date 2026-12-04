@@ -216,17 +216,25 @@ class Template implements FilterInterface
 
         $this->filteringDepthMeter->descend();
 
-        // Processing of template directives.
-        $value = $this->resolveDirectives($value);
+        try {
+            // Processing of template directives.
+            $value = $this->resolveDirectives($value);
 
-        // At the root template, resolve directives that child templates deferred to it.
-        if ($this->filteringDepthMeter->showMark() === 1) {
-            $value = $this->resolveDeferredDirectives($value);
+            // At the root template, resolve directives that child templates deferred to it.
+            if ($this->filteringDepthMeter->showMark() === 1) {
+                $value = $this->resolveDeferredDirectives($value);
+            }
+
+            $value = $this->afterFilter($value);
+        } finally {
+            // The depth meter and the deferred directives are shared by all templates of the process, so they
+            // must be restored on failure too. Otherwise the next root template is not recognized and its
+            // deferred directives stay unresolved.
+            $this->filteringDepthMeter->ascend();
+            if ($this->filteringDepthMeter->showMark() === 0) {
+                $this->deferredDirectiveRegistry->clear();
+            }
         }
-
-        $value = $this->afterFilter($value);
-
-        $this->filteringDepthMeter->ascend();
 
         return $value;
     }
