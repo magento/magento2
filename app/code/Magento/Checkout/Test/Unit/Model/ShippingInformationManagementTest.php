@@ -626,81 +626,8 @@ class ShippingInformationManagementTest extends TestCase
         $shippingMethod = self::STUB_SHIPPING_METHOD;
         $existingAddressId = 7;
 
-        // The address the customer typed into the "Add new address" form. The postcode arrives as an
-        // integer, which is what a REST payload delivers, and the street carries a trailing empty line.
-        $this->shippingAddressMock = $this->createPartialMockWithReflection(
-            Address::class,
-            [
-                'getCountryId',
-                'getShippingMethod',
-                'getShippingRateByCode',
-                'getCustomerAddressId',
-                'setCustomerAddressId',
-                'getSaveInAddressBook',
-                'setSaveInAddressBook',
-                'setLimitCarrier',
-                'getPrefix',
-                'getFirstname',
-                'getMiddlename',
-                'getLastname',
-                'getSuffix',
-                'getCompany',
-                'getStreet',
-                'getCity',
-                'getRegionId',
-                'getRegion',
-                'getPostcode',
-                'getTelephone',
-                'getFax',
-                'getVatId',
-            ]
-        );
-        $this->shippingAddressMock->method('getCountryId')->willReturn('US');
-        $this->shippingAddressMock->method('getSaveInAddressBook')->willReturn(1);
-        $this->shippingAddressMock->method('getFirstname')->willReturn('John');
-        $this->shippingAddressMock->method('getLastname')->willReturn('Doe');
-        $this->shippingAddressMock->method('getStreet')->willReturn(['Green str, 67', '']);
-        $this->shippingAddressMock->method('getCity')->willReturn('CityM');
-        $this->shippingAddressMock->method('getRegionId')->willReturn(1);
-        $this->shippingAddressMock->method('getRegion')->willReturn(null);
-        $this->shippingAddressMock->method('getPostcode')->willReturn(75477);
-        $this->shippingAddressMock->method('getTelephone')->willReturn('3468676');
-        // Empty before the lookup, resolved to the existing entry afterwards.
-        $this->shippingAddressMock->method('getCustomerAddressId')
-            ->willReturnOnConsecutiveCalls(null, $existingAddressId);
-
-        // The very same address, as it is already stored in the address book. It differs only in the
-        // way the equal values are represented: string postcode, no trailing street line, upper case.
-        $regionMock = $this->createMock(RegionInterface::class);
-        $regionMock->method('getRegion')->willReturn('Alabama');
-        $existingAddressMock = $this->createMock(CustomerAddressInterface::class);
-        $existingAddressMock->method('getId')->willReturn($existingAddressId);
-        $existingAddressMock->method('getFirstname')->willReturn('John');
-        $existingAddressMock->method('getLastname')->willReturn('Doe');
-        $existingAddressMock->method('getStreet')->willReturn(['Green Str, 67']);
-        $existingAddressMock->method('getCity')->willReturn('CityM');
-        $existingAddressMock->method('getCountryId')->willReturn('US');
-        $existingAddressMock->method('getRegionId')->willReturn(1);
-        $existingAddressMock->method('getRegion')->willReturn($regionMock);
-        $existingAddressMock->method('getPostcode')->willReturn('75477');
-        $existingAddressMock->method('getTelephone')->willReturn('3468676');
-
-        $searchResultsMock = $this->createMock(AddressSearchResultsInterface::class);
-        $searchResultsMock->method('getItems')->willReturn([$existingAddressMock]);
-        $this->searchCriteriaBuilderMock->method('addFilter')->willReturnSelf();
-        $this->searchCriteriaBuilderMock->method('create')
-            ->willReturn($this->createMock(SearchCriteria::class));
-        $this->addressRepositoryMock->expects($this->once())
-            ->method('getList')
-            ->willReturn($searchResultsMock);
-
-        // The existing entry is reused and nothing is written to the address book.
-        $this->shippingAddressMock->expects($this->once())
-            ->method('setCustomerAddressId')
-            ->with($existingAddressId);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('setSaveInAddressBook')
-            ->with(0);
+        $this->shippingAddressMock = $this->createShippingAddressTypedIntoAddNewAddressForm($existingAddressId);
+        $this->mockAddressBookLookupFindsExistingAddress($existingAddressId);
 
         $quoteShippingAddressMock = $this->createPartialMockWithReflection(
             Address::class,
@@ -748,5 +675,103 @@ class ShippingInformationManagementTest extends TestCase
             $paymentDetailsMock,
             $this->model->saveAddressInformation($cartId, $addressInformationMock)
         );
+    }
+
+    /**
+     * Build the address the customer typed into the "Add new address" form.
+     *
+     * The postcode arrives as an integer, which is what a REST payload delivers, and the street
+     * carries a trailing empty line. getCustomerAddressId() is empty before the address book lookup
+     * and resolves to the existing entry afterwards.
+     *
+     * @param int $existingAddressId
+     * @return Address|MockObject
+     */
+    private function createShippingAddressTypedIntoAddNewAddressForm(int $existingAddressId)
+    {
+        $shippingAddressMock = $this->createPartialMockWithReflection(
+            Address::class,
+            [
+                'getCountryId',
+                'getShippingMethod',
+                'getShippingRateByCode',
+                'getCustomerAddressId',
+                'setCustomerAddressId',
+                'getSaveInAddressBook',
+                'setSaveInAddressBook',
+                'setLimitCarrier',
+                'getPrefix',
+                'getFirstname',
+                'getMiddlename',
+                'getLastname',
+                'getSuffix',
+                'getCompany',
+                'getStreet',
+                'getCity',
+                'getRegionId',
+                'getRegion',
+                'getPostcode',
+                'getTelephone',
+                'getFax',
+                'getVatId',
+            ]
+        );
+        $shippingAddressMock->method('getCountryId')->willReturn('US');
+        $shippingAddressMock->method('getSaveInAddressBook')->willReturn(1);
+        $shippingAddressMock->method('getFirstname')->willReturn('John');
+        $shippingAddressMock->method('getLastname')->willReturn('Doe');
+        $shippingAddressMock->method('getStreet')->willReturn(['Green str, 67', '']);
+        $shippingAddressMock->method('getCity')->willReturn('CityM');
+        $shippingAddressMock->method('getRegionId')->willReturn(1);
+        $shippingAddressMock->method('getRegion')->willReturn(null);
+        $shippingAddressMock->method('getPostcode')->willReturn(75477);
+        $shippingAddressMock->method('getTelephone')->willReturn('3468676');
+        $shippingAddressMock->method('getCustomerAddressId')
+            ->willReturnOnConsecutiveCalls(null, $existingAddressId);
+
+        // The existing entry is reused and nothing is written to the address book.
+        $shippingAddressMock->expects($this->once())
+            ->method('setCustomerAddressId')
+            ->with($existingAddressId);
+        $shippingAddressMock->expects($this->once())
+            ->method('setSaveInAddressBook')
+            ->with(0);
+
+        return $shippingAddressMock;
+    }
+
+    /**
+     * Make the address repository return an address book entry equal to the submitted shipping address.
+     *
+     * The entry differs from the submitted address only in the way the equal values are represented:
+     * string postcode, no trailing street line, upper case.
+     *
+     * @param int $existingAddressId
+     * @return void
+     */
+    private function mockAddressBookLookupFindsExistingAddress(int $existingAddressId): void
+    {
+        $regionMock = $this->createMock(RegionInterface::class);
+        $regionMock->method('getRegion')->willReturn('Alabama');
+        $existingAddressMock = $this->createMock(CustomerAddressInterface::class);
+        $existingAddressMock->method('getId')->willReturn($existingAddressId);
+        $existingAddressMock->method('getFirstname')->willReturn('John');
+        $existingAddressMock->method('getLastname')->willReturn('Doe');
+        $existingAddressMock->method('getStreet')->willReturn(['Green Str, 67']);
+        $existingAddressMock->method('getCity')->willReturn('CityM');
+        $existingAddressMock->method('getCountryId')->willReturn('US');
+        $existingAddressMock->method('getRegionId')->willReturn(1);
+        $existingAddressMock->method('getRegion')->willReturn($regionMock);
+        $existingAddressMock->method('getPostcode')->willReturn('75477');
+        $existingAddressMock->method('getTelephone')->willReturn('3468676');
+
+        $searchResultsMock = $this->createMock(AddressSearchResultsInterface::class);
+        $searchResultsMock->method('getItems')->willReturn([$existingAddressMock]);
+        $this->searchCriteriaBuilderMock->method('addFilter')->willReturnSelf();
+        $this->searchCriteriaBuilderMock->method('create')
+            ->willReturn($this->createMock(SearchCriteria::class));
+        $this->addressRepositoryMock->expects($this->once())
+            ->method('getList')
+            ->willReturn($searchResultsMock);
     }
 }

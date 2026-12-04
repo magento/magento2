@@ -28,6 +28,7 @@ use PHPUnit\Framework\TestCase;
  * @see https://github.com/magento/magento2/issues/32294
  * @magentoAppIsolation enabled
  * @magentoDbIsolation enabled
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class ShippingInformationManagementDuplicateAddressTest extends TestCase
 {
