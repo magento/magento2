@@ -471,12 +471,17 @@ class Price implements ResetAfterRequestInterface
      */
     protected function _applySpecialPrice($product, $finalPrice)
     {
+        $specialPrice = $product->getSpecialPrice();
+        if ($specialPrice === null || $specialPrice == false) {
+            return $finalPrice;
+        }
+
         return $this->calculateSpecialPrice(
             $finalPrice,
-            $product->getSpecialPrice(),
+            $specialPrice,
             $product->getSpecialFromDate(),
             $product->getSpecialToDate(),
-            WebsiteInterface::ADMIN_CODE
+            $product->getStore() ?: WebsiteInterface::ADMIN_CODE
         );
     }
 
@@ -627,7 +632,7 @@ class Price implements ResetAfterRequestInterface
             $specialPrice,
             $specialPriceFrom,
             $specialPriceTo,
-            WebsiteInterface::ADMIN_CODE
+            $sId ?? WebsiteInterface::ADMIN_CODE
         );
 
         if ($rulePrice === false) {
