@@ -216,8 +216,38 @@ class DeployPackage
                 || $file->getTheme() !== $package->getTheme()
                 || $file->getLocale() !== $package->getLocale()
             )
-            && $file->getOrigPackage() === $parentPackage
+            && $this->checkIfInheritedFromSameSource($file, $package, $parentPackage)
             && $this->deployStaticFile->readFile($file->getDeployedFileId(), $parentPackage->getPath());
+    }
+
+    /**
+     * Check if parent package holds the very same file, inherited from the same package and not overridden there
+     *
+     * A parent package of another theme compiles the file in its own theme context, so only a package
+     * of the same area and theme qualifies when the file does not originate from the parent package itself.
+     *
+     * @param PackageFile $file
+     * @param Package $package
+     * @param Package $parentPackage
+     * @return bool
+     */
+    private function checkIfInheritedFromSameSource(PackageFile $file, Package $package, Package $parentPackage)
+    {
+        if ($file->getOrigPackage() === $parentPackage) {
+            return true;
+        }
+
+        if ($parentPackage->getArea() !== $package->getArea() || $parentPackage->getTheme() !== $package->getTheme()) {
+            return false;
+        }
+
+        $parentFile = $parentPackage->getFile($file->getFileId());
+
+        return $parentFile instanceof PackageFile
+            && $parentFile->getOrigPackage() === $file->getOrigPackage()
+            && $parentFile->getArea() === $file->getArea()
+            && $parentFile->getTheme() === $file->getTheme()
+            && $parentFile->getLocale() === $file->getLocale();
     }
 
     /**
