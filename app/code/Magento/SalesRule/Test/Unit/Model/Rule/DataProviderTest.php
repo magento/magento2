@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace Magento\SalesRule\Test\Unit\Model\Rule;
 
+use Magento\Framework\App\ErrorHandler;
+use Magento\Framework\App\Request\DataPersistorInterface;
 use Magento\Framework\Registry;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -56,6 +58,8 @@ class DataProviderTest extends TestCase
      */
     protected $collectionMock;
 
+    private DataPersistorInterface&MockObject $dataPersistorMock;
+
     protected function setUp(): void
     {
         $this->collectionFactoryMock = $this->createPartialMock(
@@ -65,15 +69,16 @@ class DataProviderTest extends TestCase
 
         $this->collectionMock = $this->createMock(Collection::class);
         $this->collectionFactoryMock->expects($this->once())->method('create')->willReturn($this->collectionMock);
-        $ruleMock = $this->createMock(Rule::class);
+        $ruleStub = $this->createStub(Rule::class);
         $metaDataValueProviderMock = $this->getMockBuilder(ValueProvider::class)
             ->disableOriginalConstructor()
             ->getMock();
         $registryMock = $this->createMock(Registry::class);
         $registryMock->expects($this->once())
             ->method('registry')
-            ->willReturn($ruleMock);
+            ->willReturn($ruleStub);
         $metaDataValueProviderMock->expects($this->once())->method('getMetadataValues')->willReturn(['data']);
+        $this->dataPersistorMock = $this->createMock(DataPersistorInterface::class);
         $this->model = (new ObjectManager($this))->getObject(
             DataProvider::class,
             [
@@ -82,7 +87,8 @@ class DataProviderTest extends TestCase
                 'requestFieldName' => 'Request',
                 'collectionFactory' => $this->collectionFactoryMock,
                 'registry' => $registryMock,
-                'metadataValueProvider' => $metaDataValueProviderMock
+                'metadataValueProvider' => $metaDataValueProviderMock,
+                'dataPersistor' => $this->dataPersistorMock
             ]
         );
     }
@@ -115,9 +121,34 @@ class DataProviderTest extends TestCase
         $ruleMock->expects($this->once())->method('getDiscountQty')->willReturn(20.010);
         $ruleMock->expects($this->once())->method('setDiscountQty')->with(20.01)->willReturn($ruleMock);
         $ruleMock->expects($this->once())->method('getStoreLabels')->willReturn(["1" => "Store Label"]);
+        $this->dataPersistorMock->expects($this->once())->method('get')->with('sale_rule')->willReturn(null);
 
         $this->assertEquals([$ruleId => $ruleData], $this->model->getData());
         // Load from object-cache the second time
         $this->assertEquals([$ruleId => $ruleData], $this->model->getData());
+    }
+
+    public function testGetDataRestoresPersistedRuleWithoutId(): void
+    {
+        $ruleData = ['name' => 'Cart Price Rule'];
+        $rule = $this->createMock(Rule::class);
+        $rule->expects($this->once())->method('setData')->with($ruleData)->willReturnSelf();
+        $rule->method('getId')->willReturn(null);
+        $rule->method('getData')->willReturn($ruleData);
+        $this->collectionMock->method('getItems')->willReturn([]);
+        $this->collectionMock->expects($this->once())->method('getNewEmptyItem')->willReturn($rule);
+        $this->dataPersistorMock->method('get')->with('sale_rule')->willReturn($ruleData);
+        $this->dataPersistorMock->expects($this->once())->method('clear')->with('sale_rule');
+
+        $previousErrorReporting = error_reporting(error_reporting() | E_DEPRECATED);
+        set_error_handler([new ErrorHandler(), 'handler'], E_DEPRECATED);
+        try {
+            $result = $this->model->getData();
+        } finally {
+            restore_error_handler();
+            error_reporting($previousErrorReporting);
+        }
+
+        $this->assertSame(['' => $ruleData], $result);
     }
 }
