@@ -7,29 +7,28 @@ namespace Magento\Framework\View\Layout\Reader;
 
 use Magento\Framework\View\Layout;
 
-/**
- * Class Container
- */
 class Container implements Layout\ReaderInterface
 {
     /**#@+
      * Supported types
      */
-    const TYPE_CONTAINER = 'container';
-    const TYPE_REFERENCE_CONTAINER = 'referenceContainer';
+    public const TYPE_CONTAINER = 'container';
+    public const TYPE_REFERENCE_CONTAINER = 'referenceContainer';
     /**#@-*/
 
     /**#@+
      * Names of container options in layout
      */
-    const CONTAINER_OPT_HTML_TAG = 'htmlTag';
-    const CONTAINER_OPT_HTML_CLASS = 'htmlClass';
-    const CONTAINER_OPT_HTML_ID = 'htmlId';
-    const CONTAINER_OPT_LABEL = 'label';
-    const CONTAINER_OPT_DISPLAY = 'display';
+    public const CONTAINER_OPT_HTML_TAG = 'htmlTag';
+    public const CONTAINER_OPT_HTML_CLASS = 'htmlClass';
+    public const CONTAINER_OPT_HTML_ID = 'htmlId';
+    public const CONTAINER_OPT_LABEL = 'label';
+    public const CONTAINER_OPT_DISPLAY = 'display';
     /**#@-*/
 
-    /**#@-*/
+    /**
+     * @var Layout\ScheduledStructure\Helper
+     */
     protected $helper;
 
     /**
@@ -38,17 +37,31 @@ class Container implements Layout\ReaderInterface
     protected $readerPool;
 
     /**
+     * @var \Magento\Framework\View\Layout\ConfigCondition
+     */
+    protected \Magento\Framework\View\Layout\ConfigCondition $configCondition;
+
+    /**
      * Constructor
      *
      * @param Layout\ScheduledStructure\Helper $helper
      * @param Layout\ReaderPool $readerPool
+     * @param \Magento\Framework\View\Layout\ConfigCondition|null $configCondition
      */
     public function __construct(
         Layout\ScheduledStructure\Helper $helper,
-        Layout\ReaderPool $readerPool
+        Layout\ReaderPool $readerPool,
+        ?\Magento\Framework\View\Layout\ConfigCondition $configCondition = null
     ) {
         $this->helper = $helper;
         $this->readerPool = $readerPool;
+        if ($configCondition === null) {
+            $this->configCondition
+                = \Magento\Framework\App\ObjectManager::getInstance()
+                ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
+        } else {
+            $this->configCondition = $configCondition;
+        }
     }
 
     /**
@@ -75,6 +88,10 @@ class Container implements Layout\ReaderInterface
                 break;
 
             case self::TYPE_REFERENCE_CONTAINER:
+                $path = (string) $currentElement->getAttribute('ifconfig');
+                if ($path !== '' && !$this->configCondition->isVisible(['configPath' => $path])) {
+                    return $this;
+                }
                 $this->containerReference($readerContext->getScheduledStructure(), $currentElement);
                 break;
 
@@ -98,6 +115,11 @@ class Container implements Layout\ReaderInterface
     ) {
         $containerName = $currentElement->getAttribute('name');
         $elementData = $scheduledStructure->getStructureElementData($containerName);
+
+        // Think this can be removed but commenting out for now if not.
+        // if (!$this->isReferenceContainerActive($currentElement)) {
+        //     return;
+        // }
 
         if (isset($elementData['attributes'])) {
             $keys = array_keys($elementData['attributes']);
@@ -141,5 +163,21 @@ class Container implements Layout\ReaderInterface
             $scheduledStructure->unsetElementFromListToRemove($containerName);
         }
         $this->mergeContainerAttributes($scheduledStructure, $currentElement);
+    }
+
+    /**
+     * Determine whether the current reference block should be interpreted.
+     *
+     * @param Element $currentElement
+     * @return bool
+     */
+    protected function isReferenceContainerActive(Layout\Element $currentElement): bool
+    {
+        $ifconfig = $currentElement->getAttribute('ifconfig');
+        if ($ifconfig === '' || $ifconfig === null) {
+            return true;
+        }
+
+        return $this->configCondition->isVisible(['configPath' => $ifconfig]);
     }
 }
