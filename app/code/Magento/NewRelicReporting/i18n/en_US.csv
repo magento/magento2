@@ -10,7 +10,7 @@ General,General
 "Insights API URL","Insights API URL"
 "Use %s to replace the account ID in the URL","Use %s to replace the account ID in the URL"
 "New Relic Account ID","New Relic Account ID"
-"""Need a New Relic account? <a href=""http://www.newrelic.com/magento"" target=""_blank"">Click here to get one","""Need a New Relic account? <a href=""http://www.newrelic.com/magento"" target=""_blank"">Click here to get one"
+"Need a New Relic account? <a href=""https://newrelic.com/signup"" target=""_blank"">Click here to get one</a>.","Need a New Relic account? <a href=""https://newrelic.com/signup"" target=""_blank"">Click here to get one</a>."
 "New Relic Application ID","New Relic Application ID"
 "This can commonly be found at the end of the URL when viewing the APM after ""/applications/""","This can commonly be found at the end of the URL when viewing the APM after ""/applications/"""
 "New Relic API Key","New Relic API Key"
