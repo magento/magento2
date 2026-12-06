@@ -49,6 +49,8 @@ class GraphQl implements FrontControllerInterface
 {
     private const METHOD_OPTIONS = 'OPTIONS';
 
+    private const METHOD_QUERY = 'QUERY';
+
     /**
      * @var \Magento\Framework\Webapi\Response
      * @deprecated 100.3.2
@@ -214,7 +216,7 @@ class GraphQl implements FrontControllerInterface
             $this->requestProcessor->validateRequest($request);
             $statusCode = $request->getMethod() === self::METHOD_OPTIONS ? 204 : 200;
 
-            if ($request->isGet() || $request->isPost()) {
+            if ($request->isGet() || $request->isPost() || $request->getMethod() === self::METHOD_QUERY) {
                 $parsedQuery = $this->queryParser->parse($query);
                 $data['parsedQuery'] = $parsedQuery;
 
@@ -303,7 +305,7 @@ class GraphQl implements FrontControllerInterface
     {
         $data = [];
         /** @var Http $request */
-        if ($request->isPost() && $request->getContent()) {
+        if (($request->isPost() || $request->getMethod() === self::METHOD_QUERY) && $request->getContent()) {
             $content = $request->getContent();
             if ($this->maxRequestBodySize > 0 && strlen($content) > $this->maxRequestBodySize) {
                 throw new GraphQlInputException(
