@@ -181,6 +181,9 @@ class Curl implements AdapterInterface
         } elseif ($method === Request::METHOD_DELETE) {
             curl_setopt($this->_getResource(), CURLOPT_CUSTOMREQUEST, 'DELETE');
             curl_setopt($this->_getResource(), CURLOPT_POSTFIELDS, $body);
+        } elseif ($method === 'QUERY') {
+            curl_setopt($this->_getResource(), CURLOPT_CUSTOMREQUEST, 'QUERY');
+            curl_setopt($this->_getResource(), CURLOPT_POSTFIELDS, $body);
         }
 
         if ($http_ver === Request::VERSION_11) {
