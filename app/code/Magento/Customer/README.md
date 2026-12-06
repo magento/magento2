@@ -338,6 +338,16 @@ when an empty list is supplied.
 Account-only updates no longer trigger address-save events or plugins. Integrations that need address
 validation or address-save side effects must explicitly submit the addresses or use the customer address API.
 
+### Storefront registration benefits
+
+Under **Stores → Configuration → Customers → Customer Configuration → Create New Account Options**, set
+**Registration Benefits** for the relevant store view. The login and registration pages display this content.
+The sign-in popup also displays it on the cart, catalog product, category, search, home and CMS pages.
+Checkout is excluded. An empty setting uses the existing theme output.
+
+Use paragraphs, line breaks, lists and emphasis (`p`, `br`, `ul`, `ol`, `li`, `strong`, `em`).
+The storefront filters the markup and removes HTML attributes.
+
 ### UI components
 
 You can extend customer and customer address updates using the configuration files located in the `view/adminhtml/ui_component` and `view/base/ui_component` directories:

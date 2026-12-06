@@ -25,6 +25,7 @@
         <referenceContainer name="content">
             <block class="Magento\Customer\Block\Account\AuthenticationPopup" name="authentication-popup" as="authentication-popup" template="Magento_Customer::account/authentication-popup.phtml">
                 <arguments>
+                    <argument name="registration_benefits" xsi:type="object">Magento\Customer\ViewModel\RegistrationBenefits</argument>
                     <argument name="jsLayout" xsi:type="array">
                         <item name="components" xsi:type="array">
                             <item name="authenticationPopup" xsi:type="array">
