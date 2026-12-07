@@ -5,6 +5,10 @@
  */
 
 /** @var \Magento\Customer\Block\Form\Login\Info $block */
+/** @var \Magento\Framework\Escaper $escaper */
+$defaultBenefits = __(
+    'Creating an account has many benefits: check out faster, keep more than one address, track orders and more.'
+);
 ?>
 <?php if ($block->getRegistration()->isAllowed()) : ?>
 <div class="block block-new-customer">
@@ -16,7 +20,7 @@
         <?php if ($benefits !== null && $benefits !== ''): ?>
             <?= /* @noEscape */ $benefits ?>
         <?php else: ?>
-            <p><?= $block->escapeHtml(__('Creating an account has many benefits: check out faster, keep more than one address, track orders and more.')) ?></p>
+            <p><?= $escaper->escapeHtml($defaultBenefits) ?></p>
         <?php endif; ?>
         <div class="actions-toolbar">
             <div class="primary">
