@@ -150,10 +150,7 @@ class RouterListTest extends TestCase
         $this->objectManagerMock->method('create')
             ->willReturnCallback(fn () => $this->createStub(RouterInterface::class));
 
-        $iterated = [];
-        foreach ($model as $routerId => $router) {
-            $iterated[] = $routerId;
-        }
+        $iterated = array_keys(iterator_to_array($model));
 
         $this->assertSame(['plain', 'last'], $iterated);
     }
@@ -167,10 +164,7 @@ class RouterListTest extends TestCase
         $this->objectManagerMock->method('create')
             ->willReturnCallback(fn () => $this->createStub(RouterInterface::class));
 
-        $iterated = [];
-        foreach ($this->model as $routerId => $router) {
-            $iterated[] = $routerId;
-        }
+        $iterated = array_keys(iterator_to_array($this->model));
 
         $this->assertSame(['default', 'frontendRouter', 'someRouter', 'anotherRouter'], $iterated);
     }
