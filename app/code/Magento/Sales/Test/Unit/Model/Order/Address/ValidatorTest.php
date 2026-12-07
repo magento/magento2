@@ -93,12 +93,12 @@ class ValidatorTest extends TestCase
         $this->addressMock->expects($this->once())
             ->method('getAddressType')
             ->willReturn($addressType);
-        $this->emailValidatorMock->expects($this->once())
+        $this->emailValidatorMock->expects($email === null || $email === '' ? $this->never() : $this->once())
             ->method('isValid')
             ->with($email)
-            ->willReturn((stripos($email, '@') !== false));
+            ->willReturn((stripos((string)$email, '@') !== false));
         $actualWarnings = $this->validator->validate($this->addressMock);
-        $this->assertEquals($expectedWarnings, $actualWarnings);
+        $this->assertSame($expectedWarnings, $actualWarnings);
     }
 
     /**
@@ -147,9 +147,69 @@ class ValidatorTest extends TestCase
                 'coco-shipping',
                 [
                     '"Street" is required. Enter and try again.',
-                    'Email has a wrong format',
+                    'Enter a valid email address.',
                     'Address type doesn\'t match required options'
                 ]
+            ],
+            [
+                [
+                    ['parent_id', true],
+                    ['postcode', true],
+                    ['lastname', true],
+                    ['street', true],
+                    ['city', true],
+                    ['email', false],
+                    ['telephone', true],
+                    ['country_id', true],
+                    ['firstname', true],
+                    ['address_type', true],
+                    ['company', 'Magento'],
+                    ['fax', '222-22-22'],
+                ],
+                null,
+                'billing',
+                [
+                    '"Email" is required. Enter and try again.',
+                    'Enter your email address.'
+                ]
+            ],
+            [
+                [
+                    ['parent_id', true],
+                    ['postcode', true],
+                    ['lastname', true],
+                    ['street', true],
+                    ['city', true],
+                    ['email', true],
+                    ['telephone', true],
+                    ['country_id', true],
+                    ['firstname', true],
+                    ['address_type', true],
+                    ['company', 'Magento'],
+                    ['fax', '222-22-22'],
+                ],
+                '',
+                'shipping',
+                ['Enter your email address.']
+            ],
+            [
+                [
+                    ['parent_id', true],
+                    ['postcode', true],
+                    ['lastname', true],
+                    ['street', true],
+                    ['city', true],
+                    ['email', true],
+                    ['telephone', true],
+                    ['country_id', true],
+                    ['firstname', true],
+                    ['address_type', true],
+                    ['company', 'Magento'],
+                    ['fax', '222-22-22'],
+                ],
+                '0',
+                'billing',
+                ['Enter a valid email address.']
             ]
         ];
     }

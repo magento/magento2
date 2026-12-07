@@ -104,8 +104,10 @@ class Validator
 
         $email = $address->getEmail();
 
-        if (empty($email) || !$this->emailAddressValidator->isValid($email)) {
-            $warnings[] = 'Email has a wrong format';
+        if ($email === null || $email === '') {
+            $warnings[] = (string)__('Enter your email address.');
+        } elseif (!$this->emailAddressValidator->isValid($email)) {
+            $warnings[] = (string)__('Enter a valid email address.');
         }
 
         if (!in_array($address->getAddressType(), [Address::TYPE_BILLING, Address::TYPE_SHIPPING])) {
