@@ -160,11 +160,13 @@ class RouterListTest extends TestCase
      */
     public function testConfigIsNotReadForRoutersWithoutConfigFlag(): void
     {
-        $this->objectManagerMock->expects($this->never())->method('get');
-        $this->objectManagerMock->method('create')
+        $objectManager = $this->createMock(ObjectManagerInterface::class);
+        $objectManager->expects($this->never())->method('get');
+        $objectManager->method('create')
             ->willReturnCallback(fn () => $this->createStub(RouterInterface::class));
+        $model = new RouterList($objectManager, $this->routerList);
 
-        $iterated = array_keys(iterator_to_array($this->model));
+        $iterated = array_keys(iterator_to_array($model));
 
         $this->assertSame(['default', 'frontendRouter', 'someRouter', 'anotherRouter'], $iterated);
     }
@@ -179,12 +181,13 @@ class RouterListTest extends TestCase
             ->method('isSetFlag')
             ->with('router/flagged/enabled', ScopeConfigInterface::SCOPE_TYPE_DEFAULT)
             ->willReturn(false);
-        $this->objectManagerMock->expects($this->once())
+        $objectManager = $this->createMock(ObjectManagerInterface::class);
+        $objectManager->expects($this->once())
             ->method('get')
             ->with(ScopeConfigInterface::class)
             ->willReturn($scopeConfig);
         $model = new RouterList(
-            $this->objectManagerMock,
+            $objectManager,
             ['flagged' => ['class' => 'FlaggedClass', 'sortOrder' => 10, 'ifconfig' => 'router/flagged/enabled']]
         );
 
