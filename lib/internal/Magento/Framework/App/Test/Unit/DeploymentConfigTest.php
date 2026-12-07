@@ -315,7 +315,7 @@ class DeploymentConfigTest extends TestCase
         $this->assertFalse($this->deploymentConfig->get('c'));
     }
 
-    public function testNestedEnvVariablesOverrideAllConfigRepresentations(): void
+    public function testNestedEnvVariablesOverrideParentPathsInGet(): void
     {
         $fileConnectionConfig = [
             'host' => 'file-host',
@@ -364,7 +364,7 @@ class DeploymentConfigTest extends TestCase
             $this->deploymentConfig->get()['db/connection/default']
         );
         $this->assertSame(
-            $connectionConfig,
+            $fileConnectionConfig,
             $configDataConnection
         );
         $this->assertSame(
@@ -386,7 +386,7 @@ class DeploymentConfigTest extends TestCase
         putenv('MAGENTO_DC_PRECEDENCE=environment');
 
         $this->assertSame('environment', $deploymentConfig->get('precedence'));
-        $this->assertSame('environment', $deploymentConfig->getConfigData('precedence'));
+        $this->assertSame('json', $deploymentConfig->getConfigData('precedence'));
     }
 
     public function testNestedEnvVariablesAreReloadedAfterReset(): void
@@ -402,14 +402,96 @@ class DeploymentConfigTest extends TestCase
         $this->assertSame(['b' => 'second'], $this->deploymentConfig->get('a'));
     }
 
-    public function testNestedEnvVariableWinsScalarParentConflict(): void
+    public function testScalarParentEnvVariableKeepsExactPathValue(): void
     {
         $this->readerMock->expects($this->once())->method('load')->willReturn([]);
         putenv('MAGENTO_DC_A=parent');
         putenv('MAGENTO_DC_A__B=child');
 
-        $this->assertSame(['b' => 'child'], $this->deploymentConfig->get('a'));
+        $this->assertSame('parent', $this->deploymentConfig->get('a'));
         $this->assertSame('child', $this->deploymentConfig->get('a/b'));
+    }
+
+    public function testConventionalEnvVariablesDoNotMakeDbAvailable(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn([]);
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST=db');
+
+        $this->assertFalse($this->deploymentConfig->isDbAvailable());
+        $this->assertNull($this->deploymentConfig->getConfigData('db'));
+        $this->assertSame(['host' => 'db'], $this->deploymentConfig->get('db/connection/default'));
+    }
+
+    public function testConventionalEnvVariablesDoNotChangeConfigData(): void
+    {
+        $fileCache = ['frontend' => ['default' => ['backend' => 'file-backend']]];
+        $this->readerMock->expects($this->once())->method('load')->willReturn(['cache' => $fileCache]);
+        putenv('MAGENTO_DC_CACHE__FRONTEND__DEFAULT__BACKEND=env-backend');
+
+        $this->assertSame($fileCache, $this->deploymentConfig->getConfigData('cache'));
+        $this->assertSame(['backend' => 'env-backend'], $this->deploymentConfig->get('cache/frontend/default'));
+    }
+
+    public function testMalformedEnvVariableNamesAreIgnored(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn(['db' => ['host' => 'file']]);
+        putenv('MAGENTO_DC__DB=underscore');
+        putenv('MAGENTO_DC___DB=leading-empty-segment');
+        putenv('MAGENTO_DC_DB__=trailing-empty-segment');
+        putenv('MAGENTO_DC_DB____HOST=middle-empty-segment');
+        putenv('FOO_MAGENTO_DC_DB=embedded-prefix');
+        putenv('MAGENTO_DC_DB__NAME=n');
+        putenv('MAGENTO_DC_0__DB=zero');
+
+        $this->assertSame(['host' => 'file', 'name' => 'n'], $this->deploymentConfig->get('db'));
+        $this->assertSame('zero', $this->deploymentConfig->get('0/db'));
+        $this->assertSame('underscore', $this->deploymentConfig->get('_db'));
+        $flatData = $this->deploymentConfig->get();
+        $this->assertArrayNotHasKey('/db', $flatData);
+        $this->assertArrayNotHasKey('db/', $flatData);
+        $this->assertArrayNotHasKey('db//host', $flatData);
+        $this->assertArrayNotHasKey('foo_db', $flatData);
+        $this->assertNull($this->deploymentConfig->get('foo_db'));
+    }
+
+    public function testScalarEnvVariableKeepsFileArrayDescendants(): void
+    {
+        $this->readerMock->expects($this->once())
+            ->method('load')
+            ->willReturn(['db' => ['connection' => ['default' => ['host' => 'file-host']]]]);
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT=scalar');
+
+        $this->assertSame('scalar', $this->deploymentConfig->get('db/connection/default'));
+        $this->assertSame('file-host', $this->deploymentConfig->get('db/connection/default/host'));
+        $this->assertSame(['default' => ['host' => 'file-host']], $this->deploymentConfig->get('db/connection'));
+    }
+
+    public function testNestedEnvVariableKeepsFileScalarParent(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn(['a' => 'file']);
+        putenv('MAGENTO_DC_A__B=child');
+
+        $this->assertSame('file', $this->deploymentConfig->get('a'));
+        $this->assertSame('child', $this->deploymentConfig->get('a/b'));
+    }
+
+    public function testEnvSlashKeyDoesNotCollideWithNestedEnvVariable(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn(['foo/bar' => 'file']);
+        putenv('MAGENTO_DC_FOO__BAR=env');
+
+        $this->assertSame('env', $this->deploymentConfig->get('foo/bar'));
+        $this->assertSame(['bar' => 'env'], $this->deploymentConfig->get('foo'));
+    }
+
+    public function testConventionalEnvValuesAreNotSubstituted(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn([]);
+        putenv('MAGENTO_DC_LITERAL_SOURCE=resolved');
+        putenv('MAGENTO_DC_LIT__X=#env(MAGENTO_DC_LITERAL_SOURCE)');
+
+        $this->assertSame(['x' => '#env(MAGENTO_DC_LITERAL_SOURCE)'], $this->deploymentConfig->get('lit'));
+        $this->assertSame('#env(MAGENTO_DC_LITERAL_SOURCE)', $this->deploymentConfig->get('lit/x'));
     }
 
     public function testEnvVariablesSubstitution(): void

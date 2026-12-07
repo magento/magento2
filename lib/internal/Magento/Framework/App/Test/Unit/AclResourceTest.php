@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\App\Test\Unit;
 
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\DeploymentConfig\Reader;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\ResourceConnection\ConfigInterface;
 use Magento\Framework\Config\ConfigOptionsListConstants;
@@ -97,6 +98,38 @@ class AclResourceTest extends TestCase
         $this->expectException('DomainException');
         $this->expectExceptionMessage('Connection "invalid" is not defined');
         $this->resource->getConnectionByName('invalid');
+    }
+
+    public function testGetConnectionByNameUsesConventionalEnvOverrides(): void
+    {
+        $reader = $this->createMock(Reader::class);
+        $reader->method('load')->willReturn(
+            ['db' => ['connection' => ['default' => ['host' => 'file-host', 'dbname' => 'file-db']]]]
+        );
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST=env-host');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME=env-user');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD=env-password');
+        $this->connectionFactory->expects($this->once())
+            ->method('create')
+            ->with([
+                'host' => 'env-host',
+                'dbname' => 'file-db',
+                'username' => 'env-user',
+                'password' => 'env-password',
+            ])
+            ->willReturn($this->connection);
+
+        $resource = new ResourceConnection($this->config, $this->connectionFactory, new DeploymentConfig($reader));
+
+        $this->assertSame($this->connection, $resource->getConnectionByName(ResourceConnection::DEFAULT_CONNECTION));
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD');
+        parent::tearDown();
     }
 
     public function testGetConnectionInitConnection()
