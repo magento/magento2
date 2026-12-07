@@ -619,6 +619,11 @@
             <argument name="readerPool" xsi:type="object">blockRenderPool</argument>
         </arguments>
     </type>
+    <type name="Magento\Framework\App\RouterList">
+        <arguments>
+            <argument name="scopeType" xsi:type="const">Magento\Store\Model\ScopeInterface::SCOPE_STORE</argument>
+        </arguments>
+    </type>
     <type name="Magento\Framework\View\Layout\ConfigCondition">
         <arguments>
             <argument name="scopeType" xsi:type="const">Magento\Store\Model\ScopeInterface::SCOPE_STORE</argument>
