@@ -20,9 +20,9 @@ use PHPUnit\Framework\TestCase;
 
 class AclResourceTest extends TestCase
 {
-    const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
-    const CONNECTION_NAME = 'connection-name';
-    const TABLE_PREFIX = 'prefix_';
+    private const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
+    private const CONNECTION_NAME = 'connection-name';
+    private const TABLE_PREFIX = 'prefix_';
 
     /**
      * @var ConfigInterface|MockObject
@@ -159,8 +159,8 @@ class AclResourceTest extends TestCase
             ['tableName', self::TABLE_PREFIX . 'tableName'],
             [['tableName', 'tableSuffix'], self::TABLE_PREFIX . 'tableName_tableSuffix'],
         ];
-    }        
-    
+    }
+
     #[DataProvider('getTableNameMappedDataProvider')]
     public function testGetTableNameMapped($modelEntity, $tableName, $mappedName, $expected)
     {

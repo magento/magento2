@@ -342,6 +342,20 @@ class DeploymentConfig
     }
 
     /**
+     * Build the flat path of a config key
+     *
+     * A null or empty parent path means the key is at the root. A "0" parent path is a valid root key.
+     *
+     * @param string|null $path
+     * @param int|string $key
+     * @return int|string
+     */
+    private function getFlatPath(?string $path, int|string $key): int|string
+    {
+        return (string)$path !== '' ? $path . '/' . $key : $key;
+    }
+
+    /**
      * Array keys conversion
      *
      * Convert associative array of arbitrary depth to a flat associative array with concatenated key path as keys
@@ -360,11 +374,7 @@ class DeploymentConfig
         }
 
         foreach ($params as $key => $param) {
-            if ($path !== null && $path !== '') {
-                $newPath = $path . '/' . $key;
-            } else {
-                $newPath = $key;
-            }
+            $newPath = $this->getFlatPath($path, $key);
             if (isset($flattenResult[$newPath])) {
                 //phpcs:ignore Magento2.Exceptions.DirectThrow
                 throw new RuntimeException(new Phrase("Key collision '%1' is already defined.", [$newPath]));
