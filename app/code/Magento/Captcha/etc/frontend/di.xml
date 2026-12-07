@@ -20,6 +20,9 @@
             </argument>
         </arguments>
     </type>
+    <type name="Magento\Checkout\Block\Cart\Sidebar">
+        <plugin name="login_captcha" type="Magento\Captcha\Model\Cart\ConfigPlugin" sortOrder="50" />
+    </type>
     <type name="Magento\Captcha\CustomerData\Captcha">
         <arguments>
             <argument name="formIds" xsi:type="array">
