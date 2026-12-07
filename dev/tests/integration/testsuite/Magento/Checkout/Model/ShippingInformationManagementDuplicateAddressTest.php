@@ -162,8 +162,9 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
      * that stored address (same case, as any REST/GraphQL client would send it) and is a separate
      * object with save_in_address_book: 1, it matches the isEqual() branch in
      * updateCustomerBillingAddressId(), which sets customer_address_id and returns before
-     * linkToExistingCustomerAddress() runs. save_in_address_book is therefore never reset to 0 and
-     * QuoteManagement::_prepareCustomerQuote() saves a second copy of the address on order placement.
+     * linkToExistingCustomerAddress() runs. QuoteManagement::_prepareCustomerQuote() reuses
+     * customer_address_id for the billing address regardless, so the order still keeps pointing at
+     * the stored address instead of a duplicate.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Magento/Customer/_files/customer_address.php
@@ -198,10 +199,13 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
     }
 
     /**
-     * The shipping-address counterpart has no analogous defensive id-forcing in
-     * QuoteManagement::_prepareCustomerQuote() - the exported customer address object has no ID, and
-     * since the billing branch's `setId()` safety net does not exist for shipping, a shipping address
-     * typed exactly like the default one duplicates it in the address book.
+     * A shipping address re-submitted as "New Address" after the stored one was picked is not duplicated.
+     *
+     * The first submission picks the stored address, so the quote shipping address then holds its data
+     * and its customer_address_id. The second one (the customer goes back from the payment step and types
+     * the same address, or a REST client sends the step again) matches it in the isEqual() branch of
+     * updateCustomerShippingAddressId(). QuoteManagement::_prepareCustomerQuote() reuses
+     * customer_address_id only for the billing address, so save_in_address_book has to be reset here.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Magento/Customer/_files/customer_address.php
@@ -211,21 +215,30 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
      *
      * @return void
      */
-    public function testShippingAddressMatchingDefaultQuoteAddressIsNotDuplicated(): void
+    public function testShippingAddressResubmittedAsNewAddressIsNotDuplicated(): void
     {
         $this->assertSame(1, $this->countCustomerAddresses(), 'The fixture has to provide one address.');
 
         $quoteId = $this->createCartWithItem('taxable_product');
+
+        /** @var ShippingInformationInterface $addressInformation */
+        $addressInformation = Bootstrap::getObjectManager()->create(ShippingInformationInterface::class);
+        $addressInformation->setShippingAddress($this->createStoredAddressSelection())
+            ->setBillingAddress($this->createStoredAddressSelection())
+            ->setShippingCarrierCode('flatrate')
+            ->setShippingMethodCode('flatrate');
+        $this->shippingInformationManagement->saveAddressInformation($quoteId, $addressInformation);
+
         $order = $this->placeOrderWithAddresses(
             $quoteId,
             $this->createAddressTypedExactlyLikeTheStoredOne(),
-            $this->createAddressEqualToTheStoredOne()
+            $this->createStoredAddressSelection()
         );
 
         $this->assertSame(
             1,
             $this->countCustomerAddresses(),
-            'A shipping address typed exactly like the default one must not add another entry'
+            'A shipping address typed exactly like the stored one must not add another entry'
             . ' to the address book.'
         );
         $this->assertEquals(
@@ -233,6 +246,19 @@ class ShippingInformationManagementDuplicateAddressTest extends TestCase
             $order->getShippingAddress()->getCustomerAddressId(),
             'The order has to reference the address that already existed.'
         );
+    }
+
+    /**
+     * Build the address the customer submits when picking the stored address in checkout.
+     *
+     * @return AddressInterface
+     */
+    private function createStoredAddressSelection(): AddressInterface
+    {
+        return $this->createAddressTypedExactlyLikeTheStoredOne()
+            ->setCustomerAddressId(self::EXISTING_ADDRESS_ID)
+            ->setCustomerId(self::CUSTOMER_ID)
+            ->setSaveInAddressBook(0);
     }
 
     /**
