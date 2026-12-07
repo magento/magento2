@@ -5,6 +5,10 @@
  */
 namespace Magento\Review\Controller;
 
+use Magento\Catalog\Test\Fixture\Product as ProductFixture;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
+
 class ProductTest extends \Magento\TestFramework\TestCase\AbstractController
 {
     /**
@@ -21,19 +25,15 @@ class ProductTest extends \Magento\TestFramework\TestCase\AbstractController
         $this->assertStringNotContainsString("/frontend/Magento/luma/en_US/", $result);
     }
 
-    /**
-     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
-     */
+    #[DataFixture(ProductFixture::class, as: 'product')]
     public function testListActionShowsProductNameAsTitleAndHeading()
     {
-        $objectManager = \Magento\TestFramework\Helper\Bootstrap::getObjectManager();
-        $product = $objectManager->get(\Magento\Catalog\Api\ProductRepositoryInterface::class)->get('simple');
+        $product = DataFixtureStorageManager::getStorage()->get('product');
         $this->getRequest()->setParam('id', $product->getId());
         $this->dispatch('review/product/list');
         $result = $this->getResponse()->getBody();
-        $name = preg_quote($product->getName(), '#');
-        $this->assertMatchesRegularExpression('#<title>' . $name . '</title>#', $result);
-        $this->assertSame(1, substr_count($result, '<h1 class="page-title"'));
-        $this->assertMatchesRegularExpression('#data-ui-id="page-title-wrapper"[^>]*>' . $name . '</span>#', $result);
+        $this->assertStringContainsString('<title>' . $product->getName() . '</title>', $result);
+        $this->assertSame(1, preg_match_all('#<h1 class="page-title".*?</h1>#s', $result, $headings));
+        $this->assertStringContainsString('>' . $product->getName() . '</span>', $headings[0][0]);
     }
 }
