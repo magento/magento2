@@ -14,6 +14,7 @@ use Magento\Deploy\Service\DeployPackage;
 use Magento\Deploy\Service\DeployStaticFile;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\Locale\ResolverInterface as LocaleResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -43,15 +44,27 @@ class DeployPackageTest extends TestCase
     private $origPackage;
 
     /**
+     * @var AppState|MockObject
+     */
+    private $appState;
+
+    /**
+     * @var string
+     */
+    private $mode = AppState::MODE_PRODUCTION;
+
+    /**
      * @inheritdoc
      */
     protected function setUp(): void
     {
         $this->deployStaticFile = $this->createMock(DeployStaticFile::class);
         $this->origPackage = $this->createMock(Package::class);
+        $this->appState = $this->createMock(AppState::class);
+        $this->appState->method('getMode')->willReturnCallback(fn () => $this->mode);
 
         $this->service = new DeployPackage(
-            $this->createMock(AppState::class),
+            $this->appState,
             $this->createMock(LocaleResolver::class),
             $this->deployStaticFile,
             $this->createMock(LoggerInterface::class)
@@ -150,6 +163,137 @@ class DeployPackageTest extends TestCase
         $this->deployStaticFile->expects($this->once())->method('deployFile');
 
         $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
+     * File bound to the package is copied from the package of the same theme in another locale
+     *
+     * @param string $parentFileLocale
+     * @return void
+     */
+    #[DataProvider('boundParentFileLocaleDataProvider')]
+    public function testFileBoundToPackageIsCopiedFromPackageOfAnotherLocale(string $parentFileLocale): void
+    {
+        $parentPackage = $this->createPackage('en_US');
+        $parentPackage->method('getFile')->with(self::FILE_ID)->willReturn(
+            $this->createInheritedFile($parentFileLocale)
+        );
+
+        $package = $this->createPackage('de_DE', $parentPackage);
+        $package->method('getFiles')->willReturn([$this->createInheritedFile('de_DE')]);
+
+        $this->deployStaticFile->method('readFile')
+            ->with(self::FILE_ID, 'frontend/Magento/luma/en_US')
+            ->willReturn('content');
+        $this->deployStaticFile->expects($this->once())
+            ->method('copyFile')
+            ->with(self::FILE_ID, 'frontend/Magento/luma/en_US', 'frontend/Magento/luma/de_DE');
+        $this->deployStaticFile->expects($this->never())->method('deployFile');
+
+        $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
+     * @return array
+     */
+    public static function boundParentFileLocaleDataProvider(): array
+    {
+        return [
+            'parent file bound to parent package' => ['en_US'],
+            'parent file not specific to parent locale' => ['default'],
+        ];
+    }
+
+    /**
+     * File bound to the package is compiled with locale specific related files and source maps outside production
+     *
+     * @param string $mode
+     * @return void
+     */
+    #[DataProvider('nonProductionModeDataProvider')]
+    public function testFileBoundToPackageIsDeployedOutsideProductionMode(string $mode): void
+    {
+        $this->mode = $mode;
+
+        $parentPackage = $this->createPackage('en_US');
+        $parentPackage->method('getFile')->with(self::FILE_ID)->willReturn($this->createInheritedFile('en_US'));
+
+        $package = $this->createPackage('de_DE', $parentPackage);
+        $package->method('getFiles')->willReturn([$this->createInheritedFile('de_DE')]);
+
+        $this->deployStaticFile->method('readFile')->willReturn('content');
+        $this->deployStaticFile->expects($this->never())->method('copyFile');
+        $this->deployStaticFile->expects($this->once())->method('deployFile');
+
+        $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
+     * @return array
+     */
+    public static function nonProductionModeDataProvider(): array
+    {
+        return [
+            'developer mode' => [AppState::MODE_DEVELOPER],
+            'default mode' => [AppState::MODE_DEFAULT],
+        ];
+    }
+
+    /**
+     * File bound to the package must not be copied from a package of another locale holding a file of other origin
+     *
+     * @return void
+     */
+    public function testFileBoundToPackageOfOtherOriginIsDeployed(): void
+    {
+        $parentFile = $this->createMock(PackageFile::class);
+        $parentFile->method('getOrigPackage')->willReturn($this->createMock(Package::class));
+
+        $parentPackage = $this->createPackage('en_US');
+        $parentPackage->method('getFile')->with(self::FILE_ID)->willReturn($parentFile);
+
+        $package = $this->createPackage('de_DE', $parentPackage);
+        $package->method('getFiles')->willReturn([$this->createInheritedFile('de_DE')]);
+
+        $this->deployStaticFile->method('readFile')->willReturn('content');
+        $this->deployStaticFile->expects($this->never())->method('copyFile');
+        $this->deployStaticFile->expects($this->once())->method('deployFile');
+
+        $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
+     * File bound to the package must not be copied from a package of an ancestor theme or of the default locale
+     *
+     * @param string $parentLocale
+     * @param string $parentTheme
+     * @return void
+     */
+    #[DataProvider('nonSiblingParentPackageDataProvider')]
+    public function testFileBoundToPackageIsDeployedForNonSiblingParent(string $parentLocale, string $parentTheme): void
+    {
+        $parentPackage = $this->createPackage($parentLocale, null, $parentTheme);
+        $parentPackage->method('getFile')->with(self::FILE_ID)->willReturn($this->createInheritedFile($parentLocale));
+
+        $package = $this->createPackage('de_DE', $parentPackage);
+        $package->method('getFiles')->willReturn([$this->createInheritedFile('de_DE')]);
+
+        $this->deployStaticFile->method('readFile')->willReturn('content');
+        $this->deployStaticFile->expects($this->never())->method('copyFile');
+        $this->deployStaticFile->expects($this->once())->method('deployFile');
+
+        $this->service->deployEmulated($package, $this->getOptions(), true);
+    }
+
+    /**
+     * @return array
+     */
+    public static function nonSiblingParentPackageDataProvider(): array
+    {
+        return [
+            'ancestor theme package' => ['de_DE', 'Magento/blank'],
+            'default locale package of the same theme' => [Package::BASE_LOCALE, 'Magento/luma'],
+        ];
     }
 
     /**

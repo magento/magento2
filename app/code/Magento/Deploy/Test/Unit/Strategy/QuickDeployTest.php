@@ -117,6 +117,31 @@ class QuickDeployTest extends TestCase
     }
 
     /**
+     * Locale specific file of an ancestor package must prevent reuse even when hidden in the aggregated package
+     * by a file of another area or locale with the same file ID
+     *
+     * @return void
+     */
+    public function testPackageWithHiddenAncestorLocaleSpecificFileIsNotDeployedFromBaseLocalePackage(): void
+    {
+        $ancestorPackage = $this->createMock(Package::class);
+        $ancestorPackage->method('isVirtual')->willReturn(false);
+        $ancestorPackage->method('getFiles')->willReturn([$this->createFile('de_DE')]);
+
+        $baseLocalePackage = $this->createPackage('en_US');
+        $extraLocalePackage = $this->createPackage('de_DE', false, [$ancestorPackage]);
+
+        $this->jsTranslationConfig->method('dictionaryEnabled')->willReturn(true);
+        $extraLocalePackage->expects($this->once())->method('setParent')->with($ancestorPackage);
+
+        $this->queue->expects($this->exactly(2))
+            ->method('add')
+            ->with($this->anything(), []);
+
+        $this->createStrategy([$baseLocalePackage, $extraLocalePackage])->deploy($this->options);
+    }
+
+    /**
      * Deployed JS files hold embedded translations unless dictionary strategy is used, so they can not be reused
      *
      * @return void

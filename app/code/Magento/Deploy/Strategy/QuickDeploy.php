@@ -173,16 +173,21 @@ class QuickDeploy implements StrategyInterface
     }
 
     /**
-     * Check if package has files collected from "web/i18n/<locale>" directories of its own or inherited packages
+     * Check if package or any of its ancestors has files collected from "web/i18n/<locale>" directories
+     *
+     * Ancestors are checked one by one because an inherited file of another area or locale with the same file ID
+     * hides the locale specific one in the aggregated package, while the view file fallback still resolves it.
      *
      * @param Package $package
      * @return bool
      */
     private function hasLocaleSpecificFiles(Package $package): bool
     {
-        foreach ($package->getFiles() as $file) {
-            if ($file->getLocale() === $package->getLocale()) {
-                return true;
+        foreach ([$package, ...array_values($package->getParentPackages())] as $sourcePackage) {
+            foreach ($sourcePackage->getFiles() as $file) {
+                if ($file->getLocale() === $package->getLocale()) {
+                    return true;
+                }
             }
         }
 
