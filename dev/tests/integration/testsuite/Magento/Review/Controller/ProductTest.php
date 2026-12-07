@@ -20,4 +20,20 @@ class ProductTest extends \Magento\TestFramework\TestCase\AbstractController
         $result = $this->getResponse()->getBody();
         $this->assertStringNotContainsString("/frontend/Magento/luma/en_US/", $result);
     }
+
+    /**
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     */
+    public function testListActionShowsProductNameAsTitleAndHeading()
+    {
+        $objectManager = \Magento\TestFramework\Helper\Bootstrap::getObjectManager();
+        $product = $objectManager->get(\Magento\Catalog\Api\ProductRepositoryInterface::class)->get('simple');
+        $this->getRequest()->setParam('id', $product->getId());
+        $this->dispatch('review/product/list');
+        $result = $this->getResponse()->getBody();
+        $name = preg_quote($product->getName(), '#');
+        $this->assertMatchesRegularExpression('#<title>' . $name . '</title>#', $result);
+        $this->assertSame(1, substr_count($result, '<h1 class="page-title"'));
+        $this->assertMatchesRegularExpression('#data-ui-id="page-title-wrapper"[^>]*>' . $name . '</span>#', $result);
+    }
 }
