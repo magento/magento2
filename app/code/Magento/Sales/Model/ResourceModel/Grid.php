@@ -82,6 +82,7 @@ class Grid extends AbstractGrid
      * @param NotSyncedDataProviderWithCutoffInterface|null $notSyncedDataProvider
      * @param LastUpdateTimeCache|null $lastUpdateTimeCache
      * @param Grid[] $dependentGrids
+     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
         Context $context,
