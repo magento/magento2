@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  *
  * @magentoDataFixture Magento/Sales/_files/quote_with_customer.php
  * @magentoDataFixture Magento/Customer/_files/customer_two_addresses.php
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class AddressTest extends TestCase
 {
@@ -291,6 +292,7 @@ class AddressTest extends TestCase
             ->setTelephone('123456')
             ->setPostcode('12345')
             ->setCountryId('US')
+            ->setRegionId(1)
             ->setCity($city)
             ->setStreet([$street]);
         $addressData = $addressRepository->save($addressData);
