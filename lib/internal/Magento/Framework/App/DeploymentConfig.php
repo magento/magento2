@@ -188,7 +188,7 @@ class DeploymentConfig
         // conventional MAGENTO_DC_* env vars are applied to get() only; getConfigData() keeps returning
         // deployment file data merged with constructor and MAGENTO_DC__OVERRIDE data
         $flatData = $this->flattenParams($this->data);
-        $envVars = $this->getEnvVars();
+        $envVars = $this->resolveEnvVarPaths($this->getEnvVars());
         foreach ($this->flattenParams($this->getNestedEnvVars($envVars)) as $path => $value) {
             if (!is_array($value)) {
                 continue;
@@ -277,11 +277,87 @@ class DeploymentConfig
     }
 
     /**
+     * Map lowercased conventional env var paths to the key spelling used in the deployment config
+     *
+     * Each path segment is matched against the configuration exactly first, then case-insensitively, so
+     * MAGENTO_DC_MODULES__MAGENTO_CATALOG addresses modules/Magento_Catalog. Segments without a match keep the
+     * lowercase name, except an env-only db/connection/<name>/initstatements, which uses the initStatements key
+     * read by the database adapter.
+     *
+     * @param array $envVars
+     * @return array
+     */
+    private function resolveEnvVarPaths(array $envVars): array
+    {
+        $resolvedEnvVars = [];
+        foreach ($envVars as $path => $value) {
+            $resolvedEnvVars[$this->resolveEnvVarPath(explode('/', (string)$path))] = $value;
+        }
+
+        return $resolvedEnvVars;
+    }
+
+    /**
+     * Map one lowercased env var path to the deployment config key spelling
+     *
+     * A segment that matches a key exactly or case-insensitively takes that key's spelling. Only an unmatched
+     * initstatements segment of a db/connection/<name> path is mapped to the initStatements key.
+     *
+     * @param string[] $segments
+     * @return string
+     */
+    private function resolveEnvVarPath(array $segments): string
+    {
+        $config = $this->data;
+        $matchedSegments = 0;
+        foreach ($segments as $index => $segment) {
+            $key = is_array($config) ? $this->findConfigKey($config, $segment) : null;
+            if ($key === null) {
+                break;
+            }
+            $segments[$index] = (string)$key;
+            $config = $config[$key];
+            $matchedSegments++;
+        }
+        $dbConnectionsPath = strtolower(implode('/', array_slice($segments, 0, 2)));
+        if (count($segments) === 4
+            && $matchedSegments < 4
+            && $dbConnectionsPath === ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTIONS
+            && $segments[3] === strtolower(ConfigOptionsListConstants::KEY_INIT_STATEMENTS)
+        ) {
+            $segments[3] = ConfigOptionsListConstants::KEY_INIT_STATEMENTS;
+        }
+
+        return implode('/', $segments);
+    }
+
+    /**
+     * Find a config key by exact name, or case-insensitively when there is no exact match
+     *
+     * @param array $config
+     * @param string $segment
+     * @return int|string|null
+     */
+    private function findConfigKey(array $config, string $segment): int|string|null
+    {
+        if (array_key_exists($segment, $config)) {
+            return $segment;
+        }
+        foreach (array_keys($config) as $key) {
+            if (strtolower((string)$key) === $segment) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Merge nested conventional env vars into a parent config array returned by get()
      *
-     * Missing keys are added, arrays are merged recursively and scalars replace scalars. A value whose type differs
-     * (array vs scalar) keeps the deployment config value, so file-backed paths stay readable; the env value is
-     * still returned for its own exact path by the flat env overlay in loadFlatData().
+     * Missing keys are added, arrays are merged recursively and scalars replace scalars. A value whose type
+     * differs (array vs scalar) keeps the deployment config value, so file-backed paths stay readable; the env
+     * value is still returned for its own exact path by the flat env overlay in loadFlatData().
      *
      * @param array $config
      * @param array $envVars

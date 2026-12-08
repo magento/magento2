@@ -325,6 +325,7 @@ class DeploymentConfigTest extends TestCase
             'active' => '0',
             'model' => 'file-model',
             'engine' => 'file-engine',
+            'initStatements' => 'file-init-statements',
             'driver_options' => [
                 1014 => true,
                 1002 => 'preserved-driver-option',
@@ -355,7 +356,14 @@ class DeploymentConfigTest extends TestCase
         $this->assertSame('1', $connectionConfig['active']);
         $this->assertSame('mysql4', $connectionConfig['model']);
         $this->assertSame('innodb', $connectionConfig['engine']);
-        $this->assertSame('SET NAMES utf8;', $connectionConfig['initstatements']);
+        $this->assertSame('SET NAMES utf8;', $connectionConfig['initStatements']);
+        $this->assertArrayNotHasKey('initstatements', $connectionConfig);
+        $this->assertSame(
+            'SET NAMES utf8;',
+            $this->deploymentConfig->get(
+                ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT . '/initStatements'
+            )
+        );
         $this->assertFalse($connectionConfig['driver_options'][1014]);
         $this->assertSame('preserved-driver-option', $connectionConfig['driver_options'][1002]);
         $this->assertSame('preserved-value', $connectionConfig['file_only']);
@@ -473,6 +481,73 @@ class DeploymentConfigTest extends TestCase
 
         $this->assertSame('file', $this->deploymentConfig->get('a'));
         $this->assertSame('child', $this->deploymentConfig->get('a/b'));
+    }
+
+    public function testNestedEnvVariableReplacesMixedCaseKey(): void
+    {
+        $fileModules = ['Magento_Catalog' => 1, 'Magento_Store' => 1];
+        $this->readerMock->expects($this->once())->method('load')->willReturn(['modules' => $fileModules]);
+        putenv('MAGENTO_DC_MODULES__MAGENTO_CATALOG=0');
+
+        $this->assertSame(['Magento_Catalog' => '0', 'Magento_Store' => 1], $this->deploymentConfig->get('modules'));
+        $this->assertSame('0', $this->deploymentConfig->get('modules/Magento_Catalog'));
+        $this->assertSame('0', $this->deploymentConfig->get('modules/magento_catalog'));
+        $this->assertSame($fileModules, $this->deploymentConfig->getConfigData('modules'));
+    }
+
+    public function testExactKeyMatchWinsOverCaseInsensitiveMatch(): void
+    {
+        $this->readerMock->expects($this->once())
+            ->method('load')
+            ->willReturn(['a' => ['Key' => 'upper', 'key' => 'lower']]);
+        putenv('MAGENTO_DC_A__KEY=env');
+
+        $this->assertSame(['Key' => 'upper', 'key' => 'env'], $this->deploymentConfig->get('a'));
+    }
+
+    public function testEnvOnlyInitStatementsUseAdapterKey(): void
+    {
+        $this->readerMock->expects($this->once())
+            ->method('load')
+            ->willReturn(['db' => ['connection' => ['default' => ['host' => 'file-host']]]]);
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__INITSTATEMENTS=SET NAMES utf8mb4;');
+
+        $this->assertSame(
+            ['host' => 'file-host', 'initStatements' => 'SET NAMES utf8mb4;'],
+            $this->deploymentConfig->get('db/connection/default')
+        );
+    }
+
+    public function testEnvOnlyDbConnectionUsesAdapterKeyWithoutFileDbSection(): void
+    {
+        $this->readerMock->expects($this->once())->method('load')->willReturn([]);
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST=env-host');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__INITSTATEMENTS=SET NAMES utf8mb4;');
+
+        $this->assertSame(
+            ['host' => 'env-host', 'initStatements' => 'SET NAMES utf8mb4;'],
+            $this->deploymentConfig->get('db/connection/default')
+        );
+        $this->assertSame(
+            'SET NAMES utf8mb4;',
+            $this->deploymentConfig->get('db/connection/default/initStatements')
+        );
+        $this->assertNull($this->deploymentConfig->getConfigData('db'));
+    }
+
+    public function testExactInitStatementsKeyIsNotCanonicalized(): void
+    {
+        $this->readerMock->expects($this->once())
+            ->method('load')
+            ->willReturn(
+                ['db' => ['connection' => ['default' => ['initstatements' => 'lower', 'initStatements' => 'upper']]]]
+            );
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__INITSTATEMENTS=env');
+
+        $this->assertSame(
+            ['initstatements' => 'env', 'initStatements' => 'upper'],
+            $this->deploymentConfig->get('db/connection/default')
+        );
     }
 
     public function testEnvSlashKeyDoesNotCollideWithNestedEnvVariable(): void
