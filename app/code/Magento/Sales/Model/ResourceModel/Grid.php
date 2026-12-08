@@ -151,17 +151,21 @@ class Grid extends AbstractGrid
     /**
      * Refreshes rows that belong to the given orders and were last updated at or before the cutoff.
      *
+     * Rows updated after the cutoff are left to this grid's own schedule. Their grid timestamp is cleared, so
+     * that schedule rewrites them even if they were indexed in the same second as a later change to their order.
+     *
      * @param array $orderIds
      * @param string $cutoff
-     * @return array IDs of the given orders that have rows updated after the cutoff
+     * @return void
      */
-    public function refreshByOrderIds(array $orderIds, string $cutoff): array
+    public function refreshByOrderIds(array $orderIds, string $cutoff): void
     {
+        $connection = $this->getConnection();
         $select = $this->getGridOriginSelect()
             ->where($this->orderIdField . ' IN (?)', $orderIds)
             ->where($this->mainTableName . '.updated_at <= ?', $cutoff);
-        $this->getConnection()->query(
-            $this->getConnection()->insertFromSelect(
+        $connection->query(
+            $connection->insertFromSelect(
                 $select,
                 $this->getTable($this->gridTableName),
                 array_keys($this->columns),
@@ -169,12 +173,15 @@ class Grid extends AbstractGrid
             )
         );
 
-        return $this->getConnection()->fetchCol(
-            $this->getConnection()->select()
-                ->distinct()
-                ->from([$this->mainTableName => $this->getTable($this->mainTableName)], [$this->orderIdField])
+        $entityIds = $connection->fetchCol(
+            $connection->select()
+                ->from([$this->mainTableName => $this->getTable($this->mainTableName)], ['entity_id'])
                 ->where($this->orderIdField . ' IN (?)', $orderIds)
-                ->where($this->mainTableName . '.updated_at > ?', $cutoff)
+        );
+        $connection->update(
+            $this->getTable($this->gridTableName),
+            ['updated_at' => null],
+            ['entity_id IN (?)' => $entityIds, 'updated_at > ?' => $cutoff]
         );
     }
 
@@ -182,8 +189,7 @@ class Grid extends AbstractGrid
      * Adds new orders to the grid.
      *
      * Missing rows and eligible timestamp mismatches are reconciled. Dependent grids are refreshed
-     * before the rows are written, so a failed refresh is retried on the next run. Rows whose dependent
-     * rows were updated after the cutoff are left out of sync until a later run can refresh both.
+     * before the rows are written, so a failed refresh is retried on the next run.
      *
      * @return void
      */
@@ -194,35 +200,19 @@ class Grid extends AbstractGrid
             ->format('Y-m-d H:i:s');
 
         $lastUpdatedAt = null;
-        $deferredIds = [];
         $iteration = 0;
         while ($iteration < self::MAX_REFRESH_ITERATIONS) {
             $iteration++;
-            $notSyncedIds = array_diff(
-                $this->notSyncedDataProvider->getIdsWithCutoff($this->mainTableName, $this->gridTableName, $cutoff),
-                array_keys($deferredIds)
-            );
+            $notSyncedIds = $this->notSyncedDataProvider
+                ->getIdsWithCutoff($this->mainTableName, $this->gridTableName, $cutoff);
             if (empty($notSyncedIds)) {
                 break;
             }
             foreach (array_chunk($notSyncedIds, self::BATCH_SIZE) as $bunch) {
                 $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch);
                 $fetchResult = $this->getConnection()->fetchAll($select);
-                $bunchDeferredIds = [];
                 foreach ($this->dependentGrids as $grid) {
-                    foreach ($grid->refreshByOrderIds($bunch, $cutoff) as $orderId) {
-                        $bunchDeferredIds[$orderId] = true;
-                    }
-                }
-                if ($bunchDeferredIds) {
-                    $deferredIds += $bunchDeferredIds;
-                    $fetchResult = array_values(array_filter(
-                        $fetchResult,
-                        fn (array $row) => !isset($bunchDeferredIds[$row['entity_id']])
-                    ));
-                }
-                if (!$fetchResult) {
-                    continue;
+                    $grid->refreshByOrderIds($bunch, $cutoff);
                 }
 
                 $this->getConnection()->insertOnDuplicate(

@@ -11,6 +11,7 @@ use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order;
+use Magento\Sales\Model\ResourceModel\Provider\UpdatedAtListProvider;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 
@@ -62,37 +63,40 @@ class GridDependentGridsTest extends TestCase
     }
 
     /**
-     * Documents updated after the cutoff are skipped, and their order stays out of sync until a later run.
+     * Documents updated after the cutoff are left to their own grid's schedule, and their order row is written.
+     *
+     * A document row indexed with the document's current timestamp is marked out of sync, so its own schedule
+     * still rewrites it with the order's new fields.
      */
-    public function testScheduledRefreshDefersOrderWithDocumentsUpdatedAfterTheCutoff(): void
+    public function testScheduledRefreshLeavesDocumentsUpdatedAfterTheCutoffToTheirOwnSchedule(): void
     {
         $this->updateOrderAndSettleDocuments();
-        $shipmentTable = $this->connection->getTableName('sales_shipment');
-        $this->connection->update(
-            $shipmentTable,
-            ['updated_at' => (new \DateTimeImmutable('+5 seconds'))->format('Y-m-d H:i:s')],
-            ['order_id = ?' => $this->orderId]
-        );
-        $orderGrid = $this->objectManager->get(self::ORDER_GRID);
+        $shipmentUpdatedAt = (new \DateTimeImmutable('+5 seconds'))->format('Y-m-d H:i:s');
+        foreach (['sales_shipment', 'sales_shipment_grid'] as $table) {
+            $this->connection->update(
+                $this->connection->getTableName($table),
+                ['updated_at' => $shipmentUpdatedAt],
+                ['order_id = ?' => $this->orderId]
+            );
+        }
 
-        $orderGrid->refreshBySchedule();
+        $this->objectManager->get(self::ORDER_GRID)->refreshBySchedule();
 
+        $this->assertSame('changed@example.com', $this->getGridEmail('sales_order_grid', 'entity_id'));
         $this->assertDocumentGridEmails([
             'sales_invoice_grid' => 'changed@example.com',
             'sales_shipment_grid' => 'customer@null.com',
             'sales_creditmemo_grid' => 'changed@example.com',
         ]);
-        $this->assertSame('customer@null.com', $this->getGridEmail('sales_order_grid', 'entity_id'));
-
-        $this->connection->update(
-            $shipmentTable,
-            ['updated_at' => (new \DateTimeImmutable('-5 seconds'))->format('Y-m-d H:i:s')],
-            ['order_id = ?' => $this->orderId]
+        $shipmentIds = $this->connection->fetchCol(
+            $this->connection->select()
+                ->from($this->connection->getTableName('sales_shipment'), ['entity_id'])
+                ->where('order_id = ?', $this->orderId)
         );
-        $orderGrid->refreshBySchedule();
-
-        $this->assertSame('changed@example.com', $this->getGridEmail('sales_order_grid', 'entity_id'));
-        $this->assertDocumentGridEmails(array_fill_keys(self::DOCUMENT_TABLES, 'changed@example.com'));
+        $this->assertNotEmpty($shipmentIds);
+        $outOfSyncIds = $this->objectManager->get(UpdatedAtListProvider::class)
+            ->getIdsWithCutoff('sales_shipment', 'sales_shipment_grid', $shipmentUpdatedAt);
+        $this->assertSame($shipmentIds, array_values(array_intersect($shipmentIds, $outOfSyncIds)));
     }
 
     /**
