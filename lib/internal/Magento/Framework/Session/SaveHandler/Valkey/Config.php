@@ -1,4 +1,9 @@
 <?php
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
+declare(strict_types=1);
 
 namespace Magento\Framework\Session\SaveHandler\Valkey;
 
@@ -6,19 +11,43 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State;
 use Magento\Framework\Session\SaveHandler\Redis\Config as RedisConfig;
-use Magento\Setup\Model\ConfigOptionsList\Session as SessionConfig;
 
 /**
- * Valkey session save handler
+ * Valkey session save handler configuration.
+ *
+ * Reads values from the session/valkey deployment config group and falls back
+ * to the session/redis group for any key that is not set.
  */
 class Config extends RedisConfig
 {
+    /**
+     * Deployment config path prefix of the Valkey session settings
+     */
+    private const CONFIG_PATH_PREFIX = 'session/valkey/';
+
+    /**
+     * @var DeploymentConfig
+     */
+    private DeploymentConfig $deploymentConfig;
+
+    /**
+     * @var State
+     */
+    private State $appState;
+
+    /**
+     * @param DeploymentConfig $deploymentConfig
+     * @param State $appState
+     * @param ScopeConfigInterface $scopeConfig
+     */
     public function __construct(
-        private readonly DeploymentConfig $deploymentConfig,
-        private readonly State $appState,
+        DeploymentConfig $deploymentConfig,
+        State $appState,
         ScopeConfigInterface $scopeConfig
     ) {
         parent::__construct($deploymentConfig, $appState, $scopeConfig);
+        $this->deploymentConfig = $deploymentConfig;
+        $this->appState = $appState;
     }
 
     /**
@@ -26,7 +55,7 @@ class Config extends RedisConfig
      */
     public function getLogLevel()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_LOG_LEVEL) ?? parent::getLogLevel();
+        return $this->getValkeyValue('log_level') ?? parent::getLogLevel();
     }
 
     /**
@@ -34,7 +63,7 @@ class Config extends RedisConfig
      */
     public function getHost()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_HOST) ?? parent::getHost();
+        return $this->getValkeyValue('host') ?? parent::getHost();
     }
 
     /**
@@ -42,7 +71,7 @@ class Config extends RedisConfig
      */
     public function getPort()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_PORT) ?? parent::getPort();
+        return $this->getValkeyValue('port') ?? parent::getPort();
     }
 
     /**
@@ -50,7 +79,7 @@ class Config extends RedisConfig
      */
     public function getDatabase()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_DATABASE) ?? parent::getDatabase();
+        return $this->getValkeyValue('database') ?? parent::getDatabase();
     }
 
     /**
@@ -58,7 +87,7 @@ class Config extends RedisConfig
      */
     public function getPassword()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_PASSWORD) ?? parent::getPassword();
+        return $this->getValkeyValue('password') ?? parent::getPassword();
     }
 
     /**
@@ -66,7 +95,7 @@ class Config extends RedisConfig
      */
     public function getTimeout()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_TIMEOUT) ?? parent::getTimeout();
+        return $this->getValkeyValue('timeout') ?? parent::getTimeout();
     }
 
     /**
@@ -74,7 +103,7 @@ class Config extends RedisConfig
      */
     public function getRetries()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_RETRIES) ?? parent::getRetries();
+        return $this->getValkeyValue('retries') ?? parent::getRetries();
     }
 
     /**
@@ -82,7 +111,7 @@ class Config extends RedisConfig
      */
     public function getPersistentIdentifier()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_PERSISTENT_IDENTIFIER) ?? parent::getPersistentIdentifier();
+        return $this->getValkeyValue('persistent_identifier') ?? parent::getPersistentIdentifier();
     }
 
     /**
@@ -90,7 +119,7 @@ class Config extends RedisConfig
      */
     public function getCompressionThreshold()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_COMPRESSION_THRESHOLD) ?? parent::getCompressionThreshold();
+        return $this->getValkeyValue('compression_threshold') ?? parent::getCompressionThreshold();
     }
 
     /**
@@ -98,7 +127,7 @@ class Config extends RedisConfig
      */
     public function getCompressionLibrary()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_COMPRESSION_LIBRARY) ?? parent::getCompressionLibrary();
+        return $this->getValkeyValue('compression_library') ?? parent::getCompressionLibrary();
     }
 
     /**
@@ -106,7 +135,7 @@ class Config extends RedisConfig
      */
     public function getMaxConcurrency()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_MAX_CONCURRENCY) ?? parent::getMaxConcurrency();
+        return $this->getValkeyValue('max_concurrency') ?? parent::getMaxConcurrency();
     }
 
     /**
@@ -114,7 +143,7 @@ class Config extends RedisConfig
      */
     public function getMinLifetime()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_MIN_LIFETIME) ?? parent::getMinLifetime();
+        return $this->getValkeyValue('min_lifetime') ?? parent::getMinLifetime();
     }
 
     /**
@@ -122,7 +151,7 @@ class Config extends RedisConfig
      */
     public function getDisableLocking()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_DISABLE_LOCKING) ?? parent::getDisableLocking();
+        return $this->getValkeyValue('disable_locking') ?? parent::getDisableLocking();
     }
 
     /**
@@ -130,7 +159,7 @@ class Config extends RedisConfig
      */
     public function getBotLifetime()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_BOT_LIFETIME) ?? parent::getBotLifetime();
+        return $this->getValkeyValue('bot_lifetime') ?? parent::getBotLifetime();
     }
 
     /**
@@ -138,7 +167,7 @@ class Config extends RedisConfig
      */
     public function getBotFirstLifetime()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_BOT_FIRST_LIFETIME) ?? parent::getBotFirstLifetime();
+        return $this->getValkeyValue('bot_first_lifetime') ?? parent::getBotFirstLifetime();
     }
 
     /**
@@ -146,7 +175,7 @@ class Config extends RedisConfig
      */
     public function getFirstLifetime()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_FIRST_LIFETIME) ?? parent::getFirstLifetime();
+        return $this->getValkeyValue('first_lifetime') ?? parent::getFirstLifetime();
     }
 
     /**
@@ -154,7 +183,7 @@ class Config extends RedisConfig
      */
     public function getBreakAfter()
     {
-        return $this->deploymentConfig->get('session/valkey/break_after_' . $this->appState->getAreaCode()) ?? parent::getBreakAfter();
+        return $this->getValkeyValue('break_after_' . $this->appState->getAreaCode()) ?? parent::getBreakAfter();
     }
 
     /**
@@ -162,7 +191,7 @@ class Config extends RedisConfig
      */
     public function getSentinelServers()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_SENTINEL_SERVERS) ?? parent::getSentinelServers();
+        return $this->getValkeyValue('sentinel_servers') ?? parent::getSentinelServers();
     }
 
     /**
@@ -170,7 +199,7 @@ class Config extends RedisConfig
      */
     public function getSentinelMaster()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_SENTINEL_MASTER) ?? parent::getSentinelMaster();
+        return $this->getValkeyValue('sentinel_master') ?? parent::getSentinelMaster();
     }
 
     /**
@@ -178,7 +207,7 @@ class Config extends RedisConfig
      */
     public function getSentinelVerifyMaster()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_SENTINEL_VERIFY_MASTER) ?? parent::getSentinelVerifyMaster();
+        return $this->getValkeyValue('sentinel_verify_master') ?? parent::getSentinelVerifyMaster();
     }
 
     /**
@@ -186,6 +215,17 @@ class Config extends RedisConfig
      */
     public function getSentinelConnectRetries()
     {
-        return $this->deploymentConfig->get(SessionConfig::CONFIG_PATH_SESSION_VALKEY_SENTINEL_CONNECT_RETRIES) ?? parent::getSentinelConnectRetries();
+        return $this->getValkeyValue('sentinel_connect_retries') ?? parent::getSentinelConnectRetries();
+    }
+
+    /**
+     * Get a value from the session/valkey deployment config group
+     *
+     * @param string $key
+     * @return mixed
+     */
+    private function getValkeyValue(string $key)
+    {
+        return $this->deploymentConfig->get(self::CONFIG_PATH_PREFIX . $key);
     }
 }
