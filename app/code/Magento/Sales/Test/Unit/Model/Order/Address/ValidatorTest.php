@@ -82,8 +82,35 @@ class ValidatorTest extends TestCase
      * @param $expectedWarnings
      */
     #[DataProvider('providerAddressData')]
-    #[DataProvider('providerEmailData')]
     public function testValidate($addressData, $email, $addressType, $expectedWarnings)
+    {
+        $this->assertValidationWarnings($addressData, $email, $addressType, $expectedWarnings);
+    }
+
+    /**
+     * Run test validate for missing and invalid emails
+     *
+     * @param $addressData
+     * @param $email
+     * @param $addressType
+     * @param $expectedWarnings
+     */
+    #[DataProvider('providerEmailData')]
+    public function testValidateEmail($addressData, $email, $addressType, $expectedWarnings)
+    {
+        $this->assertValidationWarnings($addressData, $email, $addressType, $expectedWarnings);
+    }
+
+    /**
+     * Assert the warnings returned for the given address data
+     *
+     * @param array $addressData
+     * @param string|null $email
+     * @param string $addressType
+     * @param array $expectedWarnings
+     * @return void
+     */
+    private function assertValidationWarnings($addressData, $email, $addressType, $expectedWarnings): void
     {
         $this->addressMock->expects($this->any())
             ->method('hasData')
