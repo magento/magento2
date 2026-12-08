@@ -82,6 +82,7 @@ class ValidatorTest extends TestCase
      * @param $expectedWarnings
      */
     #[DataProvider('providerAddressData')]
+    #[DataProvider('providerEmailData')]
     public function testValidate($addressData, $email, $addressType, $expectedWarnings)
     {
         $this->addressMock->expects($this->any())
@@ -172,7 +173,18 @@ class ValidatorTest extends TestCase
                     '"Email" is required. Enter and try again.',
                     'Enter your email address.'
                 ]
-            ],
+            ]
+        ];
+    }
+
+    /**
+     * Provides missing and invalid email data for tests
+     *
+     * @return array
+     */
+    public static function providerEmailData()
+    {
+        return [
             [
                 [
                     ['parent_id', true],
