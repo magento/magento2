@@ -21,6 +21,10 @@
             <actionGroup ref="EnabledWYSIWYGActionGroup" stepKey="enableWYSIWYG"/>
             <!-- Enable TinyMCE  -->
             <actionGroup ref="CliEnableTinyMCEActionGroup" stepKey="enableTinyMCE" />
+            <magentoCLI command="config:set {{DisablePageBuilderConfigData.path}} {{DisablePageBuilderConfigData.value}}" stepKey="disablePageBuilder"/>
+            <actionGroup ref="CliCacheFlushActionGroup" stepKey="flushCacheAfterDisablingPageBuilder">
+                <argument name="tags" value="config full_page"/>
+            </actionGroup>
             <actionGroup ref="AdminLoginActionGroup" stepKey="loginAsAdmin"/>
         </before>
         <after>
