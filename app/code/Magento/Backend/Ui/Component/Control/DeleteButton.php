@@ -84,14 +84,15 @@ class DeleteButton implements ButtonProviderInterface
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      * @since 101.0.0
      */
     public function getButtonData()
     {
         $data = [];
-        $fieldId = $this->escaper->escapeJs($this->escaper->escapeHtml($this->request->getParam($this->idFieldName)));
-        if (null !== $fieldId) {
+        $fieldId = $this->request->getParam($this->idFieldName);
+        if (null !== $fieldId && '' !== $fieldId) {
+            $fieldId = $this->escaper->escapeJs($this->escaper->escapeHtml($fieldId));
             $url = $this->urlBuilder->getUrl($this->deleteRoutePath);
             $escapedMessage = $this->escaper->escapeJs($this->escaper->escapeHtml($this->confirmationMessage));
             $data = [
