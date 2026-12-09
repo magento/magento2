@@ -27,16 +27,6 @@ class Container implements Layout\ReaderInterface
     /**#@-*/
 
     /**
-     * @var Layout\ScheduledStructure\Helper
-     */
-    protected $helper;
-
-    /**
-     * @var \Magento\Framework\View\Layout\ReaderPool
-     */
-    protected $readerPool;
-
-    /**
      * @var \Magento\Framework\View\Layout\ConfigCondition
      */
     protected \Magento\Framework\View\Layout\ConfigCondition $configCondition;
@@ -49,8 +39,8 @@ class Container implements Layout\ReaderInterface
      * @param \Magento\Framework\View\Layout\ConfigCondition|null $configCondition
      */
     public function __construct(
-        Layout\ScheduledStructure\Helper $helper,
-        Layout\ReaderPool $readerPool,
+        protected \Magento\Framework\View\Layout\ScheduledStructure\Helper $helper,
+        protected \Magento\Framework\View\Layout\ReaderPool $readerPool,
         ?\Magento\Framework\View\Layout\ConfigCondition $configCondition = null
     ) {
         $this->helper = $helper;
@@ -88,8 +78,7 @@ class Container implements Layout\ReaderInterface
                 break;
 
             case self::TYPE_REFERENCE_CONTAINER:
-                $path = (string) $currentElement->getAttribute('ifconfig');
-                if ($path !== '' && !$this->configCondition->isVisible(['configPath' => $path])) {
+                if (!$this->isReferenceContainerActive($currentElement)) {
                     return $this;
                 }
                 $this->containerReference($readerContext->getScheduledStructure(), $currentElement);
@@ -115,11 +104,6 @@ class Container implements Layout\ReaderInterface
     ) {
         $containerName = $currentElement->getAttribute('name');
         $elementData = $scheduledStructure->getStructureElementData($containerName);
-
-        // Think this can be removed but commenting out for now if not.
-        // if (!$this->isReferenceContainerActive($currentElement)) {
-        //     return;
-        // }
 
         if (isset($elementData['attributes'])) {
             $keys = array_keys($elementData['attributes']);

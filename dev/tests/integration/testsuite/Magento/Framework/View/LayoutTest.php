@@ -23,7 +23,9 @@ use Magento\Framework\View\Layout\Data\Structure;
 use Magento\Framework\View\Layout\Element;
 use Magento\Framework\View\Layout\ProcessorInterface;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use Magento\Store\Model\ScopeInterface;
 use Magento\TestFramework\Helper\Bootstrap;
+use Magento\TestFramework\Fixture\Config as ConfigFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\TestCase;
@@ -647,6 +649,7 @@ class LayoutTest extends TestCase
     /**
      * @return void
      */
+     #[ConfigFixture('company_contact/general/enabled', '1', ScopeInterface::SCOPE_STORE)]
     public function testReferenceBlockIfconfigRemovesBlockWhenIfconfigIsTrue(): void
     {
         $this->layout->setXml(
@@ -659,10 +662,6 @@ class LayoutTest extends TestCase
             )
         );
 
-        $objectManager = Bootstrap::getObjectManager();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $scopeConfig->setValue('company_contact/general/enabled', '1');
-
         $this->layout->generateElements();
 
         $this->assertFalse($this->layout->getBlock('target'));
@@ -671,6 +670,7 @@ class LayoutTest extends TestCase
     /**
      * @return void
      */
+     #[ConfigFixture('company_contact/general/enabled', '0', ScopeInterface::SCOPE_STORE)]
     public function testReferenceBlockIfconfigDoesNotRemoveBlockWhenIfconfigIsFalse(): void
     {
         $this->layout->setXml(
@@ -683,10 +683,6 @@ class LayoutTest extends TestCase
             )
         );
 
-        $objectManager = Bootstrap::getObjectManager();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $scopeConfig->setValue('company_contact/general/enabled', '0');
-
         $this->layout->generateElements();
 
         $this->assertNotFalse($this->layout->getBlock('target'));
@@ -695,6 +691,7 @@ class LayoutTest extends TestCase
     /**
      * @return void
      */
+    #[ConfigFixture('company_contact/general/enabled', '1', ScopeInterface::SCOPE_STORE)]
     public function testReferenceBlockIfconfigAppliesTemplateOverrideWhenIfconfigIsTrue(): void
     {
         $this->layout->setXml(
@@ -707,10 +704,6 @@ class LayoutTest extends TestCase
             )
         );
 
-        $objectManager = Bootstrap::getObjectManager();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $scopeConfig->setValue('company_contact/general/enabled', '1');
-
         $this->layout->generateElements();
 
         $block = $this->layout->getBlock('target');
@@ -719,8 +712,9 @@ class LayoutTest extends TestCase
     }
 
     /**
-     * @return void
+     // * @return void
      */
+    #[ConfigFixture('company_contact/general/enabled', '0', ScopeInterface::SCOPE_STORE)]
     public function testReferenceBlockIfconfigDoesNotApplyTemplateOverrideWhenIfconfigIsFalse(): void
     {
         $this->layout->setXml(
@@ -732,10 +726,6 @@ class LayoutTest extends TestCase
                 Element::class
             )
         );
-
-        $objectManager = Bootstrap::getObjectManager();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $scopeConfig->setValue('company_contact/general/enabled', '0');
 
         $this->layout->generateElements();
 
