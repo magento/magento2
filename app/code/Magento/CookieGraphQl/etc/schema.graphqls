@@ -1,0 +1,6 @@
+# Copyright 2026 Adobe
+# All Rights Reserved.
+
+type StoreConfig {
+    cookie_restriction_is_enabled: Boolean @doc(description: "Indicates whether Cookie Restriction Mode is enabled. When enabled, visitors to the store are notified that cookies are required for full-featured operations.")
+}
