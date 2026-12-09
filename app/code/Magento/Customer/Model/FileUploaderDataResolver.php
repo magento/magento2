@@ -127,25 +127,9 @@ class FileUploaderDataResolver
         array &$config
     ): void {
         if (\in_array($attribute->getFrontendInput(), $this->fileUploaderTypes, true)) {
-            $maxFileSize = self::MAX_FILE_SIZE;
-
-            if (isset($config['validation']['max_file_size'])) {
-                $maxFileSize = (int)$config['validation']['max_file_size'];
-            }
-
-            $allowedExtensions = [];
-
-            if (isset($config['validation']['file_extensions'])) {
-                $allowedExtensions = explode(',', $config['validation']['file_extensions']);
-                array_walk(
-                    $allowedExtensions,
-                    function (&$value) {
-                        $value = strtolower(trim($value));
-                    }
-                );
-            }
-
-            $allowedExtensions = implode(' ', $allowedExtensions);
+            $validation = $config['validation'] ?? [];
+            $maxFileSize = $this->getMaxFileSizeByValidation($validation);
+            $allowedExtensions = $this->getAllowedExtensionsByValidation($validation);
 
             $entityTypeCode = $entityType->getEntityTypeCode();
             $url = $this->getFileUploadUrl($entityTypeCode);
@@ -204,5 +188,53 @@ class FileUploaderDataResolver
                 break;
         }
         return $url;
+    }
+
+    /**
+     * Resolve max file size for UI component from validation rules.
+     *
+     * @param array $validation
+     * @return int
+     */
+    public function getMaxFileSizeByValidation(array $validation): int
+    {
+        $maxFileSize = self::MAX_FILE_SIZE;
+
+        if (isset($validation['max_file_size']) && is_numeric($validation['max_file_size'])) {
+            $maxFileSize = (int)$validation['max_file_size'];
+        }
+
+        return $maxFileSize;
+    }
+
+    /**
+     * Resolve allowed extensions for UI component from validation rules.
+     *
+     * @param array $validation
+     * @return string|bool
+     */
+    public function getAllowedExtensionsByValidation(array $validation)
+    {
+        if (!isset($validation['file_extensions']) || empty($validation['file_extensions'])) {
+            return false;
+        }
+
+        $allowedExtensions = explode(',', (string)$validation['file_extensions']);
+        array_walk(
+            $allowedExtensions,
+            function (&$value) {
+                $value = strtolower(trim((string)$value));
+            }
+        );
+
+        $allowedExtensions = array_filter($allowedExtensions, static function ($value) {
+            return $value !== '';
+        });
+
+        if (empty($allowedExtensions)) {
+            return false;
+        }
+
+        return implode(' ', $allowedExtensions);
     }
 }

@@ -15,6 +15,7 @@
 
         <!--Click Continue button on PayPal site-->
         <scrollTo selector="{{PayPalPaymentSection.paypalSubmitBtn}}" stepKey="scrollToContinueBtn"/>
+        <waitForElementClickable selector="{{PayPalPaymentSection.paypalSubmitBtn}}" stepKey="waitForContinueBtnClickable" before="clickContinue"/>
         <click selector="{{PayPalPaymentSection.paypalSubmitBtn}}" stepKey="clickContinue"/>
     </actionGroup>
 </actionGroups>
