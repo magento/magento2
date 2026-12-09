@@ -8,12 +8,12 @@ declare(strict_types=1);
 namespace Magento\Catalog\Model\Product\Image;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use Magento\Store\Model\Website;
 
 class PlaceholderStoreQuery implements ResetAfterRequestInterface
 {
@@ -74,16 +74,28 @@ class PlaceholderStoreQuery implements ResetAfterRequestInterface
             return true;
         }
 
-        /** @var Website $website */
-        $website = $this->storeManager->getWebsite($store->getWebsiteId());
-        $websiteDefaultStore = $website->getDefaultStore();
-        if ($websiteDefaultStore === null) {
+        $websiteId = $store->getWebsiteId();
+        if ($websiteId === null || $websiteId === '') {
+            return true;
+        }
+
+        try {
+            $website = $this->storeManager->getWebsite($websiteId);
+            $defaultGroupId = $website->getDefaultGroupId();
+            if (!$defaultGroupId) {
+                return true;
+            }
+            $group = $this->storeManager->getGroup($defaultGroupId);
+            $websiteDefaultStoreId = $group->getDefaultStoreId();
+        } catch (NoSuchEntityException) {
+            return true;
+        }
+        if (!$websiteDefaultStoreId) {
             return true;
         }
 
         $placeholders = [];
-        foreach ([$store, $defaultStore, $websiteDefaultStore] as $placeholderStore) {
-            $storeId = $placeholderStore->getId();
+        foreach ([$store->getId(), $defaultStore->getId(), $websiteDefaultStoreId] as $storeId) {
             if (!isset($placeholders[$storeId])) {
                 $placeholders[$storeId] = (string)$this->scopeConfig->getValue(
                     self::XML_PATH_IMAGE_PLACEHOLDER,

@@ -9,11 +9,13 @@ namespace Magento\Catalog\Test\Unit\Model\Product\Image;
 
 use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Store\Api\Data\GroupInterface;
 use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use Magento\Store\Model\Website;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -38,8 +40,10 @@ class PlaceholderStoreQueryTest extends TestCase
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->expects(self::once())->method('getDefaultStoreView')->willReturn($defaultStore);
         $store->method('getWebsiteId')->willReturn(7);
-        $website = $this->createConfiguredStub(Website::class, ['getDefaultStore' => $defaultStore]);
+        $website = $this->createConfiguredStub(WebsiteInterface::class, ['getDefaultGroupId' => 8]);
         $storeManager->expects(self::once())->method('getWebsite')->with(7)->willReturn($website);
+        $group = $this->createConfiguredStub(GroupInterface::class, ['getDefaultStoreId' => 1]);
+        $storeManager->expects(self::once())->method('getGroup')->with(8)->willReturn($group);
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $scopeConfig->expects(self::once())->method('isSetFlag')
             ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
@@ -93,8 +97,10 @@ class PlaceholderStoreQueryTest extends TestCase
         $storeManager->expects(self::exactly(2))->method('getDefaultStoreView')->willReturn($defaultStore);
         $store->method('getWebsiteId')->willReturn(7);
         $otherStore->method('getWebsiteId')->willReturn(7);
-        $website = $this->createConfiguredStub(Website::class, ['getDefaultStore' => $defaultStore]);
+        $website = $this->createConfiguredStub(WebsiteInterface::class, ['getDefaultGroupId' => 8]);
         $storeManager->expects(self::exactly(2))->method('getWebsite')->with(7)->willReturn($website);
+        $group = $this->createConfiguredStub(GroupInterface::class, ['getDefaultStoreId' => 1]);
+        $storeManager->expects(self::exactly(2))->method('getGroup')->with(8)->willReturn($group);
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $scopeConfig->expects(self::exactly(2))->method('isSetFlag')
             ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
@@ -177,15 +183,12 @@ class PlaceholderStoreQueryTest extends TestCase
         $store->method('getWebsiteId')->willReturn(7);
         $defaultStore = $this->createStub(StoreInterface::class);
         $defaultStore->method('getId')->willReturn($defaultId);
-        $websiteDefaultStore = null;
-        if ($websiteDefaultId !== null) {
-            $websiteDefaultStore = $this->createStub(StoreInterface::class);
-            $websiteDefaultStore->method('getId')->willReturn($websiteDefaultId);
-        }
-        $website = $this->createConfiguredStub(Website::class, ['getDefaultStore' => $websiteDefaultStore]);
+        $website = $this->createConfiguredStub(WebsiteInterface::class, ['getDefaultGroupId' => 8]);
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->expects(self::once())->method('getDefaultStoreView')->willReturn($defaultStore);
         $storeManager->expects(self::once())->method('getWebsite')->with(7)->willReturn($website);
+        $group = $this->createConfiguredStub(GroupInterface::class, ['getDefaultStoreId' => $websiteDefaultId]);
+        $storeManager->expects(self::once())->method('getGroup')->with(8)->willReturn($group);
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $scopeConfig->expects(self::once())->method('isSetFlag')
             ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
@@ -219,7 +222,8 @@ class PlaceholderStoreQueryTest extends TestCase
                 1, 2, [1 => 'default.jpg', 2 => 'default.jpg'], ''
             ],
             'all stores coincide' => [2, 2, [2 => 'default.jpg'], ''],
-            'missing website default' => [1, null, [], '?___store=secondview']
+            'missing website default' => [1, null, [], '?___store=secondview'],
+            'zero website default' => [1, 0, [], '?___store=secondview']
         ];
     }
 
@@ -236,10 +240,12 @@ class PlaceholderStoreQueryTest extends TestCase
         $store->method('getWebsiteId')->willReturn(7);
         $defaultStore = $this->createStub(StoreInterface::class);
         $defaultStore->method('getId')->willReturn(1);
-        $website = $this->createConfiguredStub(Website::class, ['getDefaultStore' => $defaultStore]);
+        $website = $this->createConfiguredStub(WebsiteInterface::class, ['getDefaultGroupId' => 8]);
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->expects(self::exactly(2))->method('getDefaultStoreView')->willReturn($defaultStore);
         $storeManager->expects(self::exactly(2))->method('getWebsite')->with(7)->willReturn($website);
+        $group = $this->createConfiguredStub(GroupInterface::class, ['getDefaultStoreId' => 1]);
+        $storeManager->expects(self::exactly(2))->method('getGroup')->with(8)->willReturn($group);
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $scopeConfig->expects(self::exactly(2))->method('isSetFlag')
             ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
@@ -256,5 +262,91 @@ class PlaceholderStoreQueryTest extends TestCase
         self::assertSame('', $query->get($store));
         $query->_resetState();
         self::assertSame('?___store=secondview', $query->get($store));
+    }
+
+    /**
+     * Preserve the suffix when the rendered store has no website context.
+     *
+     * @param int|string|null $websiteId
+     * @return void
+     */
+    #[DataProvider('missingWebsiteIdDataProvider')]
+    public function testGetWhenWebsiteIdMissing(int|string|null $websiteId): void
+    {
+        $store = $this->createStub(StoreInterface::class);
+        $store->method('getId')->willReturn(2);
+        $store->method('getCode')->willReturn('secondview');
+        $store->method('getWebsiteId')->willReturn($websiteId);
+        $defaultStore = $this->createStub(StoreInterface::class);
+        $defaultStore->method('getId')->willReturn(1);
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects(self::once())->method('getDefaultStoreView')->willReturn($defaultStore);
+        $storeManager->expects(self::never())->method('getWebsite');
+        $storeManager->expects(self::never())->method('getGroup');
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->expects(self::once())->method('isSetFlag')
+            ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
+        $scopeConfig->expects(self::never())->method('getValue');
+        $query = new PlaceholderStoreQuery($scopeConfig, $storeManager);
+
+        self::assertSame('?___store=secondview', $query->get($store));
+        self::assertSame('?___store=secondview', $query->get($store));
+    }
+
+    /**
+     * Supply missing website identifiers.
+     *
+     * @return array
+     */
+    public static function missingWebsiteIdDataProvider(): array
+    {
+        return [[null], ['']];
+    }
+
+    /**
+     * Preserve the suffix when website or group resolution fails.
+     *
+     * @param bool $websiteMissing
+     * @return void
+     */
+    #[DataProvider('missingLookupDataProvider')]
+    public function testGetWhenWebsiteOrGroupMissing(bool $websiteMissing): void
+    {
+        $store = $this->createStub(StoreInterface::class);
+        $store->method('getId')->willReturn(2);
+        $store->method('getCode')->willReturn('secondview');
+        $store->method('getWebsiteId')->willReturn(7);
+        $defaultStore = $this->createStub(StoreInterface::class);
+        $defaultStore->method('getId')->willReturn(1);
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects(self::once())->method('getDefaultStoreView')->willReturn($defaultStore);
+        if ($websiteMissing) {
+            $storeManager->expects(self::once())->method('getWebsite')->with(7)
+                ->willThrowException(new NoSuchEntityException());
+            $storeManager->expects(self::never())->method('getGroup');
+        } else {
+            $website = $this->createConfiguredStub(WebsiteInterface::class, ['getDefaultGroupId' => 8]);
+            $storeManager->expects(self::once())->method('getWebsite')->with(7)->willReturn($website);
+            $storeManager->expects(self::once())->method('getGroup')->with(8)
+                ->willThrowException(new NoSuchEntityException());
+        }
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->expects(self::once())->method('isSetFlag')
+            ->with(Store::XML_PATH_STORE_IN_URL)->willReturn(true);
+        $scopeConfig->expects(self::never())->method('getValue');
+        $query = new PlaceholderStoreQuery($scopeConfig, $storeManager);
+
+        self::assertSame('?___store=secondview', $query->get($store));
+        self::assertSame('?___store=secondview', $query->get($store));
+    }
+
+    /**
+     * Supply failing lookup locations.
+     *
+     * @return array
+     */
+    public static function missingLookupDataProvider(): array
+    {
+        return ['website' => [true], 'group' => [false]];
     }
 }
