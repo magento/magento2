@@ -18,6 +18,15 @@ class ToModel
     public const DATE_TIME_FORMAT = 'Y-m-d\TH:i:s';
 
     /**
+     * Stored values of the free shipping constants, see \Magento\OfflineShipping\Model\SalesRule\Rule
+     */
+    private const SIMPLE_FREE_SHIPPING_VALUES = [
+        RuleInterface::FREE_SHIPPING_NONE => 0,
+        RuleInterface::FREE_SHIPPING_MATCHING_ITEMS_ONLY => 1,
+        RuleInterface::FREE_SHIPPING_WITH_MATCHING_ITEMS => 2,
+    ];
+
+    /**
      * @var \Magento\SalesRule\Model\RuleFactory
      */
     protected $ruleFactory;
@@ -132,6 +141,20 @@ class ToModel
     }
 
     /**
+     * Map the free shipping constants of the data interface to the values stored in the rule
+     *
+     * @param Rule $ruleModel
+     * @return void
+     */
+    private function mapSimpleFreeShipping(Rule $ruleModel): void
+    {
+        $value = $ruleModel->getSimpleFreeShipping();
+        if (is_string($value) && isset(self::SIMPLE_FREE_SHIPPING_VALUES[$value])) {
+            $ruleModel->setSimpleFreeShipping(self::SIMPLE_FREE_SHIPPING_VALUES[$value]);
+        }
+    }
+
+    /**
      * Map fields
      *
      * @param \Magento\SalesRule\Model\Rule $ruleModel
@@ -144,6 +167,7 @@ class ToModel
         $this->mapActionConditions($ruleModel, $dataModel);
         $this->mapStoreLabels($ruleModel, $dataModel);
         $this->mapCouponType($ruleModel);
+        $this->mapSimpleFreeShipping($ruleModel);
         return $this;
     }
 
