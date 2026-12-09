@@ -84,23 +84,23 @@ class DeleteButton implements ButtonProviderInterface
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      * @since 101.0.0
      */
     public function getButtonData()
     {
-        $data = [];
-        $fieldId = $this->escaper->escapeJs($this->escaper->escapeHtml($this->request->getParam($this->idFieldName)));
-        if (null !== $fieldId) {
-            $url = $this->urlBuilder->getUrl($this->deleteRoutePath);
-            $escapedMessage = $this->escaper->escapeJs($this->escaper->escapeHtml($this->confirmationMessage));
-            $data = [
-                'label' => __('Delete'),
-                'class' => 'delete',
-                'on_click' => "deleteConfirm('{$escapedMessage}', '{$url}', {data:{{$this->idFieldName}:{$fieldId}}})",
-                'sort_order' => $this->sortOrder,
-            ];
+        $id = $this->request->getParam($this->idFieldName);
+        if ($id === null || $id === '') {
+            return [];
         }
-        return $data;
+        $fieldId = $this->escaper->escapeJs($this->escaper->escapeHtml((string)$id));
+        $url = $this->urlBuilder->getUrl($this->deleteRoutePath);
+        $escapedMessage = $this->escaper->escapeJs($this->escaper->escapeHtml($this->confirmationMessage));
+        return [
+            'label' => __('Delete'),
+            'class' => 'delete',
+            'on_click' => "deleteConfirm('{$escapedMessage}', '{$url}', {data:{{$this->idFieldName}:{$fieldId}}})",
+            'sort_order' => $this->sortOrder,
+        ];
     }
 }
