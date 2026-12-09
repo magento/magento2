@@ -8,14 +8,16 @@ declare(strict_types=1);
 namespace Magento\Catalog\Test\Unit\Block\Product;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Store\Model\Store;
+use Magento\Store\Api\Data\StoreInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Catalog\Block\Product\Image;
 use Magento\Catalog\Block\Product\ImageFactory;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Image\ParamsBuilder;
+use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Catalog\Model\View\Asset\Image as ViewAssetImage;
 use Magento\Catalog\Model\View\Asset\ImageFactory as ViewAssetImageFactory;
+use Magento\Catalog\Model\View\Asset\PlaceholderFactory;
 use Magento\Framework\Config\View;
 use Magento\Framework\ObjectManager\ObjectManager;
 use Magento\Framework\View\ConfigInterface;
@@ -51,15 +53,19 @@ class ImageFactoryTest extends TestCase
      */
     private ScopeConfigInterface $scopeConfig;
 
+    /** @var PlaceholderStoreQuery|MockObject */
+    private PlaceholderStoreQuery $placeholderStoreQuery;
+
     protected function setUp(): void
     {
-        $this->viewConfig = $this->createMock(View::class);
-        $configInterface = $this->createMock(ConfigInterface::class);
+        $this->viewConfig = $this->createStub(View::class);
+        $configInterface = $this->createStub(ConfigInterface::class);
         $configInterface->method('getViewConfig')->willReturn($this->viewConfig);
-        $this->viewAssetImageFactory = $this->createMock(ViewAssetImageFactory::class);
-        $this->paramsBuilder = $this->createMock(ParamsBuilder::class);
+        $this->viewAssetImageFactory = $this->createStub(ViewAssetImageFactory::class);
+        $this->paramsBuilder = $this->createStub(ParamsBuilder::class);
         $this->objectManager = $this->createMock(ObjectManager::class);
-        $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $this->scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $this->placeholderStoreQuery = $this->createMock(PlaceholderStoreQuery::class);
         $objectManager = new \Magento\Framework\TestFramework\Unit\Helper\ObjectManager($this);
         $this->model = $objectManager->getObject(
             ImageFactory::class,
@@ -67,8 +73,10 @@ class ImageFactoryTest extends TestCase
                 'objectManager' => $this->objectManager,
                 'presentationConfig' => $configInterface,
                 'viewAssetImageFactory' => $this->viewAssetImageFactory,
+                'viewAssetPlaceholderFactory' => $this->createStub(PlaceholderFactory::class),
                 'imageParamsBuilder' => $this->paramsBuilder,
-                'scopeConfig' => $this->scopeConfig
+                'scopeConfig' => $this->scopeConfig,
+                'placeholderStoreQuery' => $this->placeholderStoreQuery
             ]
         );
     }
@@ -79,17 +87,18 @@ class ImageFactoryTest extends TestCase
     #[DataProvider('createDataProvider')]
     public function testCreate($data, $expected)
     {
-        $product = $this->createMock(Product::class);
+        $product = $this->createStub(Product::class);
+        $product->method('getStore')->willReturn($this->createStub(StoreInterface::class));
         $product->method('getName')->willReturn($data['product']['name']);
         $product->method('getData')->willReturnOnConsecutiveCalls(
             $data['product']['image_type'],
             $data['product']['image_type_label']
         );
-        $imageBlock = $this->createMock(Image::class);
+        $imageBlock = $this->createStub(Image::class);
         $this->viewConfig->method('getMediaAttributes')->willReturn($data['viewImageConfig']);
         $this->viewConfig->method('getVarValue')->willReturn($data['frame']);
         $this->viewAssetImageFactory->method('create')->willReturn(
-            $viewAssetImage = $this->createMock(ViewAssetImage::class)
+            $viewAssetImage = $this->createStub(ViewAssetImage::class)
         );
         $this->paramsBuilder->method('build')->willReturn($data['imageParamsBuilder']);
         $viewAssetImage->method('getUrl')->willReturn($data['url']);
@@ -98,9 +107,58 @@ class ImageFactoryTest extends TestCase
             ->method('create')
             ->with(Image::class, $expected)
             ->willReturn($imageBlock);
-        $this->scopeConfig->expects(self::once())->method('isSetFlag')->with(Store::XML_PATH_STORE_IN_URL);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')->willReturn('');
         $actual = $this->model->create($product, 'image_id', $data['custom_attributes']);
         self::assertInstanceOf(Image::class, $actual);
+    }
+
+    /**
+     * Append the store code only when the placeholder requires store resolution.
+     *
+     * @param string $suffix
+     * @param string $expectedUrl
+     * @return void
+     */
+    #[DataProvider('storeQueryDataProvider')]
+    public function testCreateWithStoreQuery(string $suffix, string $expectedUrl): void
+    {
+        $testData = self::getTestDataWithoutAttributes();
+        $data = $testData['data'];
+        $expected = $testData['expected'];
+        $expected['data']['image_url'] = $expectedUrl;
+        $product = $this->createStub(Product::class);
+        $product->method('getData')->willReturnMap([
+            ['image_type', null, 'test_image_path'],
+            ['image_type_label', null, 'test_image_label']
+        ]);
+        $store = $this->createStub(StoreInterface::class);
+        $store->method('getCode')->willReturn('secondview');
+        $product->method('getStore')->willReturn($store);
+        $this->viewConfig->method('getMediaAttributes')->willReturn($data['viewImageConfig']);
+        $this->paramsBuilder->method('build')->willReturn($data['imageParamsBuilder']);
+        $asset = $this->createStub(ViewAssetImage::class);
+        $asset->method('getUrl')->willReturn($data['url']);
+        $this->viewAssetImageFactory->method('create')->willReturn($asset);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn($suffix);
+        $imageBlock = $this->createStub(Image::class);
+        $this->objectManager->expects(self::once())->method('create')
+            ->with(Image::class, $expected)->willReturn($imageBlock);
+
+        self::assertSame($imageBlock, $this->model->create($product, 'image_id', []));
+    }
+
+    /**
+     * Supply store query conditions and expected URLs.
+     *
+     * @return array
+     */
+    public static function storeQueryDataProvider(): array
+    {
+        return [
+            'different placeholder' => ['?___store=secondview', 'test_url_1?___store=secondview'],
+            'same placeholder' => ['', 'test_url_1'],
+        ];
     }
 
     /**

@@ -11,14 +11,13 @@ use Magento\Catalog\Block\Product\Image as ImageBlock;
 use Magento\Catalog\Model\View\Asset\ImageFactory as AssetImageFactory;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Image\ParamsBuilder;
+use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Catalog\Model\View\Asset\PlaceholderFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\View\ConfigInterface;
 use Magento\Catalog\Helper\Image as ImageHelper;
-use Magento\Store\Model\Store;
-use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Create imageBlock from product and view.xml
@@ -27,6 +26,11 @@ use Magento\Store\Model\StoreManagerInterface;
  */
 class ImageFactory
 {
+    /**
+     * @var PlaceholderStoreQuery
+     */
+    private PlaceholderStoreQuery $placeholderStoreQuery;
+
     /**
      * @var ConfigInterface
      */
@@ -53,17 +57,14 @@ class ImageFactory
     private $viewAssetPlaceholderFactory;
 
     /**
-     * @var ScopeConfigInterface
-     */
-    private ScopeConfigInterface $scopeConfig;
-
-    /**
      * @param ObjectManagerInterface $objectManager
      * @param ConfigInterface $presentationConfig
      * @param AssetImageFactory $viewAssetImageFactory
      * @param PlaceholderFactory $viewAssetPlaceholderFactory
      * @param ParamsBuilder $imageParamsBuilder
      * @param ScopeConfigInterface|null $scopeConfig
+     * @param PlaceholderStoreQuery|null $placeholderStoreQuery
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         ObjectManagerInterface $objectManager,
@@ -71,14 +72,16 @@ class ImageFactory
         AssetImageFactory $viewAssetImageFactory,
         PlaceholderFactory $viewAssetPlaceholderFactory,
         ParamsBuilder $imageParamsBuilder,
-        ?ScopeConfigInterface $scopeConfig = null
+        ?ScopeConfigInterface $scopeConfig = null,
+        ?PlaceholderStoreQuery $placeholderStoreQuery = null
     ) {
         $this->objectManager = $objectManager;
         $this->presentationConfig = $presentationConfig;
         $this->viewAssetPlaceholderFactory = $viewAssetPlaceholderFactory;
         $this->viewAssetImageFactory = $viewAssetImageFactory;
         $this->imageParamsBuilder = $imageParamsBuilder;
-        $this->scopeConfig = $scopeConfig ?? ObjectManager::getInstance()->get(ScopeConfigInterface::class);
+        $this->placeholderStoreQuery = $placeholderStoreQuery
+            ?? ObjectManager::getInstance()->get(PlaceholderStoreQuery::class);
     }
 
     /**
@@ -176,11 +179,7 @@ class ImageFactory
         $data = [
             'data' => [
                 'template' => 'Magento_Catalog::product/image_with_borders.phtml',
-                'image_url' => $imageAsset->getUrl() .
-                    (
-                        $this->scopeConfig->isSetFlag(Store::XML_PATH_STORE_IN_URL) ?
-                        '?' . StoreManagerInterface::PARAM_NAME . '=' . $product->getStore()->getCode() : ''
-                    ),
+                'image_url' => $imageAsset->getUrl() . $this->placeholderStoreQuery->get($product->getStore()),
                 'width' => $imageMiscParams['image_width'],
                 'height' => $imageMiscParams['image_height'],
                 'label' => $this->getLabel($product, $imageMiscParams['image_type'] ?? ''),
