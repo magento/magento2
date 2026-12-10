@@ -3007,7 +3007,7 @@ class Product extends AbstractEntity
             list($code, $value) = explode(self::PAIR_NAME_VALUE_SEPARATOR, $attributeData, 2);
             $code = mb_strtolower($code);
 
-            $entityTypeModel = $productType !== null ? $this->retrieveProductTypeByName($productType) : null;
+            $entityTypeModel = $this->getProductTypeModel($productType);
             if ($entityTypeModel) {
                 $attrParams = $entityTypeModel->retrieveAttributeFromCache($code);
                 if (!empty($attrParams) && $attrParams['type'] ==  'multiselect') {
@@ -3020,6 +3020,17 @@ class Product extends AbstractEntity
             $preparedAttributes[$code] = $value;
         }
         return $preparedAttributes;
+    }
+
+    /**
+     * Get the product type model, or null when the product type is not known
+     *
+     * @param string|null $productType
+     * @return AbstractType|null
+     */
+    private function getProductTypeModel(?string $productType): ?AbstractType
+    {
+        return $productType === null ? null : $this->retrieveProductTypeByName($productType);
     }
 
     /**
