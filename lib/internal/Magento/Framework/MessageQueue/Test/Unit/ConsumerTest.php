@@ -139,7 +139,9 @@ class ConsumerTest extends TestCase
                 'resource' => $this->resource,
                 'configuration' => $this->configuration,
                 'logger' => $this->logger,
-                'queueRepository' => $this->queueRepository
+                'queueRepository' => $this->queueRepository,
+                'poisonPillRead' => $this->poisonPillRead,
+                'poisonPillCompare' => $this->poisonPillCompare
             ]
         );
 
@@ -221,5 +223,62 @@ class ConsumerTest extends TestCase
         $this->configuration->expects($this->once())->method('getMaxIdleTime')->willReturn('2');
         $this->configuration->expects($this->once())->method('getSleep')->willReturn('2');
         $this->consumer->process($numberOfMessages);
+    }
+
+    /**
+     * A subscribed consumer rejects the next message when a restart was requested.
+     *
+     * @return void
+     */
+    public function testProcessWithoutMaxMessagesRejectsMessageWhenRestartWasRequested()
+    {
+        $this->poisonPillRead->method('getLatestVersion')->willReturn('version-1');
+        $this->poisonPillCompare->method('isLatestVersion')->with('version-1')->willReturn(false);
+
+        $envelope = $this->createMock(EnvelopeInterface::class);
+        $queue = $this->createMock(QueueInterface::class);
+        $this->configuration->method('getQueue')->willReturn($queue);
+        $queue->method('subscribe')->willReturnCallback(fn ($cb) => $cb($envelope));
+        $queue->expects($this->once())->method('reject')->with($envelope)
+            ->willThrowException(new \RuntimeException('restart'));
+
+        $this->communicationConfig->expects($this->never())->method('getTopic');
+        $this->messageController->expects($this->never())->method('lock');
+        $queue->expects($this->never())->method('acknowledge');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('restart');
+        $this->consumer->process();
+    }
+
+    /**
+     * A subscribed consumer handles the message when no restart was requested.
+     *
+     * @return void
+     */
+    public function testProcessWithoutMaxMessagesHandlesMessageWhenNoRestartRequested()
+    {
+        $properties = ['topic_name' => 'topic.name'];
+        $this->poisonPillRead->method('getLatestVersion')->willReturn('version-1');
+        $this->poisonPillCompare->method('isLatestVersion')->willReturn(true);
+
+        $envelope = $this->createMock(EnvelopeInterface::class);
+        $envelope->method('getProperties')->willReturn($properties);
+        $queue = $this->createMock(QueueInterface::class);
+        $this->configuration->method('getQueue')->willReturn($queue);
+        $queue->method('subscribe')->willReturnCallback(fn ($cb) => $cb($envelope));
+
+        $this->communicationConfig->method('getTopic')->with('topic.name')
+            ->willReturn(['is_synchronous' => false]);
+        $this->configuration->method('getTopicNames')->willReturn(['topic.name']);
+        $this->configuration->method('getHandlers')->willReturn([]);
+        $this->messageEncoder->method('decode')->willReturn(null);
+        $this->configuration->method('getConsumerName')->willReturn('consumer.name');
+
+        $this->messageController->expects($this->once())->method('lock')->with($envelope, 'consumer.name');
+        $queue->expects($this->once())->method('acknowledge')->with($envelope);
+        $queue->expects($this->never())->method('reject');
+
+        $this->consumer->process();
     }
 }

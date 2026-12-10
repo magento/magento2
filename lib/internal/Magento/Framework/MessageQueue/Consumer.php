@@ -13,6 +13,8 @@ use Magento\Framework\Communication\ConfigInterface as CommunicationConfig;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NotFoundException;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface as ConsumerConfig;
+use Magento\Framework\MessageQueue\PoisonPill\PoisonPillCompareInterface;
+use Magento\Framework\MessageQueue\PoisonPill\PoisonPillReadInterface;
 use Magento\Framework\Phrase;
 use Psr\Log\LoggerInterface;
 
@@ -81,6 +83,16 @@ class Consumer implements ConsumerInterface
     private $logger;
 
     /**
+     * @var PoisonPillReadInterface
+     */
+    private $poisonPillRead;
+
+    /**
+     * @var PoisonPillCompareInterface
+     */
+    private $poisonPillCompare;
+
+    /**
      * Initialize dependencies.
      *
      * @param CallbackInvokerInterface $invoker
@@ -94,6 +106,8 @@ class Consumer implements ConsumerInterface
      * @param MessageController|null $messageController
      * @param MessageValidator|null $messageValidator
      * @param EnvelopeFactory|null $envelopeFactory
+     * @param PoisonPillReadInterface|null $poisonPillRead
+     * @param PoisonPillCompareInterface|null $poisonPillCompare
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -107,7 +121,9 @@ class Consumer implements ConsumerInterface
         ?QueueRepository $queueRepository = null,
         ?MessageController $messageController = null,
         ?MessageValidator $messageValidator = null,
-        ?EnvelopeFactory $envelopeFactory = null
+        ?EnvelopeFactory $envelopeFactory = null,
+        ?PoisonPillReadInterface $poisonPillRead = null,
+        ?PoisonPillCompareInterface $poisonPillCompare = null
     ) {
         $this->invoker = $invoker;
         $this->messageEncoder = $messageEncoder;
@@ -121,6 +137,10 @@ class Consumer implements ConsumerInterface
         $this->messageController = $messageController ?: ObjectManager::getInstance()->get(MessageController::class);
         $this->messageValidator = $messageValidator ?: ObjectManager::getInstance()->get(MessageValidator::class);
         $this->envelopeFactory = $envelopeFactory ?: ObjectManager::getInstance()->get(EnvelopeFactory::class);
+        $this->poisonPillRead = $poisonPillRead
+            ?: ObjectManager::getInstance()->get(PoisonPillReadInterface::class);
+        $this->poisonPillCompare = $poisonPillCompare
+            ?: ObjectManager::getInstance()->get(PoisonPillCompareInterface::class);
     }
 
     /**
@@ -132,7 +152,9 @@ class Consumer implements ConsumerInterface
         $maxIdleTime = $this->configuration->getMaxIdleTime();
         $sleep = $this->configuration->getSleep();
         if (!isset($maxNumberOfMessages)) {
-            $queue->subscribe($this->getTransactionCallback($queue));
+            $poisonPillVersion = $this->poisonPillRead->getLatestVersion();
+            $callback = $this->getTransactionCallback($queue);
+            $queue->subscribe($this->getPoisonPillAwareCallback($queue, $callback, $poisonPillVersion));
         } else {
             $this->invoker->invoke(
                 $queue,
@@ -142,6 +164,26 @@ class Consumer implements ConsumerInterface
                 $sleep
             );
         }
+    }
+
+    /**
+     * Reject the message and stop when a restart was requested before this message.
+     *
+     * @param QueueInterface $queue
+     * @param \Closure $callback
+     * @param string $version
+     * @return \Closure
+     */
+    private function getPoisonPillAwareCallback(QueueInterface $queue, \Closure $callback, string $version): \Closure
+    {
+        return function (EnvelopeInterface $message) use ($queue, $callback, $version) {
+            if (false === $this->poisonPillCompare->isLatestVersion($version)) {
+                $queue->reject($message);
+                // phpcs:ignore Magento2.Security.LanguageConstruct.ExitUsage
+                exit(0);
+            }
+            $callback($message);
+        };
     }
 
     /**
