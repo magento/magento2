@@ -28,7 +28,8 @@
                 <label>Create New Account Options</label>
                 <field id="registration_benefits" translate="label comment" type="textarea" sortOrder="5" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
                     <label>Registration Benefits</label>
-                    <comment>Shown on the login and registration pages and in the sign-in popup on supported storefront pages. Supports paragraphs, lists, bold, italics and line breaks. Leave empty to use the store's default text.</comment>
+                    <comment>Shown on the login and registration pages and in the sign-in popup on every storefront page except checkout. Supports paragraphs, lists, bold, italics and line breaks. Leave empty to use the store's default text.</comment>
+                    <backend_model>Magento\Customer\Model\Config\Backend\RegistrationBenefits</backend_model>
                 </field>
                 <field id="auto_group_assign" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
                     <label>Enable Automatic Assignment to Customer Group</label>

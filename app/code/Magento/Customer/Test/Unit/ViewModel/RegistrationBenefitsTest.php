@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Customer\Test\Unit\ViewModel;
 
+use Magento\Customer\Model\RegistrationBenefits\Sanitizer;
 use Magento\Customer\ViewModel\RegistrationBenefits;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http;
@@ -26,7 +27,7 @@ class RegistrationBenefitsTest extends TestCase
             ->with('customer/create_account/registration_benefits', ScopeInterface::SCOPE_STORE)
             ->willReturn($input);
 
-        self::assertSame($expected, (new RegistrationBenefits($config, $request))->getHtml());
+        self::assertSame($expected, (new RegistrationBenefits($config, $request, new Sanitizer()))->getHtml());
     }
 
     public static function storefrontContent(): array
@@ -47,27 +48,33 @@ class RegistrationBenefitsTest extends TestCase
                 '<p data-bind="unused" style="color:red">A<img src="https://example.test/image"></p>',
                 '<p>A</p>',
             ],
+            'contact page popup' => ['contact_index_index', '<p>Benefits</p>', '<p>Benefits</p>'],
+            'customer account popup' => ['customer_account_index', '<p>Benefits</p>', '<p>Benefits</p>'],
+            'custom module popup' => ['blog_post_view', '<p>Benefits</p>', '<p>Benefits</p>'],
             'theme fallback' => ['catalog_product_view', '  ', ''],
+            'unset' => ['catalog_product_view', '', ''],
         ];
     }
 
     #[DataProvider('excludedRoutes')]
-    public function testExcludedRouteDoesNotReadMerchantContent(string $route): void
+    public function testCheckoutDoesNotReadMerchantContent(string $route): void
     {
         $request = $this->createStub(Http::class);
         $request->method('getFullActionName')->willReturn($route);
         $config = $this->createMock(ScopeConfigInterface::class);
         $config->expects(self::never())->method('getValue');
 
-        self::assertSame('', (new RegistrationBenefits($config, $request))->getHtml());
+        self::assertSame('', (new RegistrationBenefits($config, $request, new Sanitizer()))->getHtml());
     }
 
     public static function excludedRoutes(): array
     {
         return [
             ['checkout_index_index'],
+            ['checkout_onepage_success'],
             ['multishipping_checkout_billing'],
             ['custom_checkout_index'],
+            ['onestepcheckout_index_index'],
         ];
     }
 }

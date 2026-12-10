@@ -5,5 +5,10 @@
  */
 
 /** @var \Magento\Framework\View\Element\Template $block */
+$benefits = $block->getRegistrationBenefits()->getHtml();
 ?>
-<?= /* @noEscape */ $block->getRegistrationBenefits()->getHtml() ?>
+<?php if ($benefits !== ''): ?>
+<div class="block registration-benefits">
+    <?= /* @noEscape */ $benefits ?>
+</div>
+<?php endif; ?>

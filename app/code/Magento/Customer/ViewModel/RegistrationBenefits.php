@@ -7,60 +7,56 @@ declare(strict_types=1);
 
 namespace Magento\Customer\ViewModel;
 
-use HTMLPurifier;
-use HTMLPurifier_Config;
+use Magento\Customer\Model\RegistrationBenefits\Sanitizer;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\ScopeInterface;
 
 /**
- * Supplies merchant-authored registration copy on explicitly supported storefront pages.
+ * Supplies merchant-authored registration copy on every storefront page except checkout.
  */
 class RegistrationBenefits implements ArgumentInterface
 {
-    private const PAGES = [
-        'customer_account_login',
-        'customer_account_create',
-        'checkout_cart_index',
-        'catalog_product_view',
-        'catalog_category_view',
-        'catalogsearch_result_index',
-        'cms_index_index',
-        'cms_page_view',
-    ];
+    private const XML_PATH = 'customer/create_account/registration_benefits';
 
     /**
      * @param ScopeConfigInterface $scopeConfig
      * @param Http $request
+     * @param Sanitizer $sanitizer
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly Http $request
+        private readonly Http $request,
+        private readonly Sanitizer $sanitizer
     ) {
     }
 
     /**
      * Return formatting-only HTML, or an empty string to use the theme's default.
+     *
+     * @return string
      */
     public function getHtml(): string
     {
-        if (!in_array($this->request->getFullActionName(), self::PAGES, true)) {
+        if ($this->isCheckout()) {
             return '';
         }
 
-        $value = trim((string) $this->scopeConfig->getValue(
-            'customer/create_account/registration_benefits',
-            ScopeInterface::SCOPE_STORE
-        ));
-        if ($value === '') {
-            return '';
-        }
+        $value = (string) $this->scopeConfig->getValue(self::XML_PATH, ScopeInterface::SCOPE_STORE);
 
-        $config = HTMLPurifier_Config::createDefault();
-        $config->set('HTML.Allowed', 'p,br,ul,ol,li,strong,em');
-        $config->set('Cache.DefinitionImpl', null);
+        return $this->sanitizer->ensureSafe($value);
+    }
 
-        return trim((new HTMLPurifier($config))->purify($value));
+    /**
+     * Checkout pages of any module (one-page, multishipping, third-party), but not the cart.
+     *
+     * @return bool
+     */
+    private function isCheckout(): bool
+    {
+        $action = strtolower((string) $this->request->getFullActionName());
+
+        return str_contains($action, 'checkout') && !str_starts_with($action, 'checkout_cart_');
     }
 }
