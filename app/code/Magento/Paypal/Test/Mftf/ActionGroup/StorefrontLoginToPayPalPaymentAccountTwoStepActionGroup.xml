@@ -27,8 +27,8 @@
         <waitForPageLoad time="30" stepKey="waitForPayPalNextSubmit"/>
         <waitForPageLoad time="30" stepKey="waitForPayPalEmailStepToProcess"/>
         <waitForElementNotVisible selector="{{PayPalPaymentSection.loginSpinner}}" time="60" stepKey="waitForLoginSpinnerToDisappear"/>
-        <comment userInput="BIC workaround" stepKey="clickNextIfTwoStepLogin"/>
-        <waitForElementVisible selector="{{PayPalPaymentSection.password}}" time="60" stepKey="waitForPasswordField"/>
+        <conditionalClick selector="{{PayPalPaymentSection.nextButton}}" dependentSelector="{{PayPalPaymentSection.nextButton}}" visible="true" stepKey="clickNextIfTwoStepLogin"/>
+        <waitForElementVisible selector="{{PayPalPaymentSection.password}}" stepKey="waitForPasswordField"/>
         <click selector="{{PayPalPaymentSection.password}}" stepKey="focusOnPasswordField"/>
         <fillField selector="{{PayPalPaymentSection.password}}" userInput="{{credentials.magento/PAYPAL_PWD}}" stepKey="fillPassword"/>
         <waitForElementClickable selector="{{PayPalPaymentSection.loginBtn}}" stepKey="waitForLoginBtn"/>
