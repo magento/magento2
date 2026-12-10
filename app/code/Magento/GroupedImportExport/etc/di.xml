@@ -16,4 +16,11 @@
     <type name="Magento\CatalogImportExport\Model\StockItemImporterInterface">
         <plugin name="update_grouped_product_stock_status_plugin" type="Magento\GroupedImportExport\Plugin\CatalogImportExport\Model\StockItemImporter\UpdateGroupedProductStockStatusPlugin" />
     </type>
+    <type name="Magento\CatalogImportExport\Model\Import\Product">
+        <arguments>
+            <argument name="additionalColumns" xsi:type="array">
+                <item name="associated_skus" xsi:type="string">associated_skus</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

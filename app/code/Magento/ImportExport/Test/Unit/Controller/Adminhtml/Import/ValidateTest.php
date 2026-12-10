@@ -26,6 +26,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Magento\ImportExport\Model\Import;
 use Magento\ImportExport\Model\Import\AbstractSource;
+use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingError;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorInterface;
 use Magento\Framework\Event\ManagerInterface as EventManagerInterface;
 
@@ -476,5 +477,64 @@ class ValidateTest extends TestCase
             ->willReturn($resultLayoutMock);
 
         $this->assertEquals($resultLayoutMock, $this->validate->execute());
+    }
+
+    /**
+     * Warnings (for example about columns the selected entity does not use) must be shown
+     * even when the file has no errors.
+     */
+    public function testWarningsAreShownWhenFileHasNoErrors()
+    {
+        $renderErrorMessagesMock = $this->createMock(RenderErrorMessages::class);
+        $validate = new Validate(
+            $this->contextMock,
+            $this->reportProcessorMock,
+            $this->historyMock,
+            $this->reportHelperMock,
+            $this->createMock(Escaper::class),
+            $renderErrorMessagesMock
+        );
+        $importProperty = (new \ReflectionClass($validate))->getProperty('import');
+        $importProperty->setValue($validate, $this->importMock);
+
+        $this->requestMock->method('getPostValue')->willReturn(['key' => 'value']);
+        $resultBlock = $this->createMock(Result::class);
+        $layoutMock = $this->createMock(LayoutInterface::class);
+        $layoutMock->method('getBlock')->with('import.frame.result')->willReturn($resultBlock);
+        $resultLayoutMock = $this->createMock(Layout::class);
+        $resultLayoutMock->method('getLayout')->willReturn($layoutMock);
+        $this->resultFactoryMock->method('create')->with(ResultFactory::TYPE_LAYOUT)->willReturn($resultLayoutMock);
+
+        $this->importMock->method('setData')->willReturn($this->importMock);
+        $this->importMock->method('uploadFileAndGetSource')->willReturn($this->abstractSourceMock);
+        $this->importMock->method('validateSource')->willReturn(true);
+        $this->importMock->method('getProcessedRowsCount')->willReturn(2);
+        $this->importMock->method('getProcessedEntitiesCount')->willReturn(2);
+        $this->importMock->method('isImportAllowed')->willReturn(true);
+        $this->importMock->method('getValidatedIds')->willReturn([]);
+
+        $errorAggregatorMock = $this->createMock(ProcessingErrorAggregatorInterface::class);
+        $errorAggregatorMock->method('getErrorsCount')->willReturnCallback(
+            fn (array $levels = [ProcessingError::ERROR_LEVEL_CRITICAL, ProcessingError::ERROR_LEVEL_NOT_CRITICAL]) =>
+                $levels === [ProcessingError::ERROR_LEVEL_WARNING] ? 1 : 0
+        );
+        $errorAggregatorMock->method('getAllErrors')->willReturn([]);
+        $this->importMock->method('getErrorAggregator')->willReturn($errorAggregatorMock);
+
+        $renderErrorMessagesMock->expects($this->once())
+            ->method('renderMessages')
+            ->with($errorAggregatorMock)
+            ->willReturn('rendered warnings');
+        $notices = [];
+        $resultBlock->method('addNotice')->willReturnCallback(
+            function ($message) use (&$notices, $resultBlock) {
+                $notices[] = (string)$message;
+                return $resultBlock;
+            }
+        );
+
+        $validate->execute();
+
+        $this->assertContains('rendered warnings', $notices);
     }
 }

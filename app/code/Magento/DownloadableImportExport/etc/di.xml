@@ -13,4 +13,12 @@
             </argument>
         </arguments>
     </type>
+    <type name="Magento\CatalogImportExport\Model\Import\Product">
+        <arguments>
+            <argument name="additionalColumns" xsi:type="array">
+                <item name="downloadable_links" xsi:type="string">downloadable_links</item>
+                <item name="downloadable_samples" xsi:type="string">downloadable_samples</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

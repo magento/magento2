@@ -15,8 +15,10 @@ use Magento\CatalogImportExport\Model\Import\Product as ImportProduct;
 use Magento\CatalogImportExport\Model\Import\Product\RowValidatorInterface;
 use Magento\CatalogImportExport\Model\Import\ProductTestBase;
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Filesystem;
 use Magento\ImportExport\Model\Import;
+use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingError;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorInterface;
 use Magento\ImportExport\Model\Import\Source\Csv;
 use Magento\ImportExport\Test\Fixture\CsvFile as CsvFileFixture;
@@ -484,5 +486,49 @@ class ProductValidationTest extends ProductTestBase
         $errors = $importModel->validateData();
         $this->assertErrorsCount(0, $errors);
         $importModel->importData();
+    }
+
+    /**
+     * A Stock Sources file imported as Products must be reported instead of passing validation silently.
+     *
+     * @see https://github.com/magento/magento2/issues/40822
+     */
+    #[
+        DataFixture(ProductFixture::class, as: 'p1'),
+        DataFixture(ProductFixture::class, as: 'p2'),
+        DataFixture(
+            CsvFileFixture::class,
+            [
+                'rows' => [
+                    ['source_code', 'sku', 'status', 'quantity'],
+                    ['default', '$p1.sku$', '0', '0'],
+                    ['default', '$p2.sku$', '0', '0'],
+                ]
+            ],
+            'file'
+        )
+    ]
+    public function testValidateDataWarnsAboutColumnsOfAnotherEntity(): void
+    {
+        $pathToFile = DataFixtureStorageManager::getStorage()->get('file')->getAbsolutePath();
+        $errors = $this->createImportModel($pathToFile)->validateData();
+
+        $this->assertErrorsCount(0, $errors);
+        $warnings = $errors->getErrorsByCode([ImportProduct::ERROR_UNKNOWN_COLUMNS]);
+        $this->assertCount(1, $warnings);
+        $this->assertSame(ProcessingError::ERROR_LEVEL_WARNING, $warnings[0]->getErrorLevel());
+        $this->assertSame('source_code", "quantity', $warnings[0]->getColumnName());
+    }
+
+    /**
+     * The sample file offered in the Admin must not trigger the unknown columns warning.
+     */
+    public function testSampleFileHasNoUnknownColumns(): void
+    {
+        $sampleFile = $this->objectManager->get(ComponentRegistrar::class)
+            ->getPath(ComponentRegistrar::MODULE, 'Magento_ImportExport') . '/Files/Sample/catalog_product.csv';
+        $errors = $this->createImportModel($sampleFile)->validateData();
+
+        $this->assertSame([], $errors->getErrorsByCode([ImportProduct::ERROR_UNKNOWN_COLUMNS]));
     }
 }

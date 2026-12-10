@@ -18,4 +18,12 @@
                 type="Magento\ConfigurableImportExport\Plugin\Import\Product\UpdateConfigurableProductsStockItemStatusPlugin"
                 sortOrder="100"/>
     </type>
+    <type name="Magento\CatalogImportExport\Model\Import\Product">
+        <arguments>
+            <argument name="additionalColumns" xsi:type="array">
+                <item name="configurable_variations" xsi:type="string">configurable_variations</item>
+                <item name="configurable_variation_labels" xsi:type="string">configurable_variation_labels</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
