@@ -18,9 +18,13 @@ use Magento\Authorization\Model\Rules;
 use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\Acl;
 use Magento\Framework\Acl\Builder;
+use Magento\Framework\Acl\LoaderInterface;
 use Magento\Framework\Acl\Role\CurrentRoleContext;
+use Magento\Framework\AclFactory;
+use Magento\Framework\Authorization\Policy\Acl as AclPolicy;
 use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -93,11 +97,46 @@ class AclRetrieverTest extends TestCase
         );
     }
 
+    #[DataProvider('invalidRoleIdDataProvider')]
+    public function testGetAllowedResourcesByInvalidRoleSkipsAclLoading(int|string|null $roleId): void
+    {
+        $rulesCollectionFactory = $this->createMock(RulesCollectionFactory::class);
+        $rulesCollectionFactory->expects($this->never())->method('create');
+        $aclBuilder = $this->createMock(Builder::class);
+        $aclBuilder->expects($this->never())->method('getAcl');
+        $aclBuilder->expects($this->never())->method('resetRuntimeAcl');
+        $retriever = new AclRetriever(
+            $aclBuilder,
+            $this->createMock(RoleCollectionFactory::class),
+            $rulesCollectionFactory,
+            $this->createMock(LoggerInterface::class),
+            new CurrentRoleContext()
+        );
+
+        $this->assertSame([], $retriever->getAllowedResourcesByRole($roleId));
+    }
+
+    public static function invalidRoleIdDataProvider(): array
+    {
+        return [
+            'zero' => [0],
+            'negative integer' => [-1],
+            'zero string' => ['0'],
+            'negative string' => ['-1'],
+            'null' => [null],
+            'empty string' => [''],
+            'non-numeric string' => ['invalid'],
+        ];
+    }
+
     /**
      * @return AclRetriever
      */
-    protected function createAclRetriever()
-    {
+    protected function createAclRetriever(
+        ?Builder $aclBuilder = null,
+        ?CurrentRoleContext $currentRoleContext = null,
+        ?RulesCollection $rulesCollection = null
+    ): AclRetriever {
         $this->roleMock = $this->createPartialMock(Role::class, ['getId', '__wakeup']);
 
         /**
@@ -161,7 +200,7 @@ class AclRetrieverTest extends TestCase
             ['create']
         );
         $rulesCollectionFactoryMock->expects($this->any())->method('create')->willReturn(
-            $rulesCollectionMock
+            $rulesCollection ?? $rulesCollectionMock
         );
 
         /**
@@ -178,12 +217,87 @@ class AclRetrieverTest extends TestCase
         $aclBuilderMock->expects($this->any())->method('getAcl')->willReturn($aclMock);
 
         return new AclRetriever(
-            $aclBuilderMock,
+            $aclBuilder ?? $aclBuilderMock,
             $roleCollectionFactoryMock,
             $rulesCollectionFactoryMock,
             $this->createMock(LoggerInterface::class),
-            new CurrentRoleContext()
+            $currentRoleContext ?? new CurrentRoleContext()
         );
+    }
+
+    #[DataProvider('retrievalOutcomeDataProvider')]
+    public function testAdminPermissionsArePreservedAfterRetrievingIntegrationResources(bool $throws): void
+    {
+        $currentRoleContext = new CurrentRoleContext();
+        $aclBuilder = $this->createRoleScopedAclBuilder($currentRoleContext);
+        $rulesCollection = $this->createMock(RulesCollection::class);
+        $rulesCollection->method('getByRoles')->willReturnSelf();
+        $rulesCollection->method('load')->willReturnSelf();
+        $retriever = $this->createAclRetriever($aclBuilder, $currentRoleContext, $rulesCollection);
+        $policy = new AclPolicy($aclBuilder, $currentRoleContext);
+        $exception = new \RuntimeException('Could not retrieve integration resources.');
+
+        if ($throws) {
+            $rulesCollection->method('getItems')->willThrowException($exception);
+        } else {
+            $rule = $this->createPartialMockWithReflection(Rules::class, ['getResourceId', '__wakeup']);
+            $rule->method('getResourceId')->willReturn('Magento_Sales::sales');
+            $rulesCollection->method('getItems')->willReturn([$rule]);
+        }
+
+        $this->assertTrue($policy->isAllowed('1', 'Magento_Backend::dashboard'));
+        foreach ([2, 3] as $integrationRoleId) {
+            try {
+                $resources = $retriever->getAllowedResourcesByRole($integrationRoleId);
+                $this->assertFalse($throws, 'Retrieval must propagate the exception.');
+                $this->assertSame(['Magento_Sales::sales'], $resources);
+            } catch (\RuntimeException $caughtException) {
+                $this->assertTrue($throws);
+                $this->assertSame($exception, $caughtException);
+            }
+
+            $this->assertNull($currentRoleContext->getRoleId());
+            $this->assertTrue($policy->isAllowed('1', 'Magento_Backend::dashboard'));
+            $this->assertFalse($policy->isAllowed('1', 'Magento_Sales::sales'));
+        }
+    }
+
+    public static function retrievalOutcomeDataProvider(): array
+    {
+        return [
+            'successful retrieval' => [false],
+            'exception during retrieval' => [true],
+        ];
+    }
+
+    private function createRoleScopedAclBuilder(CurrentRoleContext $currentRoleContext): Builder
+    {
+        $aclFactory = $this->createMock(AclFactory::class);
+        $aclFactory->method('create')->willReturnCallback(static fn () => new Acl());
+
+        $roleLoader = $this->createMock(LoaderInterface::class);
+        $roleLoader->method('populateAcl')->willReturnCallback(static function (Acl $acl): void {
+            foreach (['1', '2', '3'] as $roleId) {
+                $acl->addRole($roleId);
+            }
+        });
+
+        $resourceLoader = $this->createMock(LoaderInterface::class);
+        $resourceLoader->method('populateAcl')->willReturnCallback(static function (Acl $acl): void {
+            $acl->addResource('Magento_Backend::dashboard');
+            $acl->addResource('Magento_Sales::sales');
+        });
+
+        $ruleLoader = $this->createMock(LoaderInterface::class);
+        $ruleLoader->method('populateAcl')->willReturnCallback(
+            static function (Acl $acl) use ($currentRoleContext): void {
+                $roleId = $currentRoleContext->getRoleId();
+                $resource = $roleId === 1 ? 'Magento_Backend::dashboard' : 'Magento_Sales::sales';
+                $acl->allow((string) $roleId, $resource);
+            }
+        );
+
+        return new Builder($aclFactory, $roleLoader, $resourceLoader, $ruleLoader);
     }
 
     public function testResetAclWhenRoleChanges(): void
@@ -216,7 +330,7 @@ class AclRetrieverTest extends TestCase
 
         $aclBuilderMock = $this->createPartialMock(Builder::class, ['getAcl', 'resetRuntimeAcl']);
         $aclBuilderMock->expects($this->any())->method('getAcl')->willReturn($aclMock);
-        $aclBuilderMock->expects($this->exactly(2))->method('resetRuntimeAcl');
+        $aclBuilderMock->expects($this->exactly(4))->method('resetRuntimeAcl');
 
         $roleCollectionFactoryMock = $this->createPartialMock(
             RoleCollectionFactory::class,
