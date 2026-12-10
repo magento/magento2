@@ -1415,6 +1415,59 @@ class ProductTest extends AbstractImportTestCase
     /**
      * @return void
      */
+    public function testParseAdditionalAttributesWithoutProductTypeColumnUsesExistingSkuType(): void
+    {
+        $entityTypeModel = $this->createMock(AbstractType::class);
+        $entityTypeModel->method('retrieveAttributeFromCache')->willReturnMap([
+            ['colors', ['type' => 'multiselect']],
+            ['meta_title', []],
+        ]);
+        $importProduct = $this->createPartialMock(Product::class, ['retrieveProductTypeByName']);
+        $importProduct->expects($this->exactly(2))
+            ->method('retrieveProductTypeByName')
+            ->with('simple')
+            ->willReturn($entityTypeModel);
+        $skuStorageMock = $this->createMock(SkuStorage::class);
+        $skuStorageMock->method('get')
+            ->with('product_dynamic_1')
+            ->willReturn(['type_id' => 'simple']);
+        $this->setPrivatePropertyValue($importProduct, 'skuStorage', $skuStorageMock);
+
+        $rowData = $this->invokeMethod(
+            $importProduct,
+            '_parseAdditionalAttributes',
+            [['sku' => 'product_dynamic_1', 'additional_attributes' => 'meta_title=Synthetic title,colors=red|blue']]
+        );
+
+        $this->assertSame('Synthetic title', $rowData['meta_title']);
+        $this->assertSame(['red', 'blue'], $rowData['colors']);
+        $this->assertSame('product_dynamic_1', $rowData['sku']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testParseAdditionalAttributesWithoutProductTypeForUnknownSku(): void
+    {
+        $importProduct = $this->createPartialMock(Product::class, ['retrieveProductTypeByName']);
+        $importProduct->expects($this->never())->method('retrieveProductTypeByName');
+        $skuStorageMock = $this->createMock(SkuStorage::class);
+        $skuStorageMock->method('get')->willReturn(null);
+        $this->setPrivatePropertyValue($importProduct, 'skuStorage', $skuStorageMock);
+
+        $rowData = $this->invokeMethod(
+            $importProduct,
+            '_parseAdditionalAttributes',
+            [['sku' => 'new_sku', 'additional_attributes' => 'meta_title=Synthetic title,colors=red|blue']]
+        );
+
+        $this->assertSame('Synthetic title', $rowData['meta_title']);
+        $this->assertSame('red|blue', $rowData['colors']);
+    }
+
+    /**
+     * @return void
+     */
     public function testParseAttributesWithWrappedValuesWillReturnsLowercasedAttributeCodes(): void
     {
         $attribute1 = $this->createPartialMock(AbstractAttribute::class, ['getFrontendInput']);

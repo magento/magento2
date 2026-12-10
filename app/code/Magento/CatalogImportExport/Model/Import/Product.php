@@ -2966,9 +2966,14 @@ class Product extends AbstractEntity
      */
     private function getAdditionalAttributes(array $rowData): array
     {
-        return empty($this->_parameters[Import::FIELDS_ENCLOSURE])
-            ? $this->parseAttributesWithoutWrappedValues($rowData['additional_attributes'], $rowData['product_type'])
-            : $this->parseAttributesWithWrappedValues($rowData['additional_attributes']);
+        if (!empty($this->_parameters[Import::FIELDS_ENCLOSURE])) {
+            return $this->parseAttributesWithWrappedValues($rowData['additional_attributes']);
+        }
+        $productType = $rowData[self::COL_TYPE]
+            ?? $this->getExistingSku($rowData[self::COL_SKU] ?? '')['type_id']
+            ?? null;
+
+        return $this->parseAttributesWithoutWrappedValues($rowData['additional_attributes'], $productType);
     }
 
     /**
@@ -2982,10 +2987,10 @@ class Product extends AbstractEntity
      *
      * @param string $attributesData Attributes data that will be parsed. It keeps data in format:
      *      code=value,code2=value2...,codeN=valueN
-     * @param string $productType
+     * @param string|null $productType
      * @return array
      */
-    private function parseAttributesWithoutWrappedValues(string $attributesData, string $productType): array
+    private function parseAttributesWithoutWrappedValues(string $attributesData, ?string $productType): array
     {
         $attributeNameValuePairs = explode($this->getMultipleValueSeparator(), $attributesData);
         $preparedAttributes = [];
@@ -3002,7 +3007,7 @@ class Product extends AbstractEntity
             list($code, $value) = explode(self::PAIR_NAME_VALUE_SEPARATOR, $attributeData, 2);
             $code = mb_strtolower($code);
 
-            $entityTypeModel = $this->retrieveProductTypeByName($productType);
+            $entityTypeModel = $productType !== null ? $this->retrieveProductTypeByName($productType) : null;
             if ($entityTypeModel) {
                 $attrParams = $entityTypeModel->retrieveAttributeFromCache($code);
                 if (!empty($attrParams) && $attrParams['type'] ==  'multiselect') {
