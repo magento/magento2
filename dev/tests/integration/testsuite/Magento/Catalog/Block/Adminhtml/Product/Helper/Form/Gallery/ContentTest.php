@@ -169,6 +169,8 @@ class ContentTest extends \PHPUnit\Framework\TestCase
             ->getBaseUrl(UrlInterface::URL_TYPE_MEDIA);
         $this->assertStringStartsWith($adminMediaUrl, $image->url);
         $this->assertStringNotContainsString('sample-second.com', $image->url);
+        // The selected store view must be restored after the gallery is rendered.
+        $this->assertSame($storeId, (int)$storeManager->getStore()->getId());
     }
 
     /**
