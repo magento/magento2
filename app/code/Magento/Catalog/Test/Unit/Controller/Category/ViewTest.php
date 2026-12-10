@@ -30,6 +30,7 @@ use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Framework\UrlInterface;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\View\Layout;
 use Magento\Framework\View\Layout\ProcessorInterface;
@@ -162,6 +163,11 @@ class ViewTest extends TestCase
     private $redirect;
 
     /**
+     * @var UrlInterface|MockObject
+     */
+    private $urlBuilder;
+
+    /**
      * @inheritDoc
      */
     protected function setUp(): void
@@ -232,6 +238,9 @@ class ViewTest extends TestCase
 
         $this->toolbarMemorizer = $this->createMock(ToolbarMemorizer::class);
 
+        $this->urlBuilder = $this->createMock(UrlInterface::class);
+        $this->context->method('getUrl')->willReturn($this->urlBuilder);
+
         $this->action = (new ObjectManager($this))->getObject(
             View::class,
             [
@@ -279,6 +288,90 @@ class ViewTest extends TestCase
         $this->category->method('getDisplayMode')->willReturn('products');
 
         // No mock expectations needed for anonymous class
+        $this->catalogDesign->method('getDesignSettings')->willReturn($settings);
+
+        $this->action->execute();
+    }
+
+    /**
+     * Toolbar params with a missing or external referer stay on the category URL.
+     *
+     * @covers \Magento\Catalog\Controller\Category\View::execute
+     * @return void
+     */
+    public function testRedirectOnToolbarActionWithoutInternalRefererGoesToCategory(): void
+    {
+        $categoryId = 123;
+        $this->request->method('getParams')->willReturn([Toolbar::ORDER_PARAM_NAME => 'price']);
+        $this->request->method('getParam')->willReturnMap(
+            [
+                [Action::PARAM_NAME_URL_ENCODED],
+                ['id', false, $categoryId]
+            ]
+        );
+        $this->categoryRepository->method('get')->with($categoryId)->willReturn($this->category);
+        $this->categoryHelper->method('canShow')->with($this->category)->willReturn(true);
+        $this->toolbarMemorizer->method('memorizeParams');
+        $this->toolbarMemorizer->method('isMemorizingAllowed')->willReturn(true);
+        $this->redirect->method('getRedirectUrl')->willReturn('http://example.test/');
+        $this->store->method('getBaseUrl')->willReturn('http://example.test/');
+        $this->urlBuilder->expects($this->once())->method('getUrl')->with(
+            '*/*/*',
+            $this->callback(function ($params) {
+                return !empty($params['_current'])
+                    && !empty($params['_use_rewrite'])
+                    && array_key_exists(Toolbar::ORDER_PARAM_NAME, $params['_query'] ?? [])
+                    && $params['_query'][Toolbar::ORDER_PARAM_NAME] === null
+                    && array_key_exists(Toolbar::DIRECTION_PARAM_NAME, $params['_query'])
+                    && $params['_query'][Toolbar::DIRECTION_PARAM_NAME] === null
+                    && array_key_exists(Toolbar::MODE_PARAM_NAME, $params['_query'])
+                    && $params['_query'][Toolbar::MODE_PARAM_NAME] === null
+                    && array_key_exists(Toolbar::LIMIT_PARAM_NAME, $params['_query'])
+                    && $params['_query'][Toolbar::LIMIT_PARAM_NAME] === null;
+            })
+        )->willReturn('http://example.test/gear/bags.html');
+        $this->response->expects($this->once())->method('setRedirect')->with('http://example.test/gear/bags.html');
+
+        $settings = $this->createPartialMock(DataObject::class, []);
+        $settings->setPageLayout('page_layout');
+        $settings->setLayoutUpdates(['update1', 'update2']);
+        $this->category->method('hasChildren')->willReturn(true);
+        $this->category->method('getDisplayMode')->willReturn('products');
+        $this->catalogDesign->method('getDesignSettings')->willReturn($settings);
+
+        $this->action->execute();
+    }
+
+    /**
+     * An internal referer is kept when it is not the store base URL.
+     *
+     * @covers \Magento\Catalog\Controller\Category\View::execute
+     * @return void
+     */
+    public function testRedirectOnToolbarActionKeepsInternalReferer(): void
+    {
+        $categoryId = 123;
+        $this->request->method('getParams')->willReturn([Toolbar::ORDER_PARAM_NAME => 'price']);
+        $this->request->method('getParam')->willReturnMap(
+            [
+                [Action::PARAM_NAME_URL_ENCODED],
+                ['id', false, $categoryId]
+            ]
+        );
+        $this->categoryRepository->method('get')->with($categoryId)->willReturn($this->category);
+        $this->categoryHelper->method('canShow')->with($this->category)->willReturn(true);
+        $this->toolbarMemorizer->method('memorizeParams');
+        $this->toolbarMemorizer->method('isMemorizingAllowed')->willReturn(true);
+        $this->redirect->method('getRedirectUrl')->willReturn('http://example.test/gear.html');
+        $this->store->method('getBaseUrl')->willReturn('http://example.test/');
+        $this->urlBuilder->expects($this->never())->method('getUrl');
+        $this->response->expects($this->once())->method('setRedirect')->with('http://example.test/gear.html');
+
+        $settings = $this->createPartialMock(DataObject::class, []);
+        $settings->setPageLayout('page_layout');
+        $settings->setLayoutUpdates(['update1', 'update2']);
+        $this->category->method('hasChildren')->willReturn(true);
+        $this->category->method('getDisplayMode')->willReturn('products');
         $this->catalogDesign->method('getDesignSettings')->willReturn($settings);
 
         $this->action->execute();
