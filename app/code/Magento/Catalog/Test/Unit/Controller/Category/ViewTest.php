@@ -317,18 +317,17 @@ class ViewTest extends TestCase
         $this->store->method('getBaseUrl')->willReturn('http://example.test/');
         $this->urlBuilder->expects($this->once())->method('getUrl')->with(
             '*/*/*',
-            $this->callback(function ($params) {
-                return !empty($params['_current'])
-                    && !empty($params['_use_rewrite'])
-                    && array_key_exists(Toolbar::ORDER_PARAM_NAME, $params['_query'] ?? [])
-                    && $params['_query'][Toolbar::ORDER_PARAM_NAME] === null
-                    && array_key_exists(Toolbar::DIRECTION_PARAM_NAME, $params['_query'])
-                    && $params['_query'][Toolbar::DIRECTION_PARAM_NAME] === null
-                    && array_key_exists(Toolbar::MODE_PARAM_NAME, $params['_query'])
-                    && $params['_query'][Toolbar::MODE_PARAM_NAME] === null
-                    && array_key_exists(Toolbar::LIMIT_PARAM_NAME, $params['_query'])
-                    && $params['_query'][Toolbar::LIMIT_PARAM_NAME] === null;
-            })
+            [
+                '_current' => true,
+                '_escape' => false,
+                '_use_rewrite' => true,
+                '_query' => [
+                    Toolbar::ORDER_PARAM_NAME => null,
+                    Toolbar::DIRECTION_PARAM_NAME => null,
+                    Toolbar::MODE_PARAM_NAME => null,
+                    Toolbar::LIMIT_PARAM_NAME => null,
+                ],
+            ]
         )->willReturn('http://example.test/gear/bags.html');
         $this->response->expects($this->once())->method('setRedirect')->with('http://example.test/gear/bags.html');
 
