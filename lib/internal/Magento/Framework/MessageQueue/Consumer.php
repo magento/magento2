@@ -138,9 +138,9 @@ class Consumer implements ConsumerInterface
         $this->messageValidator = $messageValidator ?: ObjectManager::getInstance()->get(MessageValidator::class);
         $this->envelopeFactory = $envelopeFactory ?: ObjectManager::getInstance()->get(EnvelopeFactory::class);
         $this->poisonPillRead = $poisonPillRead
-            ?: ObjectManager::getInstance()->get(PoisonPillReadInterface::class);
+            ?? ObjectManager::getInstance()->get(PoisonPillReadInterface::class);
         $this->poisonPillCompare = $poisonPillCompare
-            ?: ObjectManager::getInstance()->get(PoisonPillCompareInterface::class);
+            ?? ObjectManager::getInstance()->get(PoisonPillCompareInterface::class);
     }
 
     /**
