@@ -175,6 +175,11 @@ class TriggerCleanerTest extends TestCase
                 'TRIGGER_NAME' => 'trg_catalog_category_entity_int_after_insert',
                 'ACTION_STATEMENT' => 'BEGIN statement; END',
                 'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
+            ],
+            'trg_custom' => [
+                'TRIGGER_NAME' => 'trg_custom',
+                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
             ]
         ];
 
@@ -184,6 +189,8 @@ class TriggerCleanerTest extends TestCase
             ->willReturn($DBTriggers);
 
         $this->resource->expects($this->once())->method('getConnection')->willReturn($connectionMock);
+        $this->resource->method('getTriggerName')
+            ->willReturnCallback(fn ($table, $time, $event) => 'trg_' . $table . '_' . $time . '_' . $event);
 
         $triggerMock = $this->getMockBuilder(Trigger::class)
             ->disableOriginalConstructor()
@@ -214,7 +221,6 @@ class TriggerCleanerTest extends TestCase
 
         $this->viewFactory->expects($this->once())->method('create')->willReturn($viewMock);
         $state = $this->createMock(\Magento\Indexer\Model\Mview\View\State::class);
-        $viewMock->expects($this->once())->method('getActionClass')->willReturn(true);
         $viewMock->expects($this->exactly(2))->method('getState')->willReturn($state);
         $this->model->removeTriggers();
     }
