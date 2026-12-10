@@ -218,4 +218,63 @@ class IndexBuilderTest extends TestCase
             $this->assertSame([], $rule->getProductsFilter());
         }
     }
+
+    /**
+     * A large delete ratio clones catalogrule_product with CREATE TABLE ... LIKE.
+     *
+     * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
+     */
+    public function testReindexByIdsWithLargeDeleteRatioClonesTableWithCreateTableLike(): void
+    {
+        $queries = [];
+        $ids = [11, 22];
+
+        $ruleCollection = $this->createMock(Collection::class);
+        $ruleCollection->method('addFieldToFilter')->willReturnSelf();
+        $ruleCollection->method('getItems')->willReturn([]);
+        $this->collectionFactory->method('create')->willReturn($ruleCollection);
+
+        $connection = $this->resource->getConnection();
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $connection->method('select')->willReturn($select);
+        $connection->method('fetchOne')->willReturn('0.5');
+        $connection->method('getTableName')->willReturnCallback(
+            static fn (string $table): string => $table
+        );
+        $connection->method('quoteIdentifier')->willReturnCallback(
+            static fn (string $identifier): string => '`' . $identifier . '`'
+        );
+        $connection->method('insertFromSelect')->willReturn('INSERT_FROM_SELECT');
+        $this->resource->method('getTableName')->willReturnArgument(0);
+        $connection->method('query')->willReturnCallback(
+            static function (string $sql) use (&$queries): void {
+                $queries[] = $sql;
+            }
+        );
+        $connection->expects($this->never())->method('createTableByDdl');
+        $connection->expects($this->never())->method('createTable');
+        $connection->expects($this->once())->method('renameTablesBatch');
+        $connection->expects($this->once())->method('dropTable');
+
+        $ruleIndexer = $this->createMock(IndexerInterface::class);
+        $ruleIndexer->method('isScheduled')->willReturn(true);
+        $priceIndexer = $this->createMock(IndexerInterface::class);
+        $priceIndexer->method('isScheduled')->willReturn(true);
+        $this->indexerRegistry->method('get')->willReturnMap([
+            [RuleProductProcessor::INDEXER_ID, $ruleIndexer],
+            [Processor::INDEXER_ID, $priceIndexer],
+        ]);
+
+        $this->reindexRuleGroupWebsite->expects($this->once())->method('execute');
+
+        $this->builder->reindexByIds($ids);
+
+        $this->assertMatchesRegularExpression(
+            '/^CREATE TABLE `catalogrule_product_tmp[0-9a-f]{8}` LIKE `catalogrule_product`$/',
+            $queries[0]
+        );
+        $this->assertSame('INSERT_FROM_SELECT', $queries[1]);
+    }
 }
