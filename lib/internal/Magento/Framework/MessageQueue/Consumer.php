@@ -165,7 +165,9 @@ class Consumer implements ConsumerInterface
                 foreach ($handlers as $callback) {
                     // The `array_values` is a workaround to ensure the same behavior in PHP 7 and 8.
                     $result = call_user_func_array($callback, array_values($decodedMessage));
-                    return $this->processSyncResponse($topicName, $result);
+                    if ($isSync) {
+                        return $this->processSyncResponse($topicName, $result);
+                    }
                 }
             } else {
                 foreach ($handlers as $callback) {
