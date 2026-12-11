@@ -17,19 +17,19 @@ class Head implements Layout\ReaderInterface
     /**#@+
      * Supported types
      */
-    const TYPE_HEAD = 'head';
+    public const TYPE_HEAD = 'head';
     /**#@-*/
 
     /**#@+
      * Supported head elements
      */
-    const HEAD_CSS = 'css';
-    const HEAD_SCRIPT = 'script';
-    const HEAD_LINK = 'link';
-    const HEAD_REMOVE = 'remove';
-    const HEAD_TITLE = 'title';
-    const HEAD_META = 'meta';
-    const HEAD_ATTRIBUTE = 'attribute';
+    public const HEAD_CSS = 'css';
+    public const HEAD_SCRIPT = 'script';
+    public const HEAD_LINK = 'link';
+    public const HEAD_REMOVE = 'remove';
+    public const HEAD_TITLE = 'title';
+    public const HEAD_META = 'meta';
+    public const HEAD_ATTRIBUTE = 'attribute';
     private const HEAD_FONT = 'font';
     /**#@-*/
 
@@ -118,6 +118,8 @@ class Head implements Layout\ReaderInterface
     {
         if (!$node->getAttribute('name') && $node->getAttribute('property')) {
             $metadataName = $node->getAttribute('property');
+        } elseif (!$node->getAttribute('name') && $node->getAttribute('http-equiv')) {
+            $metadataName = PageConfig::META_HTTP_EQUIV_PREFIX . $node->getAttribute('http-equiv');
         } else {
             $metadataName = $node->getAttribute('name');
         }
