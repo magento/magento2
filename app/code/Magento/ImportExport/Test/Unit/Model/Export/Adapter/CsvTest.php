@@ -59,13 +59,43 @@ class CsvTest extends TestCase
         ];
     }
 
-    private function createWriter(WriteInterface $directory, Write $file, bool $fileExport = false): Csv
+    public function testTemporaryFileIsDeletedAfterContentsAreRead(): void
     {
+        $directory = $this->createMock(WriteInterface::class);
+        $file = $this->createMock(Write::class);
+        $directory->expects(self::once())->method('readFile')
+            ->with('importexport_probe')
+            ->willReturn("sku\nprobe\n");
+        $directory->expects(self::once())->method('delete')->with('importexport_probe');
+        $writer = $this->createWriter($directory, $file, false, 'importexport_probe');
+
+        self::assertSame("sku\nprobe\n", $writer->getContents());
+        unset($writer);
+    }
+
+    public function testExportFileIsKeptAfterContentsAreRead(): void
+    {
+        $directory = $this->createMock(WriteInterface::class);
+        $file = $this->createMock(Write::class);
+        $directory->expects(self::once())->method('readFile')->willReturn("sku\nprobe\n");
+        $directory->expects(self::never())->method('delete');
+        $writer = $this->createWriter($directory, $file);
+
+        self::assertSame("sku\nprobe\n", $writer->getContents());
+        unset($writer);
+    }
+
+    private function createWriter(
+        WriteInterface $directory,
+        Write $file,
+        bool $fileExport = false,
+        string $destination = 'export/probe.csv.tmp'
+    ): Csv {
         $filesystem = $this->createMock(Filesystem::class);
         $filesystem->method('getDirectoryWrite')->willReturn($directory);
         $directory->method('isWritable')->willReturn(true);
-        $directory->method('openFile')->with('export/probe.csv.tmp', 'w')->willReturn($file);
+        $directory->method('openFile')->with($destination, 'w')->willReturn($file);
 
-        return new Csv($filesystem, 'export/probe.csv.tmp', DirectoryList::VAR_IMPORT_EXPORT, $fileExport);
+        return new Csv($filesystem, $destination, DirectoryList::VAR_IMPORT_EXPORT, $fileExport);
     }
 }

@@ -82,6 +82,8 @@ class Csv extends AbstractAdapter
         if (is_object($this->_fileHandler)) {
             $this->_fileHandler->close();
             $this->_fileHandler = null;
+        }
+        if ($this->_destination) {
             $this->resolveDestination();
         }
     }
