@@ -15,6 +15,7 @@ use Magento\ConfigurableProduct\Model\Plugin\ProductIdentitiesExtender;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Store\Model\Store;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -59,18 +60,16 @@ class ProductIdentitiesExtenderTest extends TestCase
     }
 
     /**
-     * Verify after get identities
+     * Verify the parent cache tag is added without loading the parent, and parent ids are cached
      *
      * @return void
      */
     public function testAfterGetIdentities()
     {
         $productId = 1;
-        $productIdentity = 'cache_tag_1';
+        $productIdentity = 'cat_p_1';
         $productMock = $this->createMock(Product::class);
         $parentProductId = 2;
-        $parentProductIdentity = 'cache_tag_2';
-        $parentProductMock = $this->createMock(Product::class);
 
         $productMock->expects($this->exactly(2))
             ->method('getId')
@@ -91,94 +90,72 @@ class ProductIdentitiesExtenderTest extends TestCase
             ->willReturn([$parentProductId]);
         $this->productWebsiteLinkMock->expects($this->never())
             ->method('getWebsiteIdsByProductId');
-        $this->productRepositoryMock->expects($this->exactly(2))
-            ->method('getById')
-            ->with($parentProductId)
-            ->willReturn($parentProductMock);
-        $parentProductMock->expects($this->exactly(2))
-            ->method('getIdentities')
-            ->willReturn([$parentProductIdentity]);
+        $this->productRepositoryMock->expects($this->never())
+            ->method('getById');
 
-        $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
-        $this->assertEquals([$productIdentity, $parentProductIdentity], $productIdentities);
-
-        $this->configurableTypeMock->expects($this->never())
-            ->method('getParentIdsByChild')
-            ->with($productId)
-            ->willReturn([$parentProductId]);
-        $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
-        $this->assertEquals([$productIdentity, $parentProductIdentity], $productIdentities);
+        $expected = [$productIdentity, Product::CACHE_TAG . '_' . $parentProductId];
+        $this->assertEquals($expected, $this->plugin->afterGetIdentities($productMock, [$productIdentity]));
+        $this->assertEquals($expected, $this->plugin->afterGetIdentities($productMock, [$productIdentity]));
     }
 
+    /**
+     * Verify the parent cache tag is added when the parent is in the store's website
+     *
+     * The website lookup of a parent runs once for all of its children.
+     *
+     * @return void
+     */
     public function testAfterGetIdentitiesWhenWebsitesMatched()
     {
-        $productId = 1;
         $websiteId = 1;
-        $productIdentity = 'cache_tag_1';
-        $productMock = $this->createMock(Product::class);
         $parentProductId = 2;
-        $parentProductIdentity = 'cache_tag_2';
-        $parentProductMock = $this->createMock(Product::class);
-
-        $productMock->expects($this->atLeastOnce())
-            ->method('getId')
-            ->willReturn($productId);
-        $productMock->expects($this->once())
-            ->method('getTypeId')
-            ->willReturn(Type::TYPE_SIMPLE);
         $storeMock = $this->createMock(Store::class);
-        $productMock->expects($this->once())
-            ->method('getStore')
-            ->willReturn($storeMock);
         $storeMock->expects($this->atLeastOnce())
             ->method('getId')
             ->willReturn(1);
         $storeMock->expects($this->atLeastOnce())
             ->method('getWebsiteId')
             ->willReturn($websiteId);
-        $this->configurableTypeMock->expects($this->once())
+        $firstChild = $this->createChildMock(11, $storeMock);
+        $secondChild = $this->createChildMock(12, $storeMock);
+        $this->configurableTypeMock->expects($this->exactly(2))
             ->method('getParentIdsByChild')
-            ->with($productId)
             ->willReturn([$parentProductId]);
         $this->productWebsiteLinkMock->expects($this->once())
             ->method('getWebsiteIdsByProductId')
             ->with($parentProductId)
             ->willReturn([$websiteId]);
-        $this->productRepositoryMock->expects($this->once())
-            ->method('getById')
-            ->with($parentProductId)
-            ->willReturn($parentProductMock);
-        $parentProductMock->expects($this->once())
-            ->method('getIdentities')
-            ->willReturn([$parentProductIdentity]);
+        $this->productRepositoryMock->expects($this->never())
+            ->method('getById');
 
-        $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
-        $this->assertEquals([$productIdentity, $parentProductIdentity], $productIdentities);
+        $this->assertEquals(
+            ['cat_p_11', Product::CACHE_TAG . '_' . $parentProductId],
+            $this->plugin->afterGetIdentities($firstChild, ['cat_p_11'])
+        );
+        $this->assertEquals(
+            ['cat_p_12', Product::CACHE_TAG . '_' . $parentProductId],
+            $this->plugin->afterGetIdentities($secondChild, ['cat_p_12'])
+        );
     }
 
+    /**
+     * Verify no parent cache tag is added when the parent is not in the store's website
+     *
+     * @return void
+     */
     public function testAfterGetIdentitiesWhenWebsitesNotMatched()
     {
         $productId = 1;
-        $productIdentity = 'cache_tag_1';
-        $productMock = $this->createMock(Product::class);
+        $productIdentity = 'cat_p_1';
         $parentProductId = 2;
-
-        $productMock->expects($this->atLeastOnce())
-            ->method('getId')
-            ->willReturn($productId);
-        $productMock->expects($this->once())
-            ->method('getTypeId')
-            ->willReturn(Type::TYPE_SIMPLE);
         $storeMock = $this->createMock(Store::class);
-        $productMock->expects($this->once())
-            ->method('getStore')
-            ->willReturn($storeMock);
         $storeMock->expects($this->atLeastOnce())
             ->method('getId')
             ->willReturn(1);
         $storeMock->expects($this->atLeastOnce())
             ->method('getWebsiteId')
             ->willReturn(1);
+        $productMock = $this->createChildMock($productId, $storeMock);
         $this->configurableTypeMock->expects($this->once())
             ->method('getParentIdsByChild')
             ->with($productId)
@@ -192,5 +169,43 @@ class ProductIdentitiesExtenderTest extends TestCase
 
         $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
         $this->assertEquals([$productIdentity], $productIdentities);
+    }
+
+    /**
+     * Verify products other than simple products are left alone
+     *
+     * @return void
+     */
+    public function testAfterGetIdentitiesSkipsNonSimpleProducts()
+    {
+        $productMock = $this->createMock(Product::class);
+        $productMock->expects($this->once())
+            ->method('getTypeId')
+            ->willReturn(Configurable::TYPE_CODE);
+        $this->configurableTypeMock->expects($this->never())
+            ->method('getParentIdsByChild');
+        $this->productWebsiteLinkMock->expects($this->never())
+            ->method('getWebsiteIdsByProductId');
+        $this->productRepositoryMock->expects($this->never())
+            ->method('getById');
+
+        $this->assertEquals(['cat_p_5'], $this->plugin->afterGetIdentities($productMock, ['cat_p_5']));
+    }
+
+    /**
+     * Create a simple child product stub in the given store
+     *
+     * @param int $productId
+     * @param Store|MockObject $storeMock
+     * @return Product|Stub
+     */
+    private function createChildMock(int $productId, $storeMock)
+    {
+        $productMock = $this->createStub(Product::class);
+        $productMock->method('getId')->willReturn($productId);
+        $productMock->method('getTypeId')->willReturn(Type::TYPE_SIMPLE);
+        $productMock->method('getStore')->willReturn($storeMock);
+
+        return $productMock;
     }
 }
