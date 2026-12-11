@@ -520,6 +520,14 @@ class CreateHandler implements ExtensionInterface
     protected function moveImageFromTmp($file)
     {
         $file = $this->getFilenameFromTmp($this->getSafeFilename($file));
+
+        if (!$this->fileStorageDb->checkDbUsage() && $this->isSameAsExistingImage($file)) {
+            // The identical image is already stored: reuse it instead of creating a copy with a new name.
+            // Shared files are safe to reference, as deletion only removes images not used by other products.
+            $this->mediaDirectory->delete($this->mediaConfig->getTmpMediaPath($file));
+            return str_replace('\\', '/', $file);
+        }
+
         $destinationFile = $this->getUniqueFileName($file);
 
         if ($this->fileStorageDb->checkDbUsage()) {
@@ -538,6 +546,30 @@ class CreateHandler implements ExtensionInterface
         }
 
         return str_replace('\\', '/', $destinationFile);
+    }
+
+    /**
+     * Check whether an image with the same name and identical content is already stored
+     *
+     * @param string $file
+     * @return bool
+     */
+    private function isSameAsExistingImage(string $file): bool
+    {
+        $tmpPath = $this->mediaConfig->getTmpMediaPath($file);
+        $existingPath = $this->mediaConfig->getMediaPath($file);
+
+        if (!$this->mediaDirectory->isFile($tmpPath) || !$this->mediaDirectory->isFile($existingPath)) {
+            return false;
+        }
+        $tmpStat = $this->mediaDirectory->stat($tmpPath);
+        $existingStat = $this->mediaDirectory->stat($existingPath);
+        if (!isset($tmpStat['size'], $existingStat['size']) || $tmpStat['size'] !== $existingStat['size']) {
+            return false;
+        }
+
+        return hash('sha256', $this->mediaDirectory->readFile($tmpPath))
+            === hash('sha256', $this->mediaDirectory->readFile($existingPath));
     }
 
     /**
