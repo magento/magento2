@@ -6,7 +6,7 @@
 
 namespace Magento\Framework\MessageQueue;
 
-use Exception;
+use Throwable;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Communication\ConfigInterface as CommunicationConfig;
@@ -257,7 +257,7 @@ class Consumer implements ConsumerInterface
             } catch (NotFoundException $exception) {
                 $queue->acknowledge($message);
                 $this->logger->warning($exception->getMessage());
-            } catch (Exception $exception) {
+            } catch (Throwable $exception) {
                 $queue->reject($message, false, $exception->getMessage());
                 if ($lock) {
                     $this->resource->getConnection()->delete(
