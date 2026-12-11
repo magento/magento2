@@ -11,7 +11,7 @@ namespace Magento\Framework\Api;
  */
 class ExtensionAttributesFactory
 {
-    const EXTENSIBLE_INTERFACE_NAME = \Magento\Framework\Api\ExtensibleDataInterface::class;
+    public const EXTENSIBLE_INTERFACE_NAME = \Magento\Framework\Api\ExtensibleDataInterface::class;
 
     /**
      * Object Manager instance
@@ -62,9 +62,18 @@ class ExtensionAttributesFactory
         $extensionInterfaceName = $extensionClassName . 'Interface';
 
         /** Ensure that proper return type of getExtensionAttributes() method is specified */
-        $methodDocBlock = $methodReflection->getDocComment();
+        $methodDocBlock = (string) $methodReflection->getDocComment();
         $pattern = "/@return\s+" . str_replace('\\', '\\\\', $extensionInterfaceName) . "/";
-        if (!preg_match($pattern, $methodDocBlock)) {
+        $hasExpectedReturnType = preg_match($pattern, $methodDocBlock);
+        if (!$hasExpectedReturnType
+            && !preg_match('/@return\b/', $methodDocBlock)
+            && ($methodDocBlock === '' || !$this->inheritsReturnAnnotation($methodReflection))
+        ) {
+            $returnType = $methodReflection->getReturnType();
+            $hasExpectedReturnType = $returnType instanceof \ReflectionNamedType
+                && ltrim($returnType->getName(), '\\') === ltrim($extensionInterfaceName, '\\');
+        }
+        if (!$hasExpectedReturnType) {
             throw new \LogicException(
                 "Method 'getExtensionAttributes' must be overridden in the interfaces "
                 . "which extend '" . self::EXTENSIBLE_INTERFACE_NAME . "'. "
@@ -75,6 +84,26 @@ class ExtensionAttributesFactory
         $extensionFactoryName = $extensionClassName . 'Factory';
         $extensionFactory = $this->objectManager->create($extensionFactoryName);
         return $extensionFactory->create($data);
+    }
+
+    /**
+     * Check whether the method inherits a @return annotation, as TypeProcessor reads it.
+     *
+     * TypeProcessor uses an inherited @return for a documented method without one, so the native type
+     * may only be accepted here when it is the type TypeProcessor resolves too.
+     *
+     * @param \ReflectionMethod $methodReflection
+     * @return bool
+     */
+    private function inheritsReturnAnnotation(\ReflectionMethod $methodReflection): bool
+    {
+        $methodName = $methodReflection->getName();
+        foreach ($methodReflection->getDeclaringClass()->getInterfaces() as $interface) {
+            if ($interface->hasMethod($methodName)) {
+                return (bool) preg_match('/@return\b/', (string) $interface->getMethod($methodName)->getDocComment());
+            }
+        }
+        return false;
     }
 
     /**
