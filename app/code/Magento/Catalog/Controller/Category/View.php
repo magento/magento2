@@ -301,13 +301,28 @@ class View extends Action implements HttpGetActionInterface, HttpPostActionInter
             return null;
         }
 
-        if ($this->_request->getParam(Toolbar::PAGE_PARM_NAME) < 0) {
+        if ($this->isInvalidPageParam($this->_request->getParam(Toolbar::PAGE_PARM_NAME))) {
             return $this->resultRedirectFactory->create()
                 ->setHttpResponseCode(301)
                 ->setUrl($category->getUrl());
         }
 
         return null;
+    }
+
+    /**
+     * Check whether a present page parameter is not a positive integer
+     *
+     * @param mixed $page
+     * @return bool
+     */
+    private function isInvalidPageParam($page): bool
+    {
+        if ($page === null) {
+            return false;
+        }
+
+        return !(is_int($page) && $page > 0) && !(is_string($page) && preg_match('/^[1-9][0-9]*$/D', $page));
     }
 
     /**

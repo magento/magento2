@@ -15,12 +15,15 @@ use Magento\Catalog\Model\Product\ProductList\Toolbar as ToolbarModel;
 use Magento\Catalog\Model\ResourceModel\Category\Collection;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory;
 use Magento\Catalog\Model\Session;
+use Magento\Catalog\Test\Fixture\Category as CategoryFixture;
 use Magento\Framework\App\Http\Context;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Registry;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\Store;
 use Magento\TestFramework\Catalog\Model\CategoryLayoutUpdateManager;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\TestCase\AbstractController;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -179,6 +182,37 @@ class CategoryTest extends AbstractController
         $this->dispatch('catalog/category/view/id/8');
 
         $this->assert404NotFound();
+    }
+
+    /**
+     * @param string $page
+     * @return void
+     */
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataProvider('invalidPageParamProvider')
+    ]
+    public function testViewActionRedirectsOnInvalidPageParam(string $page): void
+    {
+        $category = DataFixtureStorageManager::getStorage()->get('category');
+        $this->getRequest()->setQueryValue('p', $page);
+        $this->dispatch("catalog/category/view/id/{$category->getId()}");
+
+        $this->assertSame(301, $this->getResponse()->getHttpResponseCode());
+        $this->assertStringNotContainsString('p=', $this->getResponse()->getHeader('Location')->getFieldValue());
+    }
+
+    /**
+     * @return array
+     */
+    public static function invalidPageParamProvider(): array
+    {
+        return [
+            'non numeric' => ['dsds'],
+            'zero' => ['0'],
+            'trailing garbage' => ['2abc'],
+            'negative' => ['-1'],
+        ];
     }
 
     /**
