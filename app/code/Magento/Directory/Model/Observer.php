@@ -142,9 +142,12 @@ class Observer
             ScopeInterface::SCOPE_STORE
         );
         $errorRecipients = !empty($errorRecipient) ? explode(',', $errorRecipient) : [];
-        if (count($importWarnings) == 0) {
+        // Save what was received even with warnings, as the manual import does: a rate the service could not
+        // provide is empty, saveRates() skips it and the currency keeps its last saved rate.
+        if ($rates) {
             $this->_currencyFactory->create()->saveRates($rates);
-        } elseif (count($errorRecipients) > 0) {
+        }
+        if (count($importWarnings) > 0 && count($errorRecipients) > 0) {
             //if $errorRecipient is not set, there is no sense send email to nobody
             $this->inlineTranslation->suspend();
 
