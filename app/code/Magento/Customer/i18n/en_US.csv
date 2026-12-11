@@ -559,3 +559,5 @@ VAT,VAT
 "Address not found.","Address not found."
 "The search criteria filter field is invalid.","The search criteria filter field is invalid."
 "The search criteria sort field is invalid.","The search criteria sort field is invalid."
+"Registration Benefits","Registration Benefits"
+"Shown on the login and registration pages and in the sign-in popup on supported storefront pages. Supports paragraphs, lists, bold, italics and line breaks. Leave empty to use the store's default text.","Shown on the login and registration pages and in the sign-in popup on supported storefront pages. Supports paragraphs, lists, bold, italics and line breaks. Leave empty to use the store's default text."
