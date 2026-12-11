@@ -73,7 +73,7 @@ class DataProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
         if (!empty($data)) {
             $rule = $this->collection->getNewEmptyItem();
             $rule->setData($data);
-            $this->loadedData[$rule->getId()] = $rule->getData();
+            $this->loadedData[$rule->getId() ?? ''] = $rule->getData();
             $this->dataPersistor->clear('catalog_rule');
         }
 
