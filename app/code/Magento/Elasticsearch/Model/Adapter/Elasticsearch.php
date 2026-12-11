@@ -226,7 +226,8 @@ class Elasticsearch
     {
         try {
             if (!empty($this->stackedQueries)) {
-                $this->client->bulkQuery($this->stackedQueries);
+                $result = $this->client->bulkQuery($this->stackedQueries);
+                $this->logBulkQueryErrors($result);
             }
         } catch (Exception $e) {
             $this->logger->critical($e);
@@ -234,6 +235,28 @@ class Elasticsearch
         }
 
         return $this;
+    }
+
+    /**
+     * Log the items a bulk request rejected
+     *
+     * @param array|\ArrayAccess|null $result
+     * @return void
+     */
+    private function logBulkQueryErrors($result): void
+    {
+        if (empty($result['errors'])) {
+            return;
+        }
+        $errors = [];
+        foreach ($result['items'] ?? [] as $item) {
+            foreach ($item as $action) {
+                if (isset($action['error'])) {
+                    $errors[] = $action;
+                }
+            }
+        }
+        $this->logger->critical('Errors happened during catalog search reindex', $errors);
     }
 
     /**
