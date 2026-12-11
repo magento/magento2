@@ -1642,7 +1642,10 @@ class Product extends AbstractEntity
                     );
                 }
                 if (!empty($rowData[$column . '_label'])) {
-                    $labels[$column] = $this->parseMultipleValues($rowData[$column . '_label']);
+                    $labels[$column] = $this->parseImageLabels(
+                        $rowData[$column . '_label'],
+                        count($images[$column])
+                    );
 
                     if (count($labels[$column]) > count($images[$column])) {
                         $labels[$column] = array_slice($labels[$column], 0, count($images[$column]));
@@ -3423,6 +3426,21 @@ class Product extends AbstractEntity
             $labelRow,
             $this->getMultipleValueSeparator()
         );
+    }
+
+    /**
+     * Parse image labels, keeping the label of a single image whole unless it is enclosed
+     *
+     * @param string $labels
+     * @param int $imageCount
+     * @return array
+     */
+    private function parseImageLabels($labels, int $imageCount): array
+    {
+        $isEnclosed = !empty($this->_parameters[Import::FIELDS_ENCLOSURE])
+            && preg_match('~^"(?:[^"]|"")*"$~', $labels);
+
+        return $imageCount === 1 && !$isEnclosed ? [$labels] : $this->parseMultipleValues($labels);
     }
 
     /**

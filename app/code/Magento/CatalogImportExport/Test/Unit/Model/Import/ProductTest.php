@@ -1372,8 +1372,13 @@ class ProductTest extends AbstractImportTestCase
      * @return void
      */
     #[DataProvider('getImagesFromRowDataProvider')]
-    public function testGetImagesFromRow($rowData, $expectedResult): void
+    public function testGetImagesFromRow($rowData, $expectedResult, bool $fieldsEnclosure = false): void
     {
+        $this->setPropertyValue(
+            $this->importProduct,
+            '_parameters',
+            [Import::FIELDS_ENCLOSURE => $fieldsEnclosure]
+        );
         $this->assertEquals(
             $this->importProduct->getImagesFromRow($rowData),
             $expectedResult
@@ -1804,6 +1809,45 @@ class ProductTest extends AbstractImportTestCase
                         '_media_image' => ['label1', 'label2']
                     ]
                 ]
+            ],
+            'single image label with a separator' => [
+                [
+                    'image' => 'image1.jpg',
+                    'image_label' => 'Red shirt, front view',
+                    '_media_image' => 'image1.jpg',
+                    '_media_image_label' => 'Red shirt, front view'
+                ],
+                [
+                    ['image' => ['image1.jpg'], '_media_image' => ['image1.jpg']],
+                    ['image' => ['Red shirt, front view'], '_media_image' => ['Red shirt, front view']]
+                ]
+            ],
+            'enclosed labels with a separator and quotes' => [
+                [
+                    'image' => 'image1.jpg',
+                    'image_label' => 'The "Classic" shirt, red',
+                    '_media_image' => 'image1.jpg,image2.jpg',
+                    '_media_image_label' => '"The ""Classic"" shirt, red","Back"'
+                ],
+                [
+                    ['image' => ['image1.jpg'], '_media_image' => ['image1.jpg', 'image2.jpg']],
+                    [
+                        'image' => ['The "Classic" shirt, red'],
+                        '_media_image' => ['The "Classic" shirt, red', 'Back']
+                    ]
+                ],
+                true
+            ],
+            'enclosed single image label' => [
+                [
+                    'image' => 'image1.jpg',
+                    'image_label' => '"Red shirt, front view"'
+                ],
+                [
+                    ['image' => ['image1.jpg']],
+                    ['image' => ['Red shirt, front view']]
+                ],
+                true
             ]
         ];
     }
