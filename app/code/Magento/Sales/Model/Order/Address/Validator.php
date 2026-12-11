@@ -102,16 +102,30 @@ class Validator
             }
         }
 
-        $email = $address->getEmail();
-
-        if (empty($email) || !$this->emailAddressValidator->isValid($email)) {
-            $warnings[] = 'Email has a wrong format';
+        $emailWarning = $this->getEmailWarning($address->getEmail());
+        if ($emailWarning !== null) {
+            $warnings[] = $emailWarning;
         }
 
         if (!in_array($address->getAddressType(), [Address::TYPE_BILLING, Address::TYPE_SHIPPING])) {
             $warnings[] = 'Address type doesn\'t match required options';
         }
         return $warnings;
+    }
+
+    /**
+     * Get the warning for a missing or invalid order address email.
+     *
+     * @param string|null $email
+     * @return string|null
+     */
+    private function getEmailWarning($email): ?string
+    {
+        if ($email === null || $email === '') {
+            return (string)__('Enter your email address.');
+        }
+
+        return $this->emailAddressValidator->isValid($email) ? null : (string)__('Enter a valid email address.');
     }
 
     /**
