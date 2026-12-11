@@ -1643,6 +1643,7 @@ class Product extends AbstractEntity
                 }
                 if (!empty($rowData[$column . '_label'])) {
                     $labels[$column] = $this->parseImageLabels(
+                        $column,
                         $rowData[$column . '_label'],
                         count($images[$column])
                     );
@@ -3429,18 +3430,19 @@ class Product extends AbstractEntity
     }
 
     /**
-     * Parse image labels, keeping the label of a single image whole unless it is enclosed
+     * Parse image labels, splitting only the column that can contain several of them
      *
+     * @param string $column
      * @param string $labels
      * @param int $imageCount
      * @return array
      */
-    private function parseImageLabels($labels, int $imageCount): array
+    private function parseImageLabels(string $column, $labels, int $imageCount): array
     {
-        $isEnclosed = !empty($this->_parameters[Import::FIELDS_ENCLOSURE])
-            && preg_match('~^"(?:[^"]|"")*"$~', $labels);
+        $isSingleLabel = $column !== self::COL_MEDIA_IMAGE
+            || ($imageCount === 1 && empty($this->_parameters[Import::FIELDS_ENCLOSURE]));
 
-        return $imageCount === 1 && !$isEnclosed ? [$labels] : $this->parseMultipleValues($labels);
+        return $isSingleLabel ? [$labels] : $this->parseMultipleValues($labels);
     }
 
     /**

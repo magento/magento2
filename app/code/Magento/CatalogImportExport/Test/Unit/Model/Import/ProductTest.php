@@ -1838,14 +1838,45 @@ class ProductTest extends AbstractImportTestCase
                 ],
                 true
             ],
-            'enclosed single image label' => [
+            'enclosed additional label of a single image' => [
                 [
-                    'image' => 'image1.jpg',
-                    'image_label' => '"Red shirt, front view"'
+                    '_media_image' => 'image1.jpg',
+                    '_media_image_label' => '"Red shirt, front view"'
                 ],
                 [
-                    ['image' => ['image1.jpg']],
-                    ['image' => ['Red shirt, front view']]
+                    ['_media_image' => ['image1.jpg']],
+                    ['_media_image' => ['Red shirt, front view']]
+                ],
+                true
+            ],
+            'role labels keep their own quotes' => [
+                [
+                    'image' => 'image1.jpg',
+                    'image_label' => '"Classic"',
+                    'small_image' => 'image1.jpg',
+                    'small_image_label' => '"Classic"',
+                    'thumbnail' => 'image1.jpg',
+                    'thumbnail_label' => '"Classic"',
+                    'swatch_image' => 'image1.jpg',
+                    'swatch_image_label' => '"Classic"',
+                    '_media_image' => 'image1.jpg',
+                    '_media_image_label' => '"""Classic"""'
+                ],
+                [
+                    [
+                        'image' => ['image1.jpg'],
+                        'small_image' => ['image1.jpg'],
+                        'thumbnail' => ['image1.jpg'],
+                        'swatch_image' => ['image1.jpg'],
+                        '_media_image' => ['image1.jpg']
+                    ],
+                    [
+                        'image' => ['"Classic"'],
+                        'small_image' => ['"Classic"'],
+                        'thumbnail' => ['"Classic"'],
+                        'swatch_image' => ['"Classic"'],
+                        '_media_image' => ['"Classic"']
+                    ]
                 ],
                 true
             ]
