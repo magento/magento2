@@ -95,6 +95,7 @@ class Generic implements CacheInterface, ResetAfterRequestInterface
             unset($this->cacheData[$path]);
             $this->cacheAdapter->remove($this->prefix . $path);
         }
+        $this->cachePathPurgeQueue = [];
     }
 
     /**
