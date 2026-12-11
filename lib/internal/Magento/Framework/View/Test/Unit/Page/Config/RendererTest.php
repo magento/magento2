@@ -452,6 +452,27 @@ class RendererTest extends TestCase
                     . '<script type="text/javascript" src="url"></script>' . "\n"
                     . '<script type="text/javascript" src="url"></script>' . "\n"
             ],
+            'declared script type' => [
+                ['type' => 'js', 'attributes' => 'type="module"', 'condition' => null],
+                ['type' => 'css', 'attributes' => '', 'condition' => null],
+                '<link rel="stylesheet" type="text/css" media="all" href="no_route_url" />' . "\n"
+                    . '<script type="module" src="url"></script>' . "\n"
+                    . '<script type="module" src="url"></script>' . "\n"
+            ],
+            'declared script type given as an array, upper case' => [
+                ['type' => 'js', 'attributes' => ['TYPE' => 'module'], 'condition' => null],
+                ['type' => 'css', 'attributes' => '', 'condition' => null],
+                '<link rel="stylesheet" type="text/css" media="all" href="no_route_url" />' . "\n"
+                    . '<script TYPE="module" src="url"></script>' . "\n"
+                    . '<script TYPE="module" src="url"></script>' . "\n"
+            ],
+            'attribute ending in type is not a script type' => [
+                ['type' => 'js', 'attributes' => 'data-type="module"', 'condition' => null],
+                ['type' => 'css', 'attributes' => '', 'condition' => null],
+                '<link rel="stylesheet" type="text/css" media="all" href="no_route_url" />' . "\n"
+                    . '<script type="text/javascript" data-type="module" src="url"></script>' . "\n"
+                    . '<script type="text/javascript" data-type="module" src="url"></script>' . "\n"
+            ],
             [
                 ['type' => 'non', 'attributes' => ['attr' => 'value'], 'condition' => null],
                 ['type' => 'ico', 'attributes' => '', 'condition' => null],
