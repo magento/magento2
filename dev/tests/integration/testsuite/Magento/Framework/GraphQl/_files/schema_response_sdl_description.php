@@ -78,6 +78,26 @@ return [
                             'ofType' =>  null
                         ],
                         'defaultValue' =>  null
+                    ],
+                    [
+                        'name' =>  'inStock',
+                        'description' =>  '',
+                        'type' =>  [
+                            'kind' =>  'SCALAR',
+                            'name' =>  'Boolean',
+                            'ofType' =>  null
+                        ],
+                        'defaultValue' =>  'false'
+                    ],
+                    [
+                        'name' =>  'priceType',
+                        'description' =>  '',
+                        'type' =>  [
+                            'kind' =>  'ENUM',
+                            'name' =>  'PriceTypeEnum',
+                            'ofType' =>  null
+                        ],
+                        'defaultValue' =>  'FIXED'
                     ]
                 ],
                 'type' =>  [
