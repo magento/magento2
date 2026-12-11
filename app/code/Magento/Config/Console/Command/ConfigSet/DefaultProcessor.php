@@ -8,6 +8,7 @@ namespace Magento\Config\Console\Command\ConfigSet;
 use Magento\Config\App\Config\Type\System;
 use Magento\Config\Console\Command\ConfigSetCommand;
 use Magento\Config\Model\Config\Factory as ConfigFactory;
+use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Framework\App\Config\ConfigPathResolver;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ObjectManager;
@@ -52,22 +53,30 @@ class DefaultProcessor implements ConfigSetProcessorInterface
     private $configFactory;
 
     /**
+     * @var SettingChecker
+     */
+    private $settingChecker;
+
+    /**
      * @param PreparedValueFactory $preparedValueFactory The factory for prepared value
      * @param DeploymentConfig $deploymentConfig The deployment configuration reader
      * @param ConfigPathResolver $configPathResolver The resolver for configuration paths according to source type
      * @param ConfigFactory|null $configFactory
+     * @param SettingChecker|null $settingChecker
      */
     public function __construct(
         PreparedValueFactory $preparedValueFactory,
         DeploymentConfig $deploymentConfig,
         ConfigPathResolver $configPathResolver,
-        ?ConfigFactory $configFactory = null
+        ?ConfigFactory $configFactory = null,
+        ?SettingChecker $settingChecker = null
     ) {
         $this->preparedValueFactory = $preparedValueFactory;
         $this->deploymentConfig = $deploymentConfig;
         $this->configPathResolver = $configPathResolver;
 
         $this->configFactory = $configFactory ?? ObjectManager::getInstance()->get(ConfigFactory::class);
+        $this->settingChecker = $settingChecker ?? ObjectManager::getInstance()->get(SettingChecker::class);
     }
 
     /**
@@ -113,6 +122,7 @@ class DefaultProcessor implements ConfigSetProcessorInterface
     {
         $scopePath = $this->configPathResolver->resolve($path, $scope, $scopeCode, System::CONFIG_TYPE);
 
-        return $this->deploymentConfig->get($scopePath) !== null;
+        return $this->deploymentConfig->get($scopePath) !== null
+            || $this->settingChecker->isReadOnly($path, $scope, $scopeCode);
     }
 }
