@@ -81,6 +81,30 @@ class QueryParserTest extends TestCase
         $this->assertSame($result1, $result2);
     }
 
+    public function testResetAfterRequestClearsParsedQueries(): void
+    {
+        $parser = new QueryParser(maxNestingDepth: 200);
+        $query = '{ products { items { name } } }';
+
+        $first = $parser->parse($query);
+        $parser->_resetState();
+        $second = $parser->parse($query);
+
+        $this->assertNotSame($first, $second);
+    }
+
+    public function testReloadStateClearsParsedQueries(): void
+    {
+        $parser = new QueryParser(maxNestingDepth: 200);
+        $query = '{ products { items { name } } }';
+
+        $first = $parser->parse($query);
+        $parser->reloadState();
+        $second = $parser->parse($query);
+
+        $this->assertNotSame($first, $second);
+    }
+
     public function testMassivelyNestedQueryDoesNotCrash(): void
     {
         $depth = 3000;
