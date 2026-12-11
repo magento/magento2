@@ -12,9 +12,11 @@ use Magento\Framework\App\State as AppState;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\Session\Config\ConfigInterface;
 use Magento\Framework\Session\SaveHandler;
+use Magento\Framework\Session\SaveHandler\DbTable;
 use Magento\Framework\Session\SaveHandlerFactory;
 use Magento\Framework\Session\SaveHandlerInterface;
 use Magento\Framework\Session\SessionMaxSizeConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -186,5 +188,62 @@ class SaveHandlerTest extends TestCase
             ->willReturn(AppArea::AREA_ADMINHTML);
 
         $this->assertEquals('test_session_data', $this->saveHandler->read('test_session_id'));
+    }
+
+    /**
+     * @return array
+     */
+    public static function validateIdDataProvider(): array
+    {
+        return [
+            'existing session' => ['sessionExists' => true],
+            'unknown session' => ['sessionExists' => false],
+        ];
+    }
+
+    /**
+     * @param bool $sessionExists
+     */
+    #[DataProvider('validateIdDataProvider')]
+    public function testValidateIdDelegatesToAdapter(bool $sessionExists): void
+    {
+        $adapterMock = $this->createMock(DbTable::class);
+        $adapterMock->expects($this->once())
+            ->method('validateId')
+            ->with('test_session_id')
+            ->willReturn($sessionExists);
+        $saveHandlerFactoryMock = $this->createMock(SaveHandlerFactory::class);
+        $saveHandlerFactoryMock->expects($this->once())
+            ->method('create')
+            ->willReturn($adapterMock);
+
+        $saveHandler = new SaveHandler(
+            $saveHandlerFactoryMock,
+            $this->configMock,
+            $this->createMock(LoggerInterface::class),
+            $this->sessionMaxSizeConfigMock,
+            SaveHandlerInterface::DEFAULT_HANDLER,
+            $this->messageManagerMock,
+            $this->appStateMock
+        );
+
+        $this->assertSame($sessionExists, $saveHandler->validateId('test_session_id'));
+    }
+
+    public function testValidateIdAcceptsIdWhenAdapterCannotValidate(): void
+    {
+        $this->saveHandlerAdapterMock->expects($this->never())
+            ->method('read');
+
+        $this->assertTrue($this->saveHandler->validateId('test_session_id'));
+    }
+
+    public function testCreateSidReturnsFreshId(): void
+    {
+        $firstId = $this->saveHandler->create_sid();
+        $secondId = $this->saveHandler->create_sid();
+
+        $this->assertMatchesRegularExpression('/^[a-zA-Z0-9,-]+$/', $firstId);
+        $this->assertNotSame($firstId, $secondId);
     }
 }
