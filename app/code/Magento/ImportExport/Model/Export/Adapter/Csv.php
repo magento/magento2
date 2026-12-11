@@ -97,7 +97,9 @@ class Csv extends AbstractAdapter
     {
         // only temporary file located directly in var folder
         if (strpos($this->_destination, '/') === false) {
-            $this->_directoryHandle->delete($this->_destination);
+            $destination = $this->_destination;
+            $this->_destination = null;
+            $this->_directoryHandle->delete($destination);
         }
     }
 

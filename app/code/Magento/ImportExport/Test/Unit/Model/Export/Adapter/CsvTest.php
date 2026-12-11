@@ -73,6 +73,17 @@ class CsvTest extends TestCase
         unset($writer);
     }
 
+    public function testTemporaryFileIsDeletedOnceAfterExplicitDestruct(): void
+    {
+        $directory = $this->createMock(WriteInterface::class);
+        $file = $this->createMock(Write::class);
+        $directory->expects(self::once())->method('delete')->with('importexport_probe');
+        $writer = $this->createWriter($directory, $file, false, 'importexport_probe');
+
+        $writer->destruct();
+        unset($writer);
+    }
+
     public function testExportFileIsKeptAfterContentsAreRead(): void
     {
         $directory = $this->createMock(WriteInterface::class);
