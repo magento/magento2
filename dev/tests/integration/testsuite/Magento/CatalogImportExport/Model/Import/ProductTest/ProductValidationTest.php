@@ -38,6 +38,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 class ProductValidationTest extends ProductTestBase
 {
     /**
+     * Error code of the warning about columns that the product import does not use
+     */
+    private const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+
+    /**
      * @magentoDataFixture Magento/Catalog/_files/products_with_multiselect_attribute.php
      * @magentoAppIsolation enabled
      */
@@ -514,7 +519,7 @@ class ProductValidationTest extends ProductTestBase
         $errors = $this->createImportModel($pathToFile)->validateData();
 
         $this->assertErrorsCount(0, $errors);
-        $warnings = $errors->getErrorsByCode([ImportProduct::ERROR_UNKNOWN_COLUMNS]);
+        $warnings = $errors->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]);
         $this->assertCount(1, $warnings);
         $this->assertSame(ProcessingError::ERROR_LEVEL_WARNING, $warnings[0]->getErrorLevel());
         $this->assertSame('source_code", "quantity', $warnings[0]->getColumnName());
@@ -529,6 +534,6 @@ class ProductValidationTest extends ProductTestBase
             ->getPath(ComponentRegistrar::MODULE, 'Magento_ImportExport') . '/Files/Sample/catalog_product.csv';
         $errors = $this->createImportModel($sampleFile)->validateData();
 
-        $this->assertSame([], $errors->getErrorsByCode([ImportProduct::ERROR_UNKNOWN_COLUMNS]));
+        $this->assertSame([], $errors->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
     }
 }

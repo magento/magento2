@@ -170,7 +170,12 @@ class Product extends AbstractEntity
     /**
      * Error code for header columns that the product import does not use.
      */
-    public const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+    private const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+
+    /**
+     * Prefix of columns with "Use Config Settings" flags of product attributes.
+     */
+    private const USE_CONFIG_COLUMN_PREFIX = 'use_config_';
 
     /**
      * Inventory use config label.
@@ -3229,23 +3234,59 @@ class Product extends AbstractEntity
      */
     private function isColumnKnown(string $columnName): bool
     {
-        if ($this->isAttributeParticular($columnName)
+        return $this->isSpecialColumn($columnName)
+            || $this->isImageColumn($columnName)
+            || $this->isProductTypeColumn($columnName)
+            || $this->retrieveAttributeByCode($columnName);
+    }
+
+    /**
+     * Check whether the column is a special, mapped, stock or registered additional column
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isSpecialColumn(string $columnName): bool
+    {
+        return $this->isAttributeParticular($columnName)
             || in_array($columnName, $this->_permanentAttributes, true)
             || in_array($columnName, $this->additionalColumns, true)
             || isset($this->_fieldsMap[$columnName])
             || in_array($columnName, $this->_fieldsMap, true)
             || array_key_exists($columnName, $this->defaultStockData)
-            || in_array($columnName, $this->_imagesArrayKeys, true)
-        ) {
-            return true;
+            || str_starts_with($columnName, self::USE_CONFIG_COLUMN_PREFIX);
+    }
+
+    /**
+     * Check whether the column is an image or image label column
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isImageColumn(string $columnName): bool
+    {
+        if (str_ends_with($columnName, '_label')) {
+            $columnName = substr($columnName, 0, -strlen('_label'));
         }
-        foreach ($this->_imagesArrayKeys as $imageColumn) {
-            if ($columnName === $imageColumn . '_label') {
+
+        return in_array($columnName, $this->_imagesArrayKeys, true);
+    }
+
+    /**
+     * Check whether the column belongs to a registered product type, e.g. "bundle_price_type" for "bundle"
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isProductTypeColumn(string $columnName): bool
+    {
+        foreach (array_keys($this->_productTypeModels) as $productType) {
+            if (str_starts_with($columnName, $productType . '_')) {
                 return true;
             }
         }
 
-        return (bool)$this->retrieveAttributeByCode($columnName);
+        return false;
     }
 
     /**

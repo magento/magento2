@@ -86,6 +86,11 @@ use Psr\Log\LoggerInterface;
  */
 class ProductTest extends AbstractImportTestCase
 {
+    /**
+     * Error code of the warning about columns that the product import does not use
+     */
+    private const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+
     private const MEDIA_DIRECTORY = 'media/import';
 
     private const ENTITY_TYPE_ID = 1;
@@ -1381,7 +1386,7 @@ class ProductTest extends AbstractImportTestCase
 
         $errorAggregator = $this->importProduct->validateData();
 
-        $warnings = $errorAggregator->getErrorsByCode([Product::ERROR_UNKNOWN_COLUMNS]);
+        $warnings = $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]);
         $this->assertCount(1, $warnings);
         $this->assertSame(ProcessingError::ERROR_LEVEL_WARNING, $warnings[0]->getErrorLevel());
         $this->assertSame('source_code", "quantity', $warnings[0]->getColumnName());
@@ -1430,7 +1435,59 @@ class ProductTest extends AbstractImportTestCase
 
         $errorAggregator = $importProduct->validateData();
 
-        $this->assertSame([], $errorAggregator->getErrorsByCode([Product::ERROR_UNKNOWN_COLUMNS]));
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * Product type modules (including ones outside this repository) prefix their columns with the type code.
+     *
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutColumnsOfRegisteredProductTypes(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->setPropertyValue(
+            $this->importProduct,
+            '_productTypeModels',
+            ['simple' => $this->createMock(AbstractType::class), 'giftcard' => $this->createMock(AbstractType::class)]
+        );
+        $this->importProduct->setSource($this->createSourceMock(['sku', 'giftcard_amount', 'giftcard_lifetime']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * @return void
+     */
+    public function testValidateDataWarnsAboutColumnsOfProductTypesThatAreNotRegistered(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->importProduct->setSource($this->createSourceMock(['sku', 'giftcard_amount']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $warnings = $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]);
+        $this->assertCount(1, $warnings);
+        $this->assertSame('giftcard_amount', $warnings[0]->getColumnName());
+    }
+
+    /**
+     * "Use config" flags are exported for attributes of all product types, e.g. use_config_lifetime.
+     *
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutUseConfigColumns(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->importProduct->setSource(
+            $this->createSourceMock(['sku', 'use_config_is_redeemable', 'use_config_email_template'])
+        );
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
     }
 
     /**
@@ -1444,7 +1501,7 @@ class ProductTest extends AbstractImportTestCase
 
         $errorAggregator = $this->importProduct->validateData();
 
-        $this->assertSame([], $errorAggregator->getErrorsByCode([Product::ERROR_UNKNOWN_COLUMNS]));
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
     }
 
     /**
