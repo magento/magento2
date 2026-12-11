@@ -583,9 +583,13 @@ class IndexBuilder
         $backupTable = $this->connection->getTableName($tableName . '_bak' . $this->getRandomSuffix());
         $temporaryTable = $this->connection->getTableName($tableName . '_tmp' . $this->getRandomSuffix());
 
-        //#1. Create clone of the original table
-        $this->connection->createTable(
-            $this->connection->createTableByDdl($tableName, $temporaryTable)
+        //#1. Create an exact structural clone of the original table (same index names, comments, defaults)
+        $this->connection->query(
+            sprintf(
+                'CREATE TABLE %s LIKE %s',
+                $this->connection->quoteIdentifier($temporaryTable),
+                $this->connection->quoteIdentifier($tableName)
+            )
         );
 
         //#2. Fill the temporary table with rows NOT to be deleted
