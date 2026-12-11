@@ -20,6 +20,7 @@ use Magento\Framework\Api\ImageContentValidatorInterface;
 use Magento\Framework\Api\ImageProcessorInterface;
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchCriteriaInterface;
+use Magento\Framework\Api\SortOrder;
 use Magento\Framework\DB\Adapter\ConnectionException;
 use Magento\Framework\DB\Adapter\DeadlockException;
 use Magento\Framework\DB\Adapter\LockWaitException;
@@ -46,6 +47,11 @@ use Magento\Catalog\Api\Data\EavAttributeInterface;
  */
 class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterface, ResetAfterRequestInterface
 {
+    /**
+     * Alias of the joined price attribute; "price" itself is sorted by the price index in a store view
+     */
+    private const PRICE_SORT_ALIAS = 'price_sort';
+
     /**
      * @var \Magento\Catalog\Api\ProductCustomOptionRepositoryInterface
      */
@@ -714,7 +720,7 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
         $collection->joinAttribute('visibility', 'catalog_product/visibility', 'entity_id', null, 'inner');
         $this->joinPositionField($collection, $searchCriteria);
 
-        $this->collectionProcessor->process($searchCriteria, $collection);
+        $this->collectionProcessor->process($this->applyPriceSortOrders($collection, $searchCriteria), $collection);
 
         $collection->load();
 
@@ -941,6 +947,46 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
                 $e
             );
         }
+    }
+
+    /**
+     * Sort by the price attribute when the search criteria sort by price.
+     *
+     * The collection sorts "price" by the price index in a store view, which drops products without an index row
+     * (disabled, out of stock, not in the website). The price is joined under its own alias and the criteria for
+     * the collection processor sort by that alias instead. The flat catalog keeps its own price column sort.
+     *
+     * @param Collection $collection
+     * @param SearchCriteriaInterface $searchCriteria
+     * @return SearchCriteriaInterface
+     */
+    private function applyPriceSortOrders(
+        Collection $collection,
+        SearchCriteriaInterface $searchCriteria
+    ): SearchCriteriaInterface {
+        $sortOrders = $searchCriteria->getSortOrders() ?: [];
+        $sortsByPrice = array_filter(
+            $sortOrders,
+            fn (SortOrder $sortOrder) => $sortOrder->getField() === ProductAttributeInterface::CODE_PRICE
+        );
+        if (empty($sortsByPrice) || $collection->isEnabledFlat()) {
+            return $searchCriteria;
+        }
+
+        $collection->joinAttribute(
+            self::PRICE_SORT_ALIAS,
+            'catalog_product/' . ProductAttributeInterface::CODE_PRICE,
+            'entity_id',
+            null,
+            'left'
+        );
+        foreach ($sortsByPrice as $key => $sortOrder) {
+            $sortOrders[$key] = (clone $sortOrder)->setField(self::PRICE_SORT_ALIAS);
+        }
+        $processorCriteria = clone $searchCriteria;
+        $processorCriteria->setSortOrders($sortOrders);
+
+        return $processorCriteria;
     }
 
     /**
