@@ -18,5 +18,5 @@ $_gridPopupBlock->setRowClickCallback('function(){}');
     <div data-role="add-product-dialog" class="no-display">
         <?= $block->getChildBlock('catalog.product.group.grid.popup.container')->getChildHtml('grid') ?>
     </div>
-    <button type="button" data-role="add-product">Add Products to Group</button>
+    <button type="button" data-role="add-product"><?= $block->escapeHtml(__('Add Products to Group')) ?></button>
 </div>
