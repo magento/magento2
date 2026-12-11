@@ -214,4 +214,38 @@ class LockEnvProcessorTest extends TestCase
 
         $this->model->process($path, $value, ScopeConfigInterface::SCOPE_TYPE_DEFAULT, null);
     }
+
+    public function testProcessJoinsArrayValueLikeTheDatabaseSave(): void
+    {
+        $path = 'twofactorauth/general/force_providers';
+
+        $this->preparedValueFactory->expects($this->once())
+            ->method('create')
+            ->willReturn($this->valueMock);
+        $this->configPathResolver->expects($this->once())
+            ->method('resolve')
+            ->willReturn('system/default/twofactorauth/general/force_providers');
+        $this->valueMock->expects($this->once())
+            ->method('getValue')
+            ->willReturn(['google', 'authy']);
+        $this->valueMock->expects($this->once())
+            ->method('setValue')
+            ->with('google,authy');
+        $this->arrayManagerMock->expects($this->once())
+            ->method('set')
+            ->with('system/default/twofactorauth/general/force_providers', [], 'google,authy')
+            ->willReturn(['system' => ['default' => ['twofactorauth' => ['general' => [
+                'force_providers' => 'google,authy'
+            ]]]]]);
+        $this->deploymentConfigWriterMock->expects($this->once())
+            ->method('saveConfig')
+            ->with(
+                [ConfigFilePool::APP_ENV => ['system' => ['default' => ['twofactorauth' => ['general' => [
+                    'force_providers' => 'google,authy'
+                ]]]]]],
+                false
+            );
+
+        $this->model->process($path, 'google,authy', ScopeConfigInterface::SCOPE_TYPE_DEFAULT, null);
+    }
 }
