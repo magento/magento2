@@ -34,6 +34,11 @@ class SearchCriteriaBuilder extends AbstractSimpleObjectBuilder
     private $filters = [];
 
     /**
+     * @var bool
+     */
+    private $hasSortOrder = false;
+
+    /**
      * @param ObjectFactory $objectFactory
      * @param FilterGroupBuilder $filterGroupBuilder
      * @param SortOrderBuilder $sortOrderBuilder
@@ -60,7 +65,8 @@ class SearchCriteriaBuilder extends AbstractSimpleObjectBuilder
                 ->addFilter($filter)
                 ->create();
         }
-        $this->data[SearchCriteria::SORT_ORDERS] = [$this->sortOrderBuilder->create()];
+        $this->data[SearchCriteria::SORT_ORDERS] = $this->hasSortOrder ? [$this->sortOrderBuilder->create()] : [];
+        $this->hasSortOrder = false;
         return parent::create();
     }
 
@@ -77,6 +83,8 @@ class SearchCriteriaBuilder extends AbstractSimpleObjectBuilder
     }
 
     /**
+     * Add sort order
+     *
      * @param string $field
      * @param string $direction
      * @return $this
@@ -85,6 +93,7 @@ class SearchCriteriaBuilder extends AbstractSimpleObjectBuilder
     {
         $this->sortOrderBuilder->setDirection($direction)
             ->setField($field);
+        $this->hasSortOrder = true;
         return $this;
     }
 
