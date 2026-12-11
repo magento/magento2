@@ -166,6 +166,19 @@ class CurlTest extends TestCase
                     [CURLOPT_HTTPHEADER, ['Content-Type: application/json']],
                 ]
             ],
+            'QUERY method sends the body' => [
+                'QUERY',
+                'http://example.com',
+                '1.1',
+                ['Content-Type' => 'application/json'],
+                '{"key": "value"}',
+                [
+                    [CURLOPT_CUSTOMREQUEST, 'QUERY'],
+                    [CURLOPT_POSTFIELDS, '{"key": "value"}'],
+                    [CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1],
+                    [CURLOPT_HTTPHEADER, ['Content-Type: application/json']],
+                ]
+            ],
         ];
     }
 
