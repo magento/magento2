@@ -876,3 +876,7 @@ Details,Details
 "Invalid quote path.","Invalid quote path."
 "Invalid order path.","Invalid order path."
 "A category cannot be assigned to one of its own descendants.","A category cannot be assigned to one of its own descendants."
+"Page Number Past the Last Page","Page Number Past the Last Page"
+"Response to a category or search results page requested with a page number past the last page.","Response to a category or search results page requested with a page number past the last page."
+"Redirect to the Last Page (301)","Redirect to the Last Page (301)"
+"Gone (410)","Gone (410)"

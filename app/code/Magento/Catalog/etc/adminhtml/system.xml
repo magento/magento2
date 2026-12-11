@@ -136,6 +136,11 @@
                     <label>Use Canonical Link Meta Tag For Products</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
+                <field id="out_of_range_page_action" translate="label comment" type="select" sortOrder="11" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Page Number Past the Last Page</label>
+                    <comment>Response to a category or search results page requested with a page number past the last page.</comment>
+                    <source_model>Magento\Catalog\Model\Config\Source\OutOfRangePageAction</source_model>
+                </field>
             </group>
             <group id="price" translate="label" type="text" sortOrder="400" showInDefault="1">
                 <label>Price</label>
