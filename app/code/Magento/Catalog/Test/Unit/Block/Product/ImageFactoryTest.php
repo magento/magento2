@@ -16,6 +16,8 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Image\ParamsBuilder;
 use Magento\Catalog\Model\View\Asset\Image as ViewAssetImage;
 use Magento\Catalog\Model\View\Asset\ImageFactory as ViewAssetImageFactory;
+use Magento\Catalog\Model\View\Asset\Placeholder;
+use Magento\Catalog\Model\View\Asset\PlaceholderFactory;
 use Magento\Framework\Config\View;
 use Magento\Framework\ObjectManager\ObjectManager;
 use Magento\Framework\View\ConfigInterface;
@@ -51,12 +53,18 @@ class ImageFactoryTest extends TestCase
      */
     private ScopeConfigInterface $scopeConfig;
 
+    /**
+     * @var PlaceholderFactory|MockObject
+     */
+    private $viewAssetPlaceholderFactory;
+
     protected function setUp(): void
     {
         $this->viewConfig = $this->createMock(View::class);
         $configInterface = $this->createMock(ConfigInterface::class);
         $configInterface->method('getViewConfig')->willReturn($this->viewConfig);
         $this->viewAssetImageFactory = $this->createMock(ViewAssetImageFactory::class);
+        $this->viewAssetPlaceholderFactory = $this->createMock(PlaceholderFactory::class);
         $this->paramsBuilder = $this->createMock(ParamsBuilder::class);
         $this->objectManager = $this->createMock(ObjectManager::class);
         $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
@@ -67,6 +75,7 @@ class ImageFactoryTest extends TestCase
                 'objectManager' => $this->objectManager,
                 'presentationConfig' => $configInterface,
                 'viewAssetImageFactory' => $this->viewAssetImageFactory,
+                'viewAssetPlaceholderFactory' => $this->viewAssetPlaceholderFactory,
                 'imageParamsBuilder' => $this->paramsBuilder,
                 'scopeConfig' => $this->scopeConfig
             ]
@@ -98,9 +107,76 @@ class ImageFactoryTest extends TestCase
             ->method('create')
             ->with(Image::class, $expected)
             ->willReturn($imageBlock);
-        $this->scopeConfig->expects(self::once())->method('isSetFlag')->with(Store::XML_PATH_STORE_IN_URL);
+        $this->scopeConfig->expects(self::once())
+            ->method('isSetFlag')
+            ->with(Store::XML_PATH_STORE_IN_URL)
+            ->willReturn(true);
+        $product->expects(self::never())->method('getStore');
         $actual = $this->model->create($product, 'image_id', $data['custom_attributes']);
         self::assertInstanceOf(Image::class, $actual);
+    }
+
+    /**
+     * Placeholder image URL must keep the store parameter only when store codes are added to URLs
+     *
+     * @param string|null $imagePath
+     * @param bool $isStoreCodeInUrl
+     * @param string $expectedUrl
+     * @return void
+     */
+    #[DataProvider('createPlaceholderDataProvider')]
+    public function testCreatePlaceholder(?string $imagePath, bool $isStoreCodeInUrl, string $expectedUrl): void
+    {
+        $data = self::getTestDataWithoutAttributes();
+        $expected = $data['expected'];
+        $expected['data']['image_url'] = $expectedUrl;
+
+        $store = $this->createMock(Store::class);
+        $store->method('getCode')->willReturn('second_store');
+        $product = $this->createMock(Product::class);
+        $product->method('getName')->willReturn($data['data']['product']['name']);
+        $product->method('getData')->willReturnOnConsecutiveCalls(
+            $imagePath,
+            $data['data']['product']['image_type_label']
+        );
+        $product->expects($isStoreCodeInUrl ? self::once() : self::never())
+            ->method('getStore')
+            ->willReturn($store);
+
+        $this->viewConfig->method('getMediaAttributes')->willReturn($data['data']['viewImageConfig']);
+        $this->paramsBuilder->method('build')->willReturn($data['data']['imageParamsBuilder']);
+
+        $placeholder = $this->createMock(Placeholder::class);
+        $placeholder->method('getUrl')->willReturn('placeholder_url');
+        $this->viewAssetPlaceholderFactory->expects(self::once())
+            ->method('create')
+            ->with(['type' => 'image_type'])
+            ->willReturn($placeholder);
+        $this->viewAssetImageFactory->expects(self::never())->method('create');
+
+        $this->scopeConfig->expects(self::once())
+            ->method('isSetFlag')
+            ->with(Store::XML_PATH_STORE_IN_URL)
+            ->willReturn($isStoreCodeInUrl);
+        $this->objectManager->expects(self::once())
+            ->method('create')
+            ->with(Image::class, $expected)
+            ->willReturn($this->createMock(Image::class));
+
+        self::assertInstanceOf(Image::class, $this->model->create($product, 'image_id'));
+    }
+
+    /**
+     * @return array
+     */
+    public static function createPlaceholderDataProvider(): array
+    {
+        return [
+            'no image, store code in URL' => [null, true, 'placeholder_url?___store=second_store'],
+            'no_selection, store code in URL' => ['no_selection', true, 'placeholder_url?___store=second_store'],
+            'no image, store code not in URL' => [null, false, 'placeholder_url'],
+            'no_selection, store code not in URL' => ['no_selection', false, 'placeholder_url'],
+        ];
     }
 
     /**
