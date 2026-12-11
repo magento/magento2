@@ -476,10 +476,10 @@ Manage,Manage
 "Enable In-Context Checkout Experience","Enable In-Context Checkout Experience"
 "
                     See PayPal Feature Support details and list of supported regions
-                    <a href=""https://developer.paypal.com/docs/classic/express-checkout/in-context/"" target=""_blank"">here</a>.
+                    <a href=""https://experienceleague.adobe.com/en/docs/commerce-admin/stores-sales/payments/paypal/paypal-express-checkout#in-context-checkout"" target=""_blank"">here</a>.
                 ","
                     See PayPal Feature Support details and list of supported regions
-                    <a href=""https://developer.paypal.com/docs/classic/express-checkout/in-context/"" target=""_blank"">here</a>.
+                    <a href=""https://experienceleague.adobe.com/en/docs/commerce-admin/stores-sales/payments/paypal/paypal-express-checkout#in-context-checkout"" target=""_blank"">here</a>.
                 "
 "Merchant Account ID","Merchant Account ID"
 "Enable PayPal Credit","Enable PayPal Credit"
