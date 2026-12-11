@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Default values of field arguments, as the SDL reader stores them in the GraphQL config
+ * Default values of field arguments, given as the PHP values that the GraphQL config holds for them
  */
 class InputMapperTest extends TestCase
 {
@@ -64,6 +64,7 @@ class InputMapperTest extends TestCase
             'String empty' => ['String', '', ''],
             'String zero' => ['String', '0', '0'],
             'String x' => ['String', 'x', 'x'],
+            'ID zero' => ['ID', '0', '0'],
             'Enum value' => ['TestStatus', 'DRAFT', 'DRAFT'],
         ];
     }

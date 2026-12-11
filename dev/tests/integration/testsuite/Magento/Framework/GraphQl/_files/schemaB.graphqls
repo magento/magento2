@@ -7,7 +7,9 @@ type Query {
     filter: ProductFilterInput,
     pageSize: Int,
     currentPage: Int,
-    sort: ProductSortInput
+    sort: ProductSortInput,
+    inStock: Boolean = false,
+    priceType: PriceTypeEnum = FIXED
     ): Products
     @resolver(class: "Magento\\CatalogGraphQl\\Model\\Resolver\\Products")
     @doc(description: "comment for products fields")
