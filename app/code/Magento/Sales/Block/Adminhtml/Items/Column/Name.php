@@ -50,7 +50,7 @@ class Name extends \Magento\Sales\Block\Adminhtml\Items\Column\DefaultColumn
      * @param string $value
      * @param int $length
      * @param string $etc
-     * @param string &$remainder
+     * @param string $remainder
      * @param bool $breakWords
      * @return string
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
@@ -67,11 +67,14 @@ class Name extends \Magento\Sales\Block\Adminhtml\Items\Column\DefaultColumn
     /**
      * Add line breaks and truncate value
      *
-     * @param string $value
+     * @param string|null $value
      * @return array
      */
     public function getFormattedOption($value)
     {
+        if (!isset($value)) {
+            $value = '';
+        }
         $remainder = '';
         $this->truncateString($value, 55, '', $remainder);
         $result = [
