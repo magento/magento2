@@ -15,6 +15,9 @@ use Magento\Framework\Translate\InlineInterface;
 
 /**
  * Observer for adding CSP policy for inline translation
+ *
+ * @deprecated Moved to Magento_Csp so that the checkout works when Magento_Csp is disabled.
+ * @see \Magento\Csp\Observer\CheckoutInlineTranslationPolicy
  */
 class CspPolicyObserver implements ObserverInterface
 {
