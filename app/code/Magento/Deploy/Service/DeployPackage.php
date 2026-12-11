@@ -212,12 +212,94 @@ class DeployPackage
         return $parentPackage
             && $file->getOrigPackage() !== $package
             && (
-                $file->getArea() !== $package->getArea()
-                || $file->getTheme() !== $package->getTheme()
-                || $file->getLocale() !== $package->getLocale()
+                !$this->isBoundToPackage($file, $package)
+                || $this->isSiblingLocalePackage($parentPackage, $package)
             )
-            && $file->getOrigPackage() === $parentPackage
+            && $this->checkIfInheritedFromSameSource($file, $package, $parentPackage)
             && $this->deployStaticFile->readFile($file->getDeployedFileId(), $parentPackage->getPath());
+    }
+
+    /**
+     * Check if parent package holds the very same file, inherited from the same package and not overridden there
+     *
+     * A parent package of another theme compiles the file in its own theme context, so only a package
+     * of the same area and theme qualifies when the file does not originate from the parent package itself.
+     * A file bound to the package by a pre-processor is compiled in the package context, which matches
+     * the context of the same file in a package of the same theme in another locale.
+     *
+     * @param PackageFile $file
+     * @param Package $package
+     * @param Package $parentPackage
+     * @return bool
+     */
+    private function checkIfInheritedFromSameSource(PackageFile $file, Package $package, Package $parentPackage)
+    {
+        if ($file->getOrigPackage() === $parentPackage) {
+            return true;
+        }
+
+        if ($parentPackage->getArea() !== $package->getArea() || $parentPackage->getTheme() !== $package->getTheme()) {
+            return false;
+        }
+
+        $parentFile = $parentPackage->getFile($file->getFileId());
+        if (!$parentFile instanceof PackageFile || $parentFile->getOrigPackage() !== $file->getOrigPackage()) {
+            return false;
+        }
+
+        if ($this->isBoundToPackage($file, $package)) {
+            return $this->isBoundToPackage($parentFile, $parentPackage)
+                || $parentFile->getLocale() !== $parentPackage->getLocale();
+        }
+
+        return $this->hasSameContext($parentFile, $file);
+    }
+
+    /**
+     * Check if both files are bound to the same area, theme and locale
+     *
+     * @param PackageFile $file
+     * @param PackageFile $otherFile
+     * @return bool
+     */
+    private function hasSameContext(PackageFile $file, PackageFile $otherFile): bool
+    {
+        return $file->getArea() === $otherFile->getArea()
+            && $file->getTheme() === $otherFile->getTheme()
+            && $file->getLocale() === $otherFile->getLocale();
+    }
+
+    /**
+     * Check if file is bound to the area, theme and locale of the package
+     *
+     * @param PackageFile $file
+     * @param Package $package
+     * @return bool
+     */
+    private function isBoundToPackage(PackageFile $file, Package $package): bool
+    {
+        return $file->getArea() === $package->getArea()
+            && $file->getTheme() === $package->getTheme()
+            && $file->getLocale() === $package->getLocale();
+    }
+
+    /**
+     * Check if parent package is a package of the same area and theme in another, non-default locale
+     *
+     * Outside production mode, compilation publishes related files and source maps of the package locale,
+     * so a file compiled for another locale cannot be reused there.
+     *
+     * @param Package $parentPackage
+     * @param Package $package
+     * @return bool
+     */
+    private function isSiblingLocalePackage(Package $parentPackage, Package $package): bool
+    {
+        return $this->appState->getMode() === AppState::MODE_PRODUCTION
+            && $parentPackage->getArea() === $package->getArea()
+            && $parentPackage->getTheme() === $package->getTheme()
+            && $parentPackage->getLocale() !== $package->getLocale()
+            && $parentPackage->getLocale() !== Package::BASE_LOCALE;
     }
 
     /**
