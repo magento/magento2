@@ -400,4 +400,60 @@ QUERY;
         self::assertArrayHasKey('message', $output['errors'][0]);
         self::assertEquals('Mutation requests allowed only for POST requests', $output['errors'][0]['message']);
     }
+
+    public function testDispatchQueryMethod(): void
+    {
+        $query = <<<QUERY
+{
+    products(filter: {sku: {eq: "simple1"}}) {
+        items {
+            sku
+        }
+    }
+}
+QUERY;
+
+        $this->request->setPathInfo('/graphql');
+        $this->request->setMethod('QUERY');
+        $this->request->setContent(json_encode(['query' => $query]));
+        $headers = $this->objectManager->create(\Laminas\Http\Headers::class)
+            ->addHeaders(['Content-Type' => 'application/json']);
+        $this->request->setHeaders($headers);
+        $response = $this->graphql->dispatch($this->request);
+        self::assertEquals(200, $response->getStatusCode());
+        $output = $this->jsonSerializer->unserialize($response->getContent());
+        self::assertArrayNotHasKey('errors', $output);
+        self::assertEquals('simple1', $output['data']['products']['items'][0]['sku']);
+    }
+
+    public function testDispatchQueryMethodWithWrongContentType(): void
+    {
+        $this->request->setPathInfo('/graphql');
+        $this->request->setMethod('QUERY');
+        $this->request->setContent(json_encode(['query' => '{ storeConfig { store_code } }']));
+        $response = $this->graphql->dispatch($this->request);
+        self::assertEquals(415, $response->getStatusCode());
+        $output = $this->jsonSerializer->unserialize($response->getContent());
+        self::assertEquals('Request content type must be application/json', $output['errors'][0]['message']);
+    }
+
+    public function testDispatchQueryMethodWithMutation(): void
+    {
+        $query = <<<QUERY
+mutation {
+    createEmptyCart
+}
+QUERY;
+
+        $this->request->setPathInfo('/graphql');
+        $this->request->setMethod('QUERY');
+        $this->request->setContent(json_encode(['query' => $query]));
+        $headers = $this->objectManager->create(\Laminas\Http\Headers::class)
+            ->addHeaders(['Content-Type' => 'application/json']);
+        $this->request->setHeaders($headers);
+        $response = $this->graphql->dispatch($this->request);
+        self::assertEquals(405, $response->getStatusCode());
+        $output = $this->jsonSerializer->unserialize($response->getContent());
+        self::assertEquals('Mutation requests allowed only for POST requests', $output['errors'][0]['message']);
+    }
 }

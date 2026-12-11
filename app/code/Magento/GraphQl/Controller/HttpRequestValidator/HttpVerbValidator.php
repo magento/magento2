@@ -16,6 +16,7 @@ use Magento\Framework\App\Request\Http;
 use Magento\Framework\GraphQl\Exception\MethodNotAllowedException;
 use Magento\Framework\GraphQl\Query\QueryParser;
 use Magento\Framework\Phrase;
+use Magento\Framework\Serialize\Serializer\Json;
 use Magento\GraphQl\Controller\HttpRequestValidatorInterface;
 
 /**
@@ -29,11 +30,18 @@ class HttpVerbValidator implements HttpRequestValidatorInterface
     private $queryParser;
 
     /**
-     * @param QueryParser|null $queryParser
+     * @var Json
      */
-    public function __construct(?QueryParser $queryParser = null)
+    private $json;
+
+    /**
+     * @param QueryParser|null $queryParser
+     * @param Json|null $json
+     */
+    public function __construct(?QueryParser $queryParser = null, ?Json $json = null)
     {
         $this->queryParser = $queryParser ?: ObjectManager::getInstance()->get(QueryParser::class);
+        $this->json = $json ?: ObjectManager::getInstance()->get(Json::class);
     }
 
     /**
@@ -47,7 +55,7 @@ class HttpVerbValidator implements HttpRequestValidatorInterface
     {
         /** @var Http $request */
         if (false === $request->isPost()) {
-            $query = $request->getParam('query', '');
+            $query = $this->getQuery($request);
             if (!empty($query)) {
                 $operationType = '';
                 $parsedQuery = $this->queryParser->parse($query);
@@ -69,5 +77,26 @@ class HttpVerbValidator implements HttpRequestValidatorInterface
                 }
             }
         }
+    }
+
+    /**
+     * Read the GraphQL document from the query string, or from the JSON body of a QUERY request
+     *
+     * @param Http $request
+     * @return string
+     */
+    private function getQuery(Http $request): string
+    {
+        if ($request->getMethod() !== 'QUERY') {
+            return (string)$request->getParam('query', '');
+        }
+
+        try {
+            $data = $this->json->unserialize((string)$request->getContent());
+        } catch (\InvalidArgumentException) {
+            return '';
+        }
+
+        return is_array($data) && is_string($data['query'] ?? null) ? $data['query'] : '';
     }
 }
