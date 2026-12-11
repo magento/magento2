@@ -105,6 +105,10 @@ class InputObjectType implements TypeMetaReaderInterface
                 $result['description'] = $this->docReader->read($fieldMeta->astNode->directives);
         }
 
+        if ($fieldMeta->defaultValue !== null) {
+            $result['defaultValue'] = $fieldMeta->defaultValue;
+        }
+
         return $result;
     }
 }
