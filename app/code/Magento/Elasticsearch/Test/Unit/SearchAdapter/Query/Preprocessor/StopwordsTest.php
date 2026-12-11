@@ -148,6 +148,7 @@ class StopwordsTest extends TestCase
             ]);
         $this->configCache->expects($this->once())
             ->method('load')
+            ->with(Stopwords::CACHE_ID . '_default.csv')
             ->willReturn(false);
 
         $read->expects($this->once())
@@ -161,7 +162,7 @@ class StopwordsTest extends TestCase
             ->method('save')
             ->with(
                 $serializedStopWords,
-                Stopwords::CACHE_ID
+                Stopwords::CACHE_ID . '_default.csv'
             );
 
         $this->assertEquals(
@@ -205,6 +206,7 @@ class StopwordsTest extends TestCase
             ]);
         $this->configCache->expects($this->once())
             ->method('load')
+            ->with(Stopwords::CACHE_ID . '_default.csv')
             ->willReturn($serializedStopWords);
         $this->serializerMock->expects($this->once())
             ->method('unserialize')
@@ -214,6 +216,56 @@ class StopwordsTest extends TestCase
         $this->assertEquals(
             'test query',
             $this->model->process('the test of a query')
+        );
+    }
+
+    /**
+     * Test process() uses a cache id built from the locale stopwords file name
+     */
+    public function testProcessUsesLocaleSpecificCacheId()
+    {
+        $this->esConfig->expects($this->once())
+            ->method('getStopwordsInfo')
+            ->willReturn([
+                'default' => 'stopwords.csv',
+                'de_DE' => 'stopwords_de_DE.csv',
+            ]);
+        $storeInterface = $this->createMock(StoreInterface::class);
+        $this->storeManager->expects($this->once())
+            ->method('getStore')
+            ->willReturn($storeInterface);
+        $storeInterface->expects($this->once())
+            ->method('getId')
+            ->willReturn(2);
+        $this->localeResolver->expects($this->once())
+            ->method('getLocale')
+            ->willReturn('de_DE');
+
+        $read = $this->getMockBuilder(Read::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $this->readFactory->expects($this->once())
+            ->method('create')
+            ->willReturn($read);
+        $read->expects($this->once())
+            ->method('stat')
+            ->willReturn([
+                'mtime' => 0,
+            ]);
+        $this->configCache->expects($this->once())
+            ->method('load')
+            ->with(Stopwords::CACHE_ID . '_stopwords_de_DE.csv')
+            ->willReturn('serialized de');
+        $this->serializerMock->expects($this->once())
+            ->method('unserialize')
+            ->with('serialized de')
+            ->willReturn(['der', 'die', 'das']);
+        $this->configCache->expects($this->never())
+            ->method('save');
+
+        $this->assertEquals(
+            'yellow',
+            $this->model->process('der yellow')
         );
     }
 }

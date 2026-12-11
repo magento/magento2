@@ -143,17 +143,18 @@ class Stopwords implements PreprocessorInterface
     protected function getStopwordsList()
     {
         $filename = $this->getStopwordsFile();
+        $cacheId = self::CACHE_ID . '_' . $filename;
         $fileDir = $this->moduleDirReader->getModuleDir(Dir::MODULE_ETC_DIR, $this->stopwordsModule)
             . '/' . $this->stopwordsDirectory;
         $source = $this->readFactory->create($fileDir);
         $fileStats = $source->stat($filename);
         if (((time() - $fileStats['mtime']) > self::STOPWORDS_FILE_MODIFICATION_TIME_GAP)
-            && ($cachedValue = $this->configCache->load(self::CACHE_ID))) {
+            && ($cachedValue = $this->configCache->load($cacheId))) {
             $stopwords = $this->serializer->unserialize($cachedValue);
         } else {
             $fileContent = $source->readFile($filename);
             $stopwords = explode("\n", $fileContent);
-            $this->configCache->save($this->serializer->serialize($stopwords), self::CACHE_ID);
+            $this->configCache->save($this->serializer->serialize($stopwords), $cacheId);
         }
         return $stopwords;
     }
