@@ -552,6 +552,11 @@
                 <item name="total_refunded" xsi:type="string">sales_order.total_refunded</item>
             </argument>
             <argument name="notSyncedDataProvider" xsi:type="object">Magento\Sales\Model\ResourceModel\Provider\NotSyncedOrderDataProvider</argument>
+            <argument name="dependentGrids" xsi:type="array">
+                <item name="invoice_grid" xsi:type="object">Magento\Sales\Model\ResourceModel\Order\Invoice\Grid</item>
+                <item name="shipment_grid" xsi:type="object">ShipmentGridAggregator</item>
+                <item name="creditmemo_grid" xsi:type="object">CreditmemoGridAggregator</item>
+            </argument>
         </arguments>
     </virtualType>
     <virtualType name="ShipmentGridAggregator" type="Magento\Sales\Model\ResourceModel\Grid">
