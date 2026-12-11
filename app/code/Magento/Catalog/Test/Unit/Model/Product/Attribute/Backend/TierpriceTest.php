@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Catalog\Test\Unit\Model\Product\Attribute\Backend;
 
 use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\Backend\Tierprice;
 use Magento\Customer\Api\Data\GroupInterface;
 use Magento\Customer\Api\GroupManagementInterface;
@@ -16,6 +17,7 @@ use Magento\Framework\Locale\FormatInterface;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Model\StoreManagerInterface;
+use Magento\Store\Model\Website;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -244,5 +246,39 @@ class TierpriceTest extends TestCase
                 }
             });
         $this->tierprice->setPriceData($object, $tierPrices);
+    }
+
+    public function testPreparePriceDataWithoutPricesDoesNotLoadCurrencyRates(): void
+    {
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects($this->never())->method('getWebsites');
+
+        $this->assertSame([], $this->createTierprice($storeManager)->preparePriceData([], 'simple', 1));
+    }
+
+    public function testPreparePriceDataWithPricesLoadsCurrencyRates(): void
+    {
+        $website = $this->createMock(Website::class);
+        $website->method('getId')->willReturn(1);
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects($this->once())->method('getWebsites')->willReturn([$website]);
+        $priceData = [['website_id' => 1, 'cust_group' => 0, 'price_qty' => 2, 'price' => 10]];
+
+        $this->assertSame(
+            ['0-2' => ['website_id' => 1, 'cust_group' => 0, 'price_qty' => 2, 'price' => 10, 'website_price' => 10]],
+            $this->createTierprice($storeManager)->preparePriceData($priceData, 'simple', 1)
+        );
+    }
+
+    private function createTierprice(
+        StoreManagerInterface $storeManager
+    ): \Magento\Catalog\Model\Product\Attribute\Backend\Tierprice {
+        return (new ObjectManager($this))->getObject(
+            \Magento\Catalog\Model\Product\Attribute\Backend\Tierprice::class,
+            [
+                'storeManager' => $storeManager,
+                'catalogProductType' => $this->createMock(Type::class),
+            ]
+        );
     }
 }

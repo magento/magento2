@@ -281,6 +281,10 @@ abstract class AbstractGroupPrice extends Price implements ResetAfterRequestInte
      */
     public function preparePriceData(array $priceData, $productTypeId, $websiteId)
     {
+        if (!$priceData) {
+            return [];
+        }
+
         $rates = $this->_getWebsiteCurrencyRates();
         $data = [];
         $price = $this->_catalogProductType->priceFactory($productTypeId);
