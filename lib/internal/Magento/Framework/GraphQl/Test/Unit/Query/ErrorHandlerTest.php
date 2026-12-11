@@ -9,7 +9,11 @@ namespace Magento\Framework\GraphQl\Test\Unit\Query;
 
 use GraphQL\Error\Error;
 use Magento\Framework\App\State as AppState;
+use Magento\Framework\GraphQl\Exception\GraphQlAlreadyExistsException;
+use Magento\Framework\GraphQl\Exception\GraphQlAuthenticationException;
+use Magento\Framework\GraphQl\Exception\GraphQlAuthorizationException;
 use Magento\Framework\GraphQl\Exception\GraphQlInputException;
+use Magento\Framework\GraphQl\Exception\GraphQlNoSuchEntityException;
 use Magento\Framework\GraphQl\Exception\GraphQlServerException;
 use Magento\Framework\GraphQl\Query\ErrorHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -72,6 +76,55 @@ class ErrorHandlerTest extends TestCase
             ],
             [
                 [new Error('Error 1', previous: $serverException)], AppState::MODE_DEVELOPER, 1
+            ],
+            'already-exists category' => [
+                [new Error('Error 1', extensions: ['category' => 'graphql-already-exists'])],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'authentication category' => [
+                [new Error('Error 1', extensions: ['category' => 'graphql-authentication'])],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'authorization category' => [
+                [new Error('Error 1', extensions: ['category' => 'graphql-authorization'])],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'no-such-entity category' => [
+                [new Error('Error 1', extensions: ['category' => 'graphql-no-such-entity'])],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'already-exists previous' => [
+                [new Error('Error 1', previous: new GraphQlAlreadyExistsException(__('Already exists')))],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'authentication previous' => [
+                [new Error('Error 1', previous: new GraphQlAuthenticationException(__('Authentication error')))],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'authorization previous' => [
+                [new Error('Error 1', previous: new GraphQlAuthorizationException(__('Authorization error')))],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'no-such-entity previous' => [
+                [new Error('Error 1', previous: new GraphQlNoSuchEntityException(__('No such entity')))],
+                AppState::MODE_DEVELOPER,
+                0
+            ],
+            'mixed client and server errors' => [
+                [
+                    new Error('Error 1', extensions: ['category' => 'graphql-no-such-entity']),
+                    new Error('Error 2', extensions: ['category' => 'graphql-server']),
+                    new Error('Error 3'),
+                ],
+                AppState::MODE_DEVELOPER,
+                2
             ],
         ];
     }
