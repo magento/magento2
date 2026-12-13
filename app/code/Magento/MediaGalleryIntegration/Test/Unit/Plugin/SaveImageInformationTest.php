@@ -62,7 +62,7 @@ class SaveImageInformationTest extends TestCase
 
         $plugin = new SaveImageInformation($filesystem, $logger, $exclusion, $synchronizer, $config, ['jpg']);
 
-        self::assertSame($result, $plugin->afterSave($this->createMock(Uploader::class), $result));
+        self::assertSame($result, $plugin->afterSave($this->createStub(Uploader::class), $result));
     }
 
     public static function uploadProvider(): array
