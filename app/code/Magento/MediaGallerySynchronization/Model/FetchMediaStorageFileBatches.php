@@ -17,6 +17,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Fetch files from media storage in batches
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class FetchMediaStorageFileBatches
 {
