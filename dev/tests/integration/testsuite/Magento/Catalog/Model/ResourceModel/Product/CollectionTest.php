@@ -417,10 +417,9 @@ class CollectionTest extends \PHPUnit\Framework\TestCase
     }
 
     #[
-        DbIsolation(false),
         DataFixture(ProductFixture::class, as: 'p1'),
     ]
-    public function testLoadedItemsHaveNoDataChanges()
+    public function testLoadedItemsHaveNoDataChanges(): void
     {
         $collection = Bootstrap::getObjectManager()->create(Collection::class);
         $collection->setStoreId(1)->addAttributeToSelect('*')->addIdFilter($this->fixtures->get('p1')->getId());
@@ -428,8 +427,10 @@ class CollectionTest extends \PHPUnit\Framework\TestCase
         $items = $collection->getItems();
 
         $this->assertCount(1, $items);
-        foreach ($items as $item) {
-            $this->assertFalse($item->hasDataChanges());
-        }
+        $item = reset($items);
+        $this->assertFalse($item->hasDataChanges());
+
+        $item->setName($item->getName() . ' changed');
+        $this->assertTrue($item->hasDataChanges());
     }
 }
