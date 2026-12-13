@@ -14,7 +14,6 @@ use Magento\Catalog\Model\Layer\Search as SearchLayer;
 use Magento\Catalog\Model\Product\ProductList\OutOfRangePage;
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Plugin\Block\Product\HandleOutOfRangePage;
-use Magento\Framework\App\Request\Http as HttpRequest;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -25,11 +24,6 @@ class HandleOutOfRangePageTest extends TestCase
      * @var OutOfRangePage|MockObject
      */
     private $outOfRangePage;
-
-    /**
-     * @var HttpRequest|Stub
-     */
-    private $request;
 
     /**
      * @var ListProduct|Stub
@@ -49,20 +43,16 @@ class HandleOutOfRangePageTest extends TestCase
     protected function setUp(): void
     {
         $this->outOfRangePage = $this->createMock(OutOfRangePage::class);
-        $this->request = $this->createStub(HttpRequest::class);
         $this->collection = $this->createStub(Collection::class);
         $this->block = $this->createStub(ListProduct::class);
         $this->block->method('getLoadedProductCollection')->willReturn($this->collection);
-        $this->plugin = new HandleOutOfRangePage(
-            $this->outOfRangePage,
-            $this->request,
-            ['catalog_category_view' => 'catalog_category_view', 'search' => 'catalogsearch_result_index']
-        );
+        $this->plugin = new HandleOutOfRangePage($this->outOfRangePage);
     }
 
-    public function testSkipsPagesThatAreNotConfigured(): void
+    public function testSkipsListingNotMarkedInLayout(): void
     {
-        $this->request->method('getFullActionName')->willReturn('cms_page_view');
+        $this->block->method('getData')->willReturn(null);
+        $this->block->method('getLayer')->willReturn($this->createCategoryLayer(Category::DM_PRODUCT));
         $this->outOfRangePage->expects($this->never())->method('handle');
 
         $this->assertSame('<ol></ol>', $this->plugin->afterToHtml($this->block, '<ol></ol>'));
@@ -70,7 +60,7 @@ class HandleOutOfRangePageTest extends TestCase
 
     public function testSkipsCategoryShowingStaticBlockOnly(): void
     {
-        $this->request->method('getFullActionName')->willReturn('catalog_category_view');
+        $this->block->method('getData')->willReturn(true);
         $this->block->method('getLayer')->willReturn($this->createCategoryLayer(Category::DM_PAGE));
         $this->outOfRangePage->expects($this->never())->method('handle');
 
@@ -79,7 +69,7 @@ class HandleOutOfRangePageTest extends TestCase
 
     public function testHandlesCategoryProductListing(): void
     {
-        $this->request->method('getFullActionName')->willReturn('catalog_category_view');
+        $this->block->method('getData')->willReturn(true);
         $this->block->method('getLayer')->willReturn($this->createCategoryLayer(Category::DM_PRODUCT));
         $this->outOfRangePage->expects($this->once())->method('handle')->with($this->collection);
 
@@ -88,7 +78,7 @@ class HandleOutOfRangePageTest extends TestCase
 
     public function testHandlesSearchResultListing(): void
     {
-        $this->request->method('getFullActionName')->willReturn('catalogsearch_result_index');
+        $this->block->method('getData')->willReturn(true);
         $this->block->method('getLayer')->willReturn($this->createStub(SearchLayer::class));
         $this->outOfRangePage->expects($this->once())->method('handle')->with($this->collection);
 

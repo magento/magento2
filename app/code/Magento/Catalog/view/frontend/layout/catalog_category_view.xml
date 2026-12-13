@@ -57,6 +57,7 @@
         <referenceBlock name="category.products.list">
             <arguments>
                 <argument name="viewModel" xsi:type="object">Magento\Catalog\ViewModel\Product\OptionsData</argument>
+                <argument name="handle_out_of_range_page" xsi:type="boolean">true</argument>
             </arguments>
         </referenceBlock>
     </body>

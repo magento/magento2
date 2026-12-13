@@ -11,22 +11,22 @@ use Magento\Catalog\Block\Product\ListProduct;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\Layer\Category as CategoryLayer;
 use Magento\Catalog\Model\Product\ProductList\OutOfRangePage;
-use Magento\Framework\App\Request\Http as HttpRequest;
 
 /**
- * Checks the main product listing of the configured pages for a page number past the last page once it is loaded
+ * Checks the listing marked as the main one in layout for a page number past the last page once it is loaded
  */
 class HandleOutOfRangePage
 {
     /**
+     * Layout argument that marks the listing whose pagination decides the response of the page
+     */
+    public const HANDLE_OUT_OF_RANGE_PAGE = 'handle_out_of_range_page';
+
+    /**
      * @param OutOfRangePage $outOfRangePage
-     * @param HttpRequest $request
-     * @param string[] $fullActionNames
      */
     public function __construct(
-        private readonly OutOfRangePage $outOfRangePage,
-        private readonly HttpRequest $request,
-        private readonly array $fullActionNames = []
+        private readonly OutOfRangePage $outOfRangePage
     ) {
     }
 
@@ -39,7 +39,7 @@ class HandleOutOfRangePage
      */
     public function afterToHtml(ListProduct $subject, $result)
     {
-        if (in_array($this->request->getFullActionName(), $this->fullActionNames, true)
+        if ($subject->getData(self::HANDLE_OUT_OF_RANGE_PAGE)
             && !$this->isStaticBlockCategory($subject)
         ) {
             $this->outOfRangePage->handle($subject->getLoadedProductCollection());

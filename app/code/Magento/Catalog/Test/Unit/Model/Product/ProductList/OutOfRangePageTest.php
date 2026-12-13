@@ -96,7 +96,13 @@ class OutOfRangePageTest extends TestCase
             ->method('getUrl')
             ->with(
                 '*/*/*',
-                ['_current' => true, '_escape' => false, '_use_rewrite' => true, '_query' => ['p' => 2]]
+                [
+                    '_current' => true,
+                    '_escape' => false,
+                    '_use_rewrite' => true,
+                    'p' => null,
+                    '_query' => ['p' => 2],
+                ]
             )
             ->willReturn('https://example.com/shoes.html?product_list_limit=12&p=2');
         $this->response->expects($this->once())->method('setNoCacheHeaders');
@@ -118,7 +124,13 @@ class OutOfRangePageTest extends TestCase
             ->method('getUrl')
             ->with(
                 '*/*/*',
-                ['_current' => true, '_escape' => false, '_use_rewrite' => true, '_query' => ['p' => null]]
+                [
+                    '_current' => true,
+                    '_escape' => false,
+                    '_use_rewrite' => true,
+                    'p' => null,
+                    '_query' => ['p' => null],
+                ]
             )
             ->willReturn('https://example.com/shoes.html');
         $this->response->expects($this->once())

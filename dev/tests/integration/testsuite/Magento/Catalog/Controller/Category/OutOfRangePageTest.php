@@ -7,8 +7,12 @@ declare(strict_types=1);
 
 namespace Magento\Catalog\Controller\Category;
 
+use Magento\Catalog\Block\Product\ListProduct;
 use Magento\Catalog\Test\Fixture\Category as CategoryFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
+use Magento\Framework\App\Area;
+use Magento\Framework\View\Layout\LayoutCacheKeyInterface;
+use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
@@ -16,6 +20,7 @@ use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
+use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\TestCase\AbstractController;
 
 /**
@@ -154,6 +159,126 @@ class OutOfRangePageTest extends AbstractController
         $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
         $this->assertStringContainsString('q=Pagination', $location);
         $this->assertStringContainsString('product_list_limit=2', $location);
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture(CategoryFixture::class, as: 'other_category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$other_category.id$']]),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testSecondListingKeepsValidPageInRedirectMode(): void
+    {
+        $this->addSecondListing('other_category');
+        $this->dispatchCategory('category', ['p' => 2]);
+
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+        $this->assertFalse($this->getResponse()->isRedirect());
+    }
+
+    #[
+        Config('catalog/seo/out_of_range_page_action', 'gone', ScopeInterface::SCOPE_STORE, 'default'),
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture(CategoryFixture::class, as: 'other_category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$other_category.id$']]),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testSecondListingKeepsValidPageInGoneMode(): void
+    {
+        $this->addSecondListing('other_category');
+        $this->dispatchCategory('category', ['p' => 2]);
+
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testPageInRouteRedirectsOnceToLastPage(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->dispatch('catalog/category/view/id/' . $categoryId . '/p/5');
+
+        $location = $this->getRedirectLocation();
+        $this->assertStringNotContainsString('/p/5', $location);
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']]),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testPageInRouteRedirectsOnceToSinglePage(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->dispatch('catalog/category/view/id/' . $categoryId . '/p/3');
+
+        $location = $this->getRedirectLocation();
+        $this->assertStringNotContainsString('/p/3', $location);
+        $this->assertDoesNotMatchRegularExpression('/[?&]p=/', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(ProductFixture::class, ['name' => 'Pagination Route Lamp %uniqid%'], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testSearchPageInRouteRedirectsOnceToLastPage(): void
+    {
+        $this->getRequest()->setQueryValue(['q' => 'Pagination Route Lamp']);
+        $this->dispatch('catalogsearch/result/index/p/5');
+
+        $location = $this->getRedirectLocation();
+        $this->assertStringNotContainsString('/p/5', $location);
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
+        $this->assertStringContainsString('q=Pagination', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    /**
+     * Render a second product listing of another category, without a toolbar, below the main listing
+     *
+     * @param string $categoryAlias
+     * @return void
+     */
+    private function addSecondListing(string $categoryAlias): void
+    {
+        $category = DataFixtureStorageManager::getStorage()->get($categoryAlias);
+        $this->_objectManager->get(LayoutCacheKeyInterface::class)->addCacheKeys('out_of_range_second_listing');
+        $this->_objectManager->get(LayoutInterface::class)->getUpdate()->addUpdate(
+            '<referenceContainer name="content">'
+            . '<block class="' . ListProduct::class . '" name="out_of_range.second.list" after="-">'
+            . '<arguments><argument name="category_id" xsi:type="string">' . $category->getId() . '</argument>'
+            . '</arguments></block></referenceContainer>'
+        );
+    }
+
+    /**
+     * Dispatch the target of a redirect in a fresh application, as a browser following it would
+     *
+     * @param string $location
+     * @return void
+     */
+    private function followRedirect(string $location): void
+    {
+        $url = parse_url($location);
+        parse_str($url['query'] ?? '', $query);
+        Bootstrap::getInstance()->reinitialize();
+        Bootstrap::getInstance()->loadArea(Area::AREA_FRONTEND);
+        $this->_objectManager = Bootstrap::getObjectManager();
+        $this->_request = null;
+        $this->_response = null;
+        $this->getRequest()->setQueryValue($query);
+        $this->dispatch(preg_replace('#^/(index\.php/)?#', '', $url['path']));
     }
 
     /**

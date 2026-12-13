@@ -102,6 +102,7 @@ class OutOfRangePage
                 '_current' => true,
                 '_escape' => false,
                 '_use_rewrite' => true,
+                Toolbar::PAGE_PARM_NAME => null,
                 '_query' => [Toolbar::PAGE_PARM_NAME => $page > 1 ? $page : null],
             ]
         );
