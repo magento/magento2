@@ -53,39 +53,39 @@ class Block implements Layout\ReaderInterface
     ];
 
     /**
-         * @var \Magento\Framework\View\Layout\ScheduledStructure\Helper
-         */
-        protected $helper;
+     * @var \Magento\Framework\View\Layout\ScheduledStructure\Helper
+     */
+    protected $helper;
 
-        /**
-         * @var \Magento\Framework\View\Layout\Argument\Parser
-         */
-        protected $argumentParser;
+    /**
+     * @var \Magento\Framework\View\Layout\Argument\Parser
+     */
+    protected $argumentParser;
 
-        /**
-         * @var \Magento\Framework\View\Layout\ReaderPool
-         */
-        protected $readerPool;
+    /**
+     * @var \Magento\Framework\View\Layout\ReaderPool
+     */
+    protected $readerPool;
 
-        /**
-         * @var string
-         */
-        protected $scopeType;
+    /**
+     * @var string
+     */
+    protected $scopeType;
 
-        /**
-         * @var InterpreterInterface
-         */
-        protected $argumentInterpreter;
+    /**
+     * @var InterpreterInterface
+     */
+    protected $argumentInterpreter;
 
-        /**
-         * @var Condition
-         */
-        private $conditionReader;
+    /**
+     * @var Condition
+     */
+    private $conditionReader;
 
-        /**
-         * @var \Magento\Framework\View\Layout\ConfigCondition
-         */
-        protected \Magento\Framework\View\Layout\ConfigCondition $configCondition;
+    /**
+     * @var \Magento\Framework\View\Layout\ConfigCondition
+     */
+    private \Magento\Framework\View\Layout\ConfigCondition $configCondition;
 
     /**
      * @deprecated 101.0.0 'acl' attribute name is deprecated. Use self::ATTRIBUTE_ACL instead.
@@ -105,29 +105,29 @@ class Block implements Layout\ReaderInterface
      * @param string|null $scopeType
      * @param \Magento\Framework\View\Layout\ConfigCondition|null $configCondition
      */
-     public function __construct(
-            Layout\ScheduledStructure\Helper $helper,
-            Layout\Argument\Parser $argumentParser,
-            Layout\ReaderPool $readerPool,
-            InterpreterInterface $argumentInterpreter,
-            Condition $conditionReader,
-            $scopeType = null,
-            ?\Magento\Framework\View\Layout\ConfigCondition $configCondition = null
-        ) {
-            $this->helper = $helper;
-            $this->argumentParser = $argumentParser;
-            $this->readerPool = $readerPool;
-            $this->scopeType = $scopeType;
-            $this->argumentInterpreter = $argumentInterpreter;
-            $this->conditionReader = $conditionReader;
-            if ($configCondition === null) {
-                $this->configCondition
-                    = \Magento\Framework\App\ObjectManager::getInstance()
-                    ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
-            } else {
-                $this->configCondition = $configCondition;
-            }
+    public function __construct(
+        Layout\ScheduledStructure\Helper $helper,
+        Layout\Argument\Parser $argumentParser,
+        Layout\ReaderPool $readerPool,
+        InterpreterInterface $argumentInterpreter,
+        Condition $conditionReader,
+        $scopeType = null,
+        ?\Magento\Framework\View\Layout\ConfigCondition $configCondition = null
+    ) {
+        $this->helper = $helper;
+        $this->argumentParser = $argumentParser;
+        $this->readerPool = $readerPool;
+        $this->scopeType = $scopeType;
+        $this->argumentInterpreter = $argumentInterpreter;
+        $this->conditionReader = $conditionReader;
+        if ($configCondition === null) {
+            $this->configCondition
+                = \Magento\Framework\App\ObjectManager::getInstance()
+                ->get(\Magento\Framework\View\Layout\ConfigCondition::class);
+        } else {
+            $this->configCondition = $configCondition;
         }
+    }
 
     /**
      * @inheritdoc
