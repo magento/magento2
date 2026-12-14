@@ -890,8 +890,7 @@ class Order extends AbstractModel implements EntityInterface, OrderInterface
             if (!$item->getParentItem() || $item->getParentItem()->getProductType() !== Type::TYPE_BUNDLE) {
                 $qtyToShip = $item->getQtyToShip();
             } else {
-                if ($item->getParentItem()->getProductType() === Type::TYPE_BUNDLE &&
-                    $item->getParentItem()->getProduct()->getShipmentType() == Type\AbstractType::SHIPMENT_TOGETHER) {
+                if (!$item->isShipSeparately()) {
                     $qtyToShip = $item->getParentItem()->getQtyToShip();
                 } else {
                     $qtyToShip = $item->getSimpleQtyToShip();
