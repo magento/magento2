@@ -18,6 +18,10 @@ type Currency {
     exchange_rates: [ExchangeRate] @doc(description: "An array of exchange rates for currencies defined in the store.")
 }
 
+type Money {
+    formatted: String @doc(description: "The monetary value formatted with the rules of its currency and the locale of the store, such as $1,234.50. Custom currency symbols configured in the Admin apply.") @resolver(class: "Magento\\DirectoryGraphQl\\Model\\Resolver\\Money\\Formatted")
+}
+
 type ExchangeRate @doc(description: "Lists the exchange rate.") {
     currency_to: String @doc(description: "Specifies the store’s default currency to exchange to.")
     rate: Float @doc(description: "The exchange rate for the store’s default currency.")
