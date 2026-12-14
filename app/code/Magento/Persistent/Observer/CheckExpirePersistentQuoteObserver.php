@@ -12,7 +12,7 @@ use Magento\Framework\Event\ObserverInterface;
 use Magento\Persistent\Helper\Data;
 use Magento\Persistent\Helper\Session;
 use Magento\Persistent\Model\QuoteManager;
-use Magento\Persistent\Model\QuoteResourceWrapper;
+use Magento\Persistent\Model\QuoteFlagsReader;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Quote\Api\CartRepositoryInterface;
@@ -81,9 +81,9 @@ class CheckExpirePersistentQuoteObserver implements ObserverInterface
     /**
      * Resource wrapper for efficient quote operations
      *
-     * @var QuoteResourceWrapper|null
+     * @var QuoteFlagsReader|null
      */
-    private ?QuoteResourceWrapper $quoteResourceWrapper;
+    private ?QuoteFlagsReader $quoteFlagsReader;
 
     /**
      * Quote repository kept for backward compatibility of the constructor signature
@@ -103,7 +103,7 @@ class CheckExpirePersistentQuoteObserver implements ObserverInterface
      * @param \Magento\Checkout\Model\Session $checkoutSession
      * @param RequestInterface $request
      * @param CartRepositoryInterface $quoteRepository
-     * @param QuoteResourceWrapper|null $quoteResourceWrapper
+     * @param QuoteFlagsReader|null $quoteFlagsReader
      */
     public function __construct(
         Session                         $persistentSession,
@@ -114,7 +114,7 @@ class CheckExpirePersistentQuoteObserver implements ObserverInterface
         \Magento\Checkout\Model\Session $checkoutSession,
         RequestInterface                $request,
         CartRepositoryInterface         $quoteRepository,
-        ?QuoteResourceWrapper           $quoteResourceWrapper = null
+        ?QuoteFlagsReader               $quoteFlagsReader = null
     ) {
         $this->_persistentSession = $persistentSession;
         $this->quoteManager = $quoteManager;
@@ -124,8 +124,8 @@ class CheckExpirePersistentQuoteObserver implements ObserverInterface
         $this->_persistentData = $persistentData;
         $this->request = $request;
         $this->quoteRepository = $quoteRepository;
-        $this->quoteResourceWrapper = $quoteResourceWrapper ?: ObjectManager::getInstance()
-            ->get(QuoteResourceWrapper::class);
+        $this->quoteFlagsReader = $quoteFlagsReader ?: ObjectManager::getInstance()
+            ->get(QuoteFlagsReader::class);
     }
 
     /**
@@ -211,11 +211,11 @@ class CheckExpirePersistentQuoteObserver implements ObserverInterface
                     'is_persistent' => (bool)$quote->getIsPersistent(),
                 ];
             } catch (LocalizedException $e) {
-                return $this->quoteResourceWrapper->getFlags($this->_checkoutSession->getQuoteId());
+                return $this->quoteFlagsReader->getFlags($this->_checkoutSession->getQuoteId());
             }
         }
 
-        return $this->quoteResourceWrapper->getFlags($this->_checkoutSession->getQuoteId());
+        return $this->quoteFlagsReader->getFlags($this->_checkoutSession->getQuoteId());
     }
 
     /**

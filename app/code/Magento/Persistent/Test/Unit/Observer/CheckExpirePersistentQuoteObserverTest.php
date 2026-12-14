@@ -13,7 +13,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Persistent\Helper\Data;
 use Magento\Persistent\Helper\Session;
 use Magento\Persistent\Model\QuoteManager;
-use Magento\Persistent\Model\QuoteResourceWrapper;
+use Magento\Persistent\Model\QuoteFlagsReader;
 use Magento\Persistent\Observer\CheckExpirePersistentQuoteObserver;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Checkout\Model\Session as CheckoutSession;
@@ -80,9 +80,9 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
     private $requestMock;
 
     /**
-     * @var MockObject|QuoteResourceWrapper
+     * @var MockObject|QuoteFlagsReader
      */
-    private $quoteResourceWrapperMock;
+    private $quoteFlagsReaderMock;
 
     /**
      * @var MockObject|CartRepositoryInterface
@@ -108,7 +108,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['getRequestUri', 'getServer'])
             ->getMock();
-        $this->quoteResourceWrapperMock = $this->createMock(QuoteResourceWrapper::class);
+        $this->quoteFlagsReaderMock = $this->createMock(QuoteFlagsReader::class);
         $this->quoteRepositoryMock = $this->createMock(CartRepositoryInterface::class);
 
         $this->model = new CheckExpirePersistentQuoteObserver(
@@ -120,7 +120,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
             $this->checkoutSessionMock,
             $this->requestMock,
             $this->quoteRepositoryMock,
-            $this->quoteResourceWrapperMock
+            $this->quoteFlagsReaderMock
         );
     }
 
@@ -147,7 +147,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
         $this->persistentHelperMock->expects($this->once())->method('isEnabled')->willReturn(false);
         $this->checkoutSessionMock->expects($this->any())->method('getQuoteId')->willReturn($quoteId);
 
-        $this->quoteResourceWrapperMock->expects($this->once())
+        $this->quoteFlagsReaderMock->expects($this->once())
             ->method('getFlags')
             ->with($quoteId)
             ->willReturn(['is_active' => true, 'is_persistent' => true]);
@@ -181,7 +181,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
         $this->checkoutSessionMock->expects($this->any())->method('getQuote')->willReturn($quoteMock);
 
         // Loaded quote is used, DB wrapper is never queried
-        $this->quoteResourceWrapperMock->expects($this->never())->method('getFlags');
+        $this->quoteFlagsReaderMock->expects($this->never())->method('getFlags');
 
         $this->eventManagerMock->expects($this->once())->method('dispatch');
         $this->quoteManagerMock->expects($this->once())->method('expire');
@@ -209,7 +209,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
             ->willThrowException(new LocalizedException(__('Unable to load quote')));
 
         // On failure to read the loaded quote, fall back to the DB wrapper
-        $this->quoteResourceWrapperMock->expects($this->once())
+        $this->quoteFlagsReaderMock->expects($this->once())
             ->method('getFlags')
             ->with($quoteId)
             ->willReturn(['is_active' => true, 'is_persistent' => true]);
@@ -263,8 +263,8 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
             ->method('getQuoteId')
             ->willReturn($quoteId);
 
-        // Mock the QuoteResourceWrapper calls
-        $this->quoteResourceWrapperMock->expects($this->any())
+        // Mock the QuoteFlagsReader calls
+        $this->quoteFlagsReaderMock->expects($this->any())
             ->method('getFlags')
             ->with($quoteId)
             ->willReturn(['is_active' => true, 'is_persistent' => true]);
@@ -322,7 +322,7 @@ class CheckExpirePersistentQuoteObserverTest extends TestCase
             ->willReturn('index');
 
         // Stale quote: persistent but no longer active
-        $this->quoteResourceWrapperMock->expects($this->any())
+        $this->quoteFlagsReaderMock->expects($this->any())
             ->method('getFlags')
             ->with($quoteId)
             ->willReturn(['is_active' => false, 'is_persistent' => true]);

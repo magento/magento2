@@ -9,7 +9,7 @@ namespace Magento\Persistent\Model;
 
 use Magento\Framework\App\ResourceConnection;
 
-class QuoteResourceWrapper
+class QuoteFlagsReader
 {
     /**
      * Constructor

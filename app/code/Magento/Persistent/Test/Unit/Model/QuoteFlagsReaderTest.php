@@ -10,11 +10,11 @@ namespace Magento\Persistent\Test\Unit\Model;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
-use Magento\Persistent\Model\QuoteResourceWrapper;
+use Magento\Persistent\Model\QuoteFlagsReader;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
-class QuoteResourceWrapperTest extends TestCase
+class QuoteFlagsReaderTest extends TestCase
 {
     /**
      * @var ResourceConnection|MockObject
@@ -27,7 +27,7 @@ class QuoteResourceWrapperTest extends TestCase
     private $connectionMock;
 
     /**
-     * @var QuoteResourceWrapper
+     * @var QuoteFlagsReader
      */
     private $model;
 
@@ -45,7 +45,7 @@ class QuoteResourceWrapperTest extends TestCase
         $this->connectionMock = $this->createMock(AdapterInterface::class);
         $this->selectMock = $this->createMock(Select::class);
 
-        $this->model = new QuoteResourceWrapper($this->resourceConnectionMock);
+        $this->model = new QuoteFlagsReader($this->resourceConnectionMock);
 
         $this->resourceConnectionMock->method('getConnection')
             ->willReturn($this->connectionMock);
