@@ -1400,7 +1400,10 @@ class ShipmentServiceTest extends TestCase
         array $expectedCosts,
         bool $multiplePackages = false
     ): void {
-        $carrier = $this->createStub(Carrier::class);
+        $carrier = $this->getMockBuilder(Carrier::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getConfigData', 'getCode'])
+            ->getMock();
         $methodFactory = $this->createStub(MethodFactory::class);
         $this->shipmentService = new ShipmentService(
             $this->rateFactoryMock,
@@ -1419,8 +1422,10 @@ class ShipmentServiceTest extends TestCase
             ['rest_allowed_methods', implode(',', $allowedMethods)],
             ['title', 'USPS'],
             ['specificerrmsg', 'Unavailable'],
+            ['handling_type', Carrier::HANDLING_TYPE_FIXED],
+            ['handling_action', Carrier::HANDLING_ACTION_PERORDER],
+            ['handling_fee', 0.30],
         ]);
-        $carrier->method('getMethodPrice')->willReturnArgument(0);
         $priceCurrency = $this->createStub(PriceCurrencyInterface::class);
         $priceCurrency->method('round')->willReturnArgument(0);
         $methodFactory->method('create')
@@ -1431,11 +1436,13 @@ class ShipmentServiceTest extends TestCase
         $result = $this->createMock(Result::class);
         $this->rateFactoryMock->expects($this->once())->method('create')->willReturn($result);
         $actualCosts = [];
+        $actualPrices = [];
         $result->expects($this->exactly(max(1, count($expectedCosts))))
             ->method('append')
-            ->willReturnCallback(static function ($rate) use (&$actualCosts, $result) {
+            ->willReturnCallback(static function ($rate) use (&$actualCosts, &$actualPrices, $result) {
                 if ($rate instanceof Method) {
                     $actualCosts[$rate->getMethod()] = $rate->getCost();
+                    $actualPrices[$rate->getMethod()] = $rate->getPrice();
                 }
                 return $result;
             });
@@ -1451,11 +1458,17 @@ class ShipmentServiceTest extends TestCase
         ksort($expectedCosts);
         ksort($actualCosts);
         $this->assertSame($expectedCosts, $actualCosts);
+        foreach ($expectedCosts as $code => $cost) {
+            $this->assertEqualsWithDelta($cost + 0.30, $actualPrices[$code], 0.00001);
+        }
     }
 
     public static function serviceIdentityDataProvider(): array
     {
-        return array_merge(self::parcelServiceIdentityDataProvider(), self::mailServiceIdentityDataProvider());
+        return array_merge(
+            self::parcelServiceIdentityDataProvider(),
+            self::mailServiceIdentityDataProvider()
+        );
     }
 
     public static function parcelServiceIdentityDataProvider(): array
@@ -1521,7 +1534,7 @@ class ShipmentServiceTest extends TestCase
                 ]],
                 [$groundCode => 8.39],
             ],
-            'unidentified variant fills only a selected service without an exact rate' => [
+            'unidentified variant cannot replace a selected single-piece service' => [
                 [$groundCode, $priorityCode],
                 [
                     $groundRate,
@@ -1532,7 +1545,7 @@ class ShipmentServiceTest extends TestCase
                         'price' => 9.46,
                     ]),
                 ],
-                [$groundCode => 8.39, $priorityCode => 9.46],
+                [$groundCode => 8.39],
             ],
             'multi-package totals exclude cheaper cubic quotes' => [
                 [$groundCode],
@@ -1553,6 +1566,79 @@ class ShipmentServiceTest extends TestCase
                 [$holidayCode => 27.50],
             ],
         ];
+
+        return array_merge($cases, self::getNonstandardServiceIdentityCases());
+    }
+
+    /**
+     * Build domestic single-piece cases with NONSTANDARD response metadata.
+     *
+     * @return array
+     */
+    private static function getNonstandardServiceIdentityCases(): array
+    {
+        $cases = [];
+        foreach (['PRIORITY_MAIL' => 73.06, 'USPS_GROUND_ADVANTAGE' => 58.16] as $mailClass => $price) {
+            $code = $mailClass . '_MACHINABLE_SINGLE-PIECE';
+            $singlePiece = [
+                'description' => 'Nonstandard Single-piece',
+                'mailClass' => $mailClass,
+                'processingCategory' => 'NONSTANDARD',
+                'rateIndicator' => 'SP',
+                'destinationEntryFacilityType' => 'NONE',
+                'price' => $price,
+            ];
+            $ineligibleRates = [
+                array_replace($singlePiece, [
+                    'description' => 'PMOD Half Tray',
+                    'processingCategory' => 'OPEN_AND_DISTRIBUTE',
+                    'rateIndicator' => 'O2',
+                    'destinationEntryFacilityType' => 'AREA_DISTRIBUTION_CENTER',
+                    'price' => 27.49,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'PMOD Single-piece',
+                    'processingCategory' => 'OPEN_AND_DISTRIBUTE',
+                    'destinationEntryFacilityType' => 'DESTINATION_DELIVERY_UNIT',
+                    'price' => 28.00,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'Cubic',
+                    'processingCategory' => 'MACHINABLE',
+                    'rateIndicator' => 'CP',
+                    'price' => 20.00,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'Flat Rate Box',
+                    'processingCategory' => 'MACHINABLE',
+                    'rateIndicator' => 'FB',
+                    'price' => 25.00,
+                ]),
+            ];
+            $rates = [$singlePiece, ...$ineligibleRates];
+            $cases[$mailClass . ' nonstandard single-piece excludes cheaper variants'] = [
+                [$code], $rates, [$code => $price],
+            ];
+            $cases[$mailClass . ' nonstandard selection is independent of response order'] = [
+                [$code], array_reverse($rates), [$code => $price],
+            ];
+            $cases[$mailClass . ' nonstandard multi-package totals exclude cheaper variants'] = [
+                [$code], $rates, [$code => $price * 2], true,
+            ];
+            $cases[$mailClass . ' without an eligible single-piece quote is unavailable'] = [
+                [$code], $ineligibleRates, [],
+            ];
+            $cases[$mailClass . ' canonical description cannot override incompatible metadata'] = [
+                [$code],
+                [array_replace($ineligibleRates[1], ['description' => str_replace('_', ' ', $code)])],
+                [],
+            ];
+            $cases[$mailClass . ' nonstandard quote requires complete identity'] = [
+                [$code],
+                [array_diff_key($singlePiece, ['destinationEntryFacilityType' => true])],
+                [],
+            ];
+        }
 
         return $cases;
     }
