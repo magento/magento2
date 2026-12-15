@@ -958,7 +958,7 @@ class ProductRepositoryTest extends TestCase
     }
 
     /**
-     * With the flat catalog the price sort stays with the collection, which sorts the flat price column
+     * With the flat catalog the price sort stays with the collection
      *
      * @return void
      */

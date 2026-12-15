@@ -709,8 +709,64 @@ class ProductRepositoryTest extends TestCase
         $this->objectManager->get(StoreManagerInterface::class)->setCurrentStore('default');
         $this->criteriaBuilder->addFilter('price', 20, 'gteq');
 
-        $this->assertGetListSkus(
+        $products = $this->assertGetListSkus(
             ['sort-price-out-of-stock', 'sort-price-enabled', 'sort-price-no-website'],
+            [['price', SortOrder::SORT_ASC]]
+        );
+        $this->assertEquals(
+            [20, 30, 40],
+            array_map(fn (ProductInterface $product) => $product->getPrice(), $products)
+        );
+    }
+
+    /**
+     * Products are sorted by their indexed price and keep their own price in the result
+     */
+    #[
+        DataFixture(ProductFixture::class, ['sku' => 'sort-price-enabled', 'price' => 30]),
+        DataFixture(ProductFixture::class, ['sku' => 'sort-price-special', 'price' => 50, 'special_price' => 5]),
+        DataFixture(
+            ProductFixture::class,
+            ['sku' => 'sort-price-disabled', 'price' => 10, 'status' => Status::STATUS_DISABLED]
+        ),
+    ]
+    public function testGetListSortedByPriceUsesIndexedPrice(): void
+    {
+        $this->objectManager->get(StoreManagerInterface::class)->setCurrentStore('default');
+
+        $products = $this->assertGetListSkus(
+            ['sort-price-special', 'sort-price-disabled', 'sort-price-enabled'],
+            [['price', SortOrder::SORT_ASC]]
+        );
+        $this->assertEquals(
+            [50, 10, 30],
+            array_map(fn (ProductInterface $product) => $product->getPrice(), $products)
+        );
+        $this->assertEquals(
+            [2, 2, 2],
+            array_map(fn (ProductInterface $product) => $product->getTaxClassId(), $products)
+        );
+    }
+
+    /**
+     * A store filter moves the collection from the default scope to a store view
+     */
+    #[
+        DataFixture(ProductFixture::class, ['sku' => 'sort-price-enabled', 'price' => 30]),
+        DataFixture(
+            ProductFixture::class,
+            ['sku' => 'sort-price-disabled', 'price' => 10, 'status' => Status::STATUS_DISABLED]
+        ),
+    ]
+    public function testGetListSortedByPriceWithStoreFilter(): void
+    {
+        $storeManager = $this->objectManager->get(StoreManagerInterface::class);
+        $storeId = $storeManager->getStore('default')->getId();
+        $storeManager->setCurrentStore('admin');
+        $this->criteriaBuilder->addFilter('store_id', $storeId);
+
+        $this->assertGetListSkus(
+            ['sort-price-disabled', 'sort-price-enabled'],
             [['price', SortOrder::SORT_ASC]]
         );
     }
@@ -760,8 +816,9 @@ class ProductRepositoryTest extends TestCase
      *
      * @param string[] $expectedSkus
      * @param array $sortOrders pairs of field and direction
+     * @return ProductInterface[]
      */
-    private function assertGetListSkus(array $expectedSkus, array $sortOrders): void
+    private function assertGetListSkus(array $expectedSkus, array $sortOrders): array
     {
         // Fixtures are saved inside the test transaction, so the price index is not updated on save
         $this->objectManager->get(PriceIndexer::class)->reindexList(
@@ -780,9 +837,12 @@ class ProductRepositoryTest extends TestCase
         }
         $result = $this->productRepository->getList($this->criteriaBuilder->create());
 
-        $skus = array_values(array_map(fn (ProductInterface $product) => $product->getSku(), $result->getItems()));
+        $products = array_values($result->getItems());
+        $skus = array_map(fn (ProductInterface $product) => $product->getSku(), $products);
         $this->assertSame($expectedSkus, $skus);
         $this->assertSame(count($expectedSkus), $result->getTotalCount());
+
+        return $products;
     }
 
     /**
