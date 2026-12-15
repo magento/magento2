@@ -77,7 +77,7 @@ class RoundingErrors implements \Magento\Tax\Model\System\Message\NotificationIn
     {
         $messageDetails = '';
 
-        if (!empty($this->getStoresWithWrongSettings()) && !$this->taxConfig->isWrongDisplaySettingsIgnored()) {
+        if (!$this->taxConfig->isWrongDisplaySettingsIgnored() && !empty($this->getStoresWithWrongSettings())) {
             $messageDetails .= '<strong>';
             $messageDetails .= __('Your current tax configuration may result in rounding errors. ');
             $messageDetails .= '</strong><p>';
