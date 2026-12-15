@@ -14,6 +14,9 @@
     <preference for="Magento\Payment\Gateway\Command\CommandManagerPoolInterface" type="Magento\Payment\Gateway\Command\CommandManagerPool" />
     <preference for="Magento\Payment\Gateway\Data\PaymentDataObjectFactoryInterface" type="Magento\Payment\Gateway\Data\PaymentDataObjectFactory" />
     <preference for="Magento\Payment\Gateway\ErrorMapper\ErrorMessageMapperInterface" type="Magento\Payment\Gateway\ErrorMapper\ErrorMessageMapper" />
+    <type name="Magento\Payment\Model\MethodInterface">
+        <plugin name="prevent_transaction_replay" type="Magento\Payment\Plugin\PreventTransactionReplay"/>
+    </type>
 
     <type name="Magento\Payment\Model\Config\Reader">
         <arguments>
