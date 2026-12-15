@@ -43,9 +43,12 @@ class UpdateHandler implements ExtensionInterface
      */
     public function execute($entity, $arguments = []): ProductInterface
     {
-        $links = $entity->getExtensionAttributes()->getDownloadableProductLinks();
+        if ($entity->getTypeId() !== Type::TYPE_DOWNLOADABLE) {
+            return $entity;
+        }
 
-        if ($links && $entity->getTypeId() === Type::TYPE_DOWNLOADABLE) {
+        $links = $entity->getExtensionAttributes()?->getDownloadableProductLinks();
+        if ($links !== null) {
             $this->updateLinks($entity, $links);
         }
 

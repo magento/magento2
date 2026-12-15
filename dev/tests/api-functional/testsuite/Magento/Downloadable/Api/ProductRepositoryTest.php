@@ -416,6 +416,54 @@ class ProductRepositoryTest extends WebapiAbstract
     }
 
     /**
+     * Update downloadable samples without sending links keeps existing links
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductSamplesWithOmittedLinksKeepsLinks(): void
+    {
+        $response = $this->createDownloadableProduct();
+        $samples = $response[ProductInterface::EXTENSION_ATTRIBUTES_KEY][self::PRODUCT_SAMPLES];
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_SAMPLES => $samples,
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_LINKS]);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_SAMPLES]);
+    }
+
+    /**
+     * Update downloadable product with an explicitly empty link list removes all links
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductWithEmptyLinksRemovesAllLinks(): void
+    {
+        if (TESTS_WEB_API_ADAPTER === self::ADAPTER_SOAP) {
+            $this->markTestSkipped('SOAP cannot express an explicitly empty link list.');
+        }
+        $this->createDownloadableProduct();
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_LINKS => [],
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertEmpty($extensionAttributes[self::PRODUCT_LINKS] ?? []);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_SAMPLES]);
+    }
+
+    /**
      * Update downloadable product, update two links and change file content
      * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
