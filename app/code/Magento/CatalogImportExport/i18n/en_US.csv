@@ -34,3 +34,6 @@
 "Quantity and Stock Status","Quantity and Stock Status"
 "Product Relations:","Product Relations:"
 "Related, Up-sell, and Cross-sell product links","Related, Up-sell, and Cross-sell product links"
+"The export memory budget is too small for the current workload. Increase the configured budget.","The export memory budget is too small for the current workload. Increase the configured budget."
+"The export memory budget must be a positive number of bytes.","The export memory budget must be a positive number of bytes."
+"Error during export process occurred. Please check logs for detail","Error during export process occurred. Please check logs for detail"
