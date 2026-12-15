@@ -184,6 +184,9 @@ class Builder implements ResetAfterRequestInterface
         $sortData = [];
         foreach ($sorts as $sortField => $sort) {
             if ($sort instanceof SortOrder) {
+                if (!$sort->getField()) {
+                    continue;
+                }
                 $sortField = $sort->getField();
                 $direction = $sort->getDirection();
             } else {

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Framework\Search\Test\Unit\Request;
 
+use Magento\Framework\Api\SortOrder;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Search\Request;
 use Magento\Framework\Search\Request\Binder;
@@ -228,5 +229,62 @@ class BuilderTest extends TestCase
         $this->config->expects($this->once())->method('get')->with($requestName)->willReturn($data);
         $result = $this->requestBuilder->create();
         $this->assertInstanceOf(Request::class, $result);
+    }
+
+    /**
+     * @return void
+     */
+    public function testCreateSkipsSortOrderWithoutField(): void
+    {
+        $data = [
+            'dimensions' => [
+                'scope' => [
+                    'name' => 'scope',
+                    'value' => 'default'
+                ],
+            ],
+            'queries' => [
+                'one_match_filters' => [
+                    'name' => 'one_match_filters',
+                    'type' => 'boolQuery'
+                ],
+            ],
+            'filters' => [],
+            'from' => '10',
+            'size' => '10',
+            'query' => 'one_match_filters',
+            'index' => 'catalogsearch_fulltext',
+            'aggregations' => []
+        ];
+        $requestName = 'rn';
+        $priceSort = new SortOrder();
+        $priceSort->setField('price');
+        $priceSort->setDirection(SortOrder::SORT_ASC);
+        $this->requestBuilder->setRequestName($requestName);
+        $this->requestBuilder->setSort([new SortOrder(), $priceSort]);
+        $passed = null;
+        $this->binder->expects($this->once())->method('bind')->willReturn($data);
+        $this->cleaner->expects($this->once())->method('clean')->willReturnCallback(
+            function ($cleanData) use ($data, &$passed) {
+                $passed = $cleanData;
+                return $data;
+            }
+        );
+        $this->requestMapper->expects($this->once())->method('getRootQuery')->willReturn([]);
+        $this->objectManager
+            ->method('create')
+            ->willReturnOnConsecutiveCalls($this->requestMapper, null, $this->request);
+        $this->config->expects($this->once())->method('get')->with($requestName)->willReturn($data);
+        $result = $this->requestBuilder->create();
+        $this->assertInstanceOf(Request::class, $result);
+        $this->assertSame(
+            [
+                [
+                    'field' => 'price',
+                    'direction' => 'ASC',
+                ],
+            ],
+            $passed['sort']
+        );
     }
 }
