@@ -77,7 +77,9 @@ class ProductRepositoryTest extends WebapiAbstract
      */
     protected function tearDown(): void
     {
-        $this->deleteProductBySku(self::PRODUCT_SKU);
+        if (!$this->status()->isSkipped()) {
+            $this->deleteProductBySku(self::PRODUCT_SKU);
+        }
         parent::tearDown();
 
         $objectManager = Bootstrap::getObjectManager();

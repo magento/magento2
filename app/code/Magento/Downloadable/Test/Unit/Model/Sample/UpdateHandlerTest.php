@@ -60,7 +60,7 @@ class UpdateHandlerTest extends TestCase
         $this->sampleRepositoryMock = $this->createMock(SampleRepositoryInterface::class);
         $this->sampleMock = $this->createMock(SampleInterface::class);
         $this->productExtensionMock = $this->getProductExtensionMock();
-        $this->productExtensionMock//->expects($this->once())
+        $this->productExtensionMock
             ->method('getDownloadableProductSamples')
             ->willReturn([$this->sampleMock]);
         $this->entityMock = $this->createPartialMockWithReflection(
