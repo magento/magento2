@@ -654,6 +654,9 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
     {
         $discountAllQty = 0;
         foreach ($quote->getItems() as $item) {
+            if (!$rule->getActions()->validate($item)) {
+                continue;
+            }
             $qty = $item->getQty();
 
             $discountStep = $rule->getDiscountStep();
