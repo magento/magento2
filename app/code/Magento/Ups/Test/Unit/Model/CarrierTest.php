@@ -301,6 +301,33 @@ class CarrierTest extends TestCase
     public static function countryDataProvider(): array
     {
         return [
+            'Canary Islands province codes' => [
+                [
+                    'orig_country' => 'ES',
+                    'orig_region_code' => 'ES-GC',
+                    'dest_country_id' => 'ES',
+                    'dest_region_code' => 'ES-TF',
+                ],
+                ['orig_country' => 'IC', 'dest_country' => 'IC'],
+            ],
+            'Canary Islands suffix and community' => [
+                [
+                    'orig_country' => 'ES',
+                    'orig_region_code' => 'TF',
+                    'dest_country_id' => 'ES',
+                    'dest_region_code' => 'ES-CN',
+                ],
+                ['orig_country' => 'IC', 'dest_country' => 'IC'],
+            ],
+            'legacy Canary Islands and mainland Spain' => [
+                [
+                    'orig_country' => 'ES',
+                    'orig_region_code' => 'Las Palmas',
+                    'dest_country_id' => 'ES',
+                    'dest_region_code' => 'ES-M',
+                ],
+                ['orig_country' => 'IC', 'dest_country' => 'ES'],
+            ],
             [
                 [
                     'orig_region_code' => 'CA',
@@ -462,6 +489,7 @@ class CarrierTest extends TestCase
     public function getCountryById(?string $id): Country
     {
         $countries = [
+            'ES' => 'ES',
             'US' => 'US'
         ];
         $countryMock = $this->getMockBuilder(Country::class)

@@ -5,6 +5,8 @@
  */
 namespace Magento\Directory\Model;
 
+use Magento\Directory\Model\Region\IsoCode;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
@@ -38,24 +40,32 @@ class CountryInformationAcquirer implements \Magento\Directory\Api\CountryInform
     protected $storeManager;
 
     /**
+     * @var IsoCode
+     */
+    private IsoCode $isoCode;
+
+    /**
      * @param \Magento\Directory\Model\Data\CountryInformationFactory $countryInformationFactory
      * @param \Magento\Directory\Model\Data\RegionInformationFactory $regionInformationFactory
      * @param \Magento\Directory\Helper\Data $directoryHelper
      * @param \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig
      * @param \Magento\Store\Model\StoreManagerInterface $storeManager
+     * @param IsoCode|null $isoCode
      */
     public function __construct(
         \Magento\Directory\Model\Data\CountryInformationFactory $countryInformationFactory,
         \Magento\Directory\Model\Data\RegionInformationFactory $regionInformationFactory,
         \Magento\Directory\Helper\Data $directoryHelper,
         \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig,
-        \Magento\Store\Model\StoreManagerInterface $storeManager
+        \Magento\Store\Model\StoreManagerInterface $storeManager,
+        ?IsoCode $isoCode = null
     ) {
         $this->countryInformationFactory = $countryInformationFactory;
         $this->regionInformationFactory = $regionInformationFactory;
         $this->directoryHelper = $directoryHelper;
         $this->scopeConfig = $scopeConfig;
         $this->storeManager = $storeManager;
+        $this->isoCode = $isoCode ?? ObjectManager::getInstance()->get(IsoCode::class);
     }
 
     /**
@@ -143,11 +153,16 @@ class CountryInformationAcquirer implements \Magento\Directory\Api\CountryInform
 
         if (array_key_exists($countryId, $regions)) {
             $regionsInfo = [];
+            $codes = array_map(static fn (array $region) => $region['code'], $regions[$countryId]);
+            $suffixes = $this->isoCode->getUniqueSuffixes($countryId, $codes);
             foreach ($regions[$countryId] as $id => $regionData) {
                 $regionInfo = $this->regionInformationFactory->create();
                 $regionInfo->setId($id);
                 $regionInfo->setCode($regionData['code']);
                 $regionInfo->setName($regionData['name']);
+                if (isset($suffixes[$id])) {
+                    $regionInfo->getExtensionAttributes()?->setIsoCode($suffixes[$id]);
+                }
                 $regionsInfo[] = $regionInfo;
             }
             $countryInfo->setAvailableRegions($regionsInfo);
