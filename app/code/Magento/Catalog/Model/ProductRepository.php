@@ -20,9 +20,11 @@ use Magento\Framework\Api\ImageContentValidatorInterface;
 use Magento\Framework\Api\ImageProcessorInterface;
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchCriteriaInterface;
+use Magento\Framework\Api\SortOrder;
 use Magento\Framework\DB\Adapter\ConnectionException;
 use Magento\Framework\DB\Adapter\DeadlockException;
 use Magento\Framework\DB\Adapter\LockWaitException;
+use Magento\Framework\DB\Select;
 use Magento\Framework\EntityManager\Operation\Read\ReadExtensions;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\InputException;
@@ -46,6 +48,11 @@ use Magento\Catalog\Api\Data\EavAttributeInterface;
  */
 class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterface, ResetAfterRequestInterface
 {
+    /**
+     * Alias of the joined price to sort by; sorting by "price" itself drops products without a price index row
+     */
+    private const PRICE_SORT_ALIAS = 'price_sort';
+
     /**
      * @var \Magento\Catalog\Api\ProductCustomOptionRepositoryInterface
      */
@@ -714,7 +721,11 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
         $collection->joinAttribute('visibility', 'catalog_product/visibility', 'entity_id', null, 'inner');
         $this->joinPositionField($collection, $searchCriteria);
 
-        $this->collectionProcessor->process($searchCriteria, $collection);
+        $processorCriteria = $this->replacePriceSortOrders($collection, $searchCriteria);
+        $this->collectionProcessor->process($processorCriteria, $collection);
+        if ($processorCriteria !== $searchCriteria) {
+            $this->joinPriceSortField($collection);
+        }
 
         $collection->load();
 
@@ -941,6 +952,85 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
                 $e
             );
         }
+    }
+
+    /**
+     * Make price sort orders use the joined price field instead of "price".
+     *
+     * In a store view the collection sorts "price" by an inner join of the price index, which drops products without
+     * an index row (disabled, out of stock, not in the website). The flat catalog is left as is.
+     *
+     * @param Collection $collection
+     * @param SearchCriteriaInterface $searchCriteria
+     * @return SearchCriteriaInterface
+     */
+    private function replacePriceSortOrders(
+        Collection $collection,
+        SearchCriteriaInterface $searchCriteria
+    ): SearchCriteriaInterface {
+        $sortOrders = $searchCriteria->getSortOrders() ?: [];
+        $sortsByPrice = array_filter(
+            $sortOrders,
+            fn (SortOrder $sortOrder) => $sortOrder->getField() === ProductAttributeInterface::CODE_PRICE
+        );
+        if (empty($sortsByPrice) || $collection->isEnabledFlat()) {
+            return $searchCriteria;
+        }
+
+        foreach ($sortsByPrice as $key => $sortOrder) {
+            $sortOrders[$key] = (clone $sortOrder)->setField(self::PRICE_SORT_ALIAS);
+        }
+        $processorCriteria = clone $searchCriteria;
+        $processorCriteria->setSortOrders($sortOrders);
+
+        return $processorCriteria;
+    }
+
+    /**
+     * Join the price to sort by: the indexed price, or the price attribute for products without an index row.
+     *
+     * Runs after the collection processor, because a store filter changes the store of the collection.
+     *
+     * @param Collection $collection
+     * @return void
+     */
+    private function joinPriceSortField(Collection $collection): void
+    {
+        $expression = '{{price}}';
+        if ((int)$collection->getStoreId() !== Store::DEFAULT_STORE_ID) {
+            $this->leftJoinPriceIndex($collection);
+            $expression = (string)$collection->getConnection()->getIfNullSql('price_index.min_price', $expression);
+        }
+        $collection->addExpressionAttributeToSelect(
+            self::PRICE_SORT_ALIAS,
+            $expression,
+            ProductAttributeInterface::CODE_PRICE
+        );
+    }
+
+    /**
+     * Join the price index and keep the products without an index row.
+     *
+     * @param Collection $collection
+     * @return void
+     */
+    private function leftJoinPriceIndex(Collection $collection): void
+    {
+        $collection->addPriceData();
+        $select = $collection->getSelect();
+        $from = $select->getPart(Select::FROM);
+        $from['price_index']['joinType'] = Select::LEFT_JOIN;
+        $select->setPart(Select::FROM, $from);
+
+        // Without an index row these columns are empty and would hide the attribute values of the product
+        $select->setPart(
+            Select::COLUMNS,
+            array_filter(
+                $select->getPart(Select::COLUMNS),
+                fn (array $column) => $column[0] !== 'price_index'
+                    || !in_array($column[1], ['price', 'tax_class_id'], true)
+            )
+        );
     }
 
     /**
