@@ -452,6 +452,20 @@ class RendererTest extends TestCase
                     . '<script type="text/javascript" src="url"></script>' . "\n"
                     . '<script type="text/javascript" src="url"></script>' . "\n"
             ],
+            'svg link is not a font' => [
+                ['type' => 'svg', 'attributes' => 'rel="icon" type="image/svg+xml"', 'condition' => null],
+                ['type' => 'css', 'attributes' => '', 'condition' => null],
+                '<link rel="stylesheet" type="text/css" media="all" href="no_route_url" />' . "\n"
+                    . '<link rel="icon" type="image/svg+xml" href="url" />' . "\n"
+                    . '<link rel="icon" type="image/svg+xml" href="url" />' . "\n"
+            ],
+            'woff2 is preloaded as a font' => [
+                ['type' => 'woff2', 'attributes' => '', 'condition' => null],
+                ['type' => 'css', 'attributes' => '', 'condition' => null],
+                '<link rel="stylesheet" type="text/css" media="all" href="no_route_url" />' . "\n"
+                    . '<link rel="preload" as="font" crossorigin="anonymous" href="url" />' . "\n"
+                    . '<link rel="preload" as="font" crossorigin="anonymous" href="url" />' . "\n"
+            ],
             [
                 ['type' => 'non', 'attributes' => ['attr' => 'value'], 'condition' => null],
                 ['type' => 'ico', 'attributes' => '', 'condition' => null],
