@@ -12,7 +12,6 @@ use Magento\Backend\Model\View\Result\Forward;
 use Magento\Backend\Model\View\Result\ForwardFactory;
 use Magento\Backend\Model\View\Result\Page;
 use Magento\Catalog\Controller\Adminhtml\Product\Builder;
-use Magento\Catalog\Controller\Adminhtml\Product\Initialization\Helper;
 use Magento\Catalog\Controller\Adminhtml\Product\NewAction;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Test\Unit\Controller\Adminhtml\ProductTestCase;
@@ -39,11 +38,6 @@ class NewActionTest extends ProductTestCase
 
     /** @var Product|MockObject */
     protected $product;
-
-    /**
-     * @var Helper|MockObject
-     */
-    protected $initializationHelper;
 
     /**
      * @var RegexValidator|MockObject
@@ -130,6 +124,36 @@ class NewActionTest extends ProductTestCase
 
             $this->assertEquals(true, $this->regexValidator->validateParamRegex($value));
         }
+    }
+
+    /**
+     * Test execute method when the type parameter is absent from the request.
+     */
+    public function testExecuteWithoutTypeParam(): void
+    {
+        $this->action->getRequest()->method('getParam')->willReturn(null);
+        $this->resultForwardFactory->method('create')->willReturn($this->resultForward);
+        $this->resultForward->expects($this->once())
+            ->method('forward')
+            ->with('noroute')
+            ->willReturn(true);
+
+        $this->assertTrue($this->action->execute());
+    }
+
+    /**
+     * Test execute method when the type parameter is not a string.
+     */
+    public function testExecuteWithNonStringTypeParam(): void
+    {
+        $this->action->getRequest()->method('getParam')->willReturn(['simple']);
+        $this->resultForwardFactory->method('create')->willReturn($this->resultForward);
+        $this->resultForward->expects($this->once())
+            ->method('forward')
+            ->with('noroute')
+            ->willReturn(true);
+
+        $this->assertTrue($this->action->execute());
     }
 
     /**
