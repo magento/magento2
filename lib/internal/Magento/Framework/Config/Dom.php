@@ -44,6 +44,16 @@ class Dom
     protected $dom;
 
     /**
+     * @var \DOMXPath|null
+     */
+    private ?\DOMXPath $xPath = null;
+
+    /**
+     * @var string|null
+     */
+    private ?string $xPathNamespace = null;
+
+    /**
      * @var Dom\NodeMergingConfig
      */
     protected $nodeMergingConfig;
@@ -331,11 +341,14 @@ class Dom
      */
     protected function _getMatchedNode($nodePath)
     {
-        $xPath = new \DOMXPath($this->dom);
-        if ($this->rootNamespace) {
-            $xPath->registerNamespace(self::ROOT_NAMESPACE_PREFIX, $this->rootNamespace);
+        if ($this->xPath?->document !== $this->dom || $this->xPathNamespace !== $this->rootNamespace) {
+            $this->xPath = new \DOMXPath($this->dom);
+            $this->xPathNamespace = $this->rootNamespace;
+            if ($this->rootNamespace) {
+                $this->xPath->registerNamespace(self::ROOT_NAMESPACE_PREFIX, $this->rootNamespace);
+            }
         }
-        $matchedNodes = $xPath->query($nodePath);
+        $matchedNodes = $this->xPath->query($nodePath);
         $node = null;
         if ($matchedNodes->length > 1) {
             throw new \Magento\Framework\Exception\LocalizedException(

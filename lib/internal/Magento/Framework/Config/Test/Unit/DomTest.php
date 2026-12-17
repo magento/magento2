@@ -141,6 +141,49 @@ class DomTest extends TestCase
         ];
     }
 
+    public function testMergeAfterReloadingDocument(): void
+    {
+        $config = new Dom('<root><old/></root>', $this->validationStateMock);
+        $config->merge('<root><old>first</old></root>');
+        $config->getDom()->loadXML('<root><current/></root>');
+
+        $config->merge('<root><current>second</current></root>');
+
+        self::assertSame(
+            '<root><current>second</current></root>',
+            $config->getDom()->saveXML($config->getDom()->documentElement)
+        );
+    }
+
+    public function testMergeAfterChangingRootNamespace(): void
+    {
+        $xml = '<root xmlns="urn:one"><node>old</node></root>';
+        $config = new class ($xml, $this->validationStateMock) extends Dom {
+            /**
+             * Replace the root element in place and follow its namespace.
+             *
+             * @param \DOMElement $root
+             * @return void
+             */
+            public function replaceRoot(\DOMElement $root): void
+            {
+                $this->dom->replaceChild($root, $this->dom->documentElement);
+                $this->rootNamespace = $root->namespaceURI;
+            }
+        };
+        $config->merge('<root xmlns="urn:one"><node>first</node></root>');
+        $root = $config->getDom()->createElementNS('urn:two', 'root');
+        $root->appendChild($config->getDom()->createElementNS('urn:two', 'node', 'current'));
+        $config->replaceRoot($root);
+
+        $config->merge('<root xmlns="urn:two"><node>second</node></root>');
+
+        self::assertSame(
+            '<root xmlns="urn:two"><node>second</node></root>',
+            $config->getDom()->saveXML($config->getDom()->documentElement)
+        );
+    }
+
     public function testMergeException()
     {
         $this->expectException('Magento\Framework\Exception\LocalizedException');
