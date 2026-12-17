@@ -48,6 +48,7 @@ class ListAction extends ProductController
                 $this->catalogDesign->applyCustomDesign($settings->getCustomDesign());
             }
             $resultPage = $this->getProductPage($product);
+            $resultPage->getConfig()->getTitle()->set($product->getName());
             // update breadcrumbs
             $breadcrumbsBlock = $resultPage->getLayout()->getBlock('breadcrumbs');
             if ($breadcrumbsBlock) {
