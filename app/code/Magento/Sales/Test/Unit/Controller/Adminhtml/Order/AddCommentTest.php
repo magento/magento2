@@ -16,8 +16,12 @@ use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Framework\View\Result\Page;
+use Magento\Framework\View\Result\PageFactory;
 use Magento\Sales\Api\OrderRepositoryInterface;
+use Magento\Sales\Api\OrderStatusHistoryRepositoryInterface;
 use Magento\Sales\Controller\Adminhtml\Order\AddComment;
+use Magento\Sales\Helper\SalesEntityCommentValidator;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Email\Sender\OrderCommentSender;
 use Magento\Sales\Model\Order\Status\History;
@@ -83,6 +87,9 @@ class AddCommentTest extends TestCase
     /** @var JsonFactory|MockObject */
     private $jsonFactory;
 
+    /** @var PageFactory|MockObject */
+    private $pageFactory;
+
     /** @var Json|MockObject */
     private $resultJson;
 
@@ -105,6 +112,7 @@ class AddCommentTest extends TestCase
 
         $this->resultJson = $this->createMock(Json::class);
         $this->jsonFactory = $this->createMock(JsonFactory::class);
+        $this->pageFactory = $this->createMock(PageFactory::class);
 
         $objectManagerHelper = new ObjectManager($this);
         $this->addCommentController = $objectManagerHelper->getObject(
@@ -114,7 +122,8 @@ class AddCommentTest extends TestCase
                 'orderRepository' => $this->orderRepositoryMock,
                 '_authorization' => $this->authorizationMock,
                 '_objectManager' => $this->objectManagerMock,
-                'resultJsonFactory' => $this->jsonFactory
+                'resultJsonFactory' => $this->jsonFactory,
+                'resultPageFactory' => $this->pageFactory
             ]
         );
     }
@@ -142,7 +151,9 @@ class AddCommentTest extends TestCase
          $this->orderRepositoryMock->expects($this->once())
             ->method('get')
             ->willReturn($this->orderMock);
-         $this->requestMock->expects($this->once())->method('getPost')->with('history')->willReturn($historyData);
+         $this->requestMock->expects($this->exactly(2))->method('getPost')->willReturnCallback(
+             static fn ($key) => $key === 'history' ? $historyData : null
+         );
          $this->authorizationMock->expects($this->any())->method('isAllowed')->willReturn($userHasResource);
          $this->orderMock->expects($this->once())
             ->method('addStatusHistoryComment')
@@ -256,7 +267,9 @@ class AddCommentTest extends TestCase
         $this->orderRepositoryMock->expects($this->once())
             ->method('get')
             ->willReturn($this->orderMock);
-        $this->requestMock->expects($this->once())->method('getPost')->with('history')->willReturn($historyData);
+        $this->requestMock->expects($this->exactly(2))->method('getPost')->willReturnCallback(
+            static fn ($key) => $key === 'history' ? $historyData : null
+        );
 
         $this->resultJson->expects($this->once())
             ->method('setData')
@@ -273,5 +286,55 @@ class AddCommentTest extends TestCase
             ->willReturn($this->resultJson);
 
         $this->assertSame($this->resultJson, $this->addCommentController->execute());
+    }
+
+    #[DataProvider('edits')]
+    public function testTextOnlyUpdate(int $parentId, bool $authorAllowed, bool $saved): void
+    {
+        $history = (new \ReflectionClass(History::class))->newInstanceWithoutConstructor();
+        $history->setData([
+            'entity_id' => 4, 'parent_id' => $parentId, 'comment' => 'Original', 'user_id' => 7,
+            'user_type' => 2, 'created_at' => '2026-01-01 00:00:00', 'status' => 'pending',
+            'is_visible_on_front' => 1, 'is_customer_notified' => 1
+        ]);
+        $before = $history->getData();
+        $this->requestMock->method('getParam')->with('order_id')->willReturn(2);
+        $this->orderRepositoryMock->method('get')->with(2)->willReturn($this->orderMock);
+        $this->orderMock->method('getEntityId')->willReturn(2);
+        $this->orderMock->expects(self::never())->method('save');
+        $this->requestMock->expects(self::once())->method('getPost')->with('comment')->willReturn([
+            'comment_id' => 4, 'comment' => ' Updated ', 'user_id' => 99, 'user_type' => 99,
+            'status' => 'complete', 'is_visible_on_front' => 0, 'is_customer_notified' => 0
+        ]);
+        $repository = $this->createMock(OrderStatusHistoryRepositoryInterface::class);
+        $repository->method('get')->with(4)->willReturn($history);
+        $repository->expects($saved ? self::once() : self::never())->method('save')->with($history);
+        $validator = $this->createStub(SalesEntityCommentValidator::class);
+        $validator->method('isEditCommentAllowed')->willReturn($authorAllowed);
+        $this->objectManagerMock->method('get')->willReturnMap([
+            [OrderStatusHistoryRepositoryInterface::class, $repository],
+            [SalesEntityCommentValidator::class, $validator]
+        ]);
+        $this->objectManagerMock->expects(self::never())->method('create');
+        $page = $this->createStub(Page::class);
+        $this->pageFactory->expects($saved ? self::once() : self::never())->method('create')->willReturn($page);
+        $this->resultJson->expects($saved ? self::never() : self::once())->method('setData')->willReturnSelf();
+        $this->jsonFactory->expects($saved ? self::never() : self::once())
+            ->method('create')->willReturn($this->resultJson);
+        self::assertSame($saved ? $page : $this->resultJson, $this->addCommentController->execute());
+        if ($saved) {
+            $before['comment'] = 'Updated';
+        }
+        self::assertSame($before, $history->getData());
+        self::assertSame('Magento_Sales::comment', AddComment::ADMIN_RESOURCE);
+    }
+
+    public static function edits(): array
+    {
+        return [
+            'own note' => [2, true, true],
+            'other author' => [2, false, false],
+            'another order' => [3, true, false]
+        ];
     }
 }

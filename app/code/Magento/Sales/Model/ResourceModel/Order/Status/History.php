@@ -5,6 +5,8 @@
  */
 namespace Magento\Sales\Model\ResourceModel\Order\Status;
 
+use Magento\Authorization\Model\UserContextInterface;
+use Magento\Framework\App\ObjectManager;
 use Magento\Sales\Model\Order\Status\History\Validator;
 use Magento\Sales\Model\ResourceModel\EntityAbstract;
 use Magento\Framework\Model\ResourceModel\Db\VersionControl\Snapshot;
@@ -20,6 +22,9 @@ class History extends EntityAbstract implements OrderStatusHistoryResourceInterf
      */
     protected $validator;
 
+    /** @var UserContextInterface */
+    private UserContextInterface $userContext;
+
     /**
      * @param \Magento\Framework\Model\ResourceModel\Db\Context $context
      * @param Snapshot $entitySnapshot
@@ -28,6 +33,7 @@ class History extends EntityAbstract implements OrderStatusHistoryResourceInterf
      * @param \Magento\SalesSequence\Model\Manager $sequenceManager
      * @param Validator $validator
      * @param string $connectionName
+     * @param UserContextInterface|null $userContext
      */
     public function __construct(
         \Magento\Framework\Model\ResourceModel\Db\Context $context,
@@ -36,9 +42,11 @@ class History extends EntityAbstract implements OrderStatusHistoryResourceInterf
         \Magento\Sales\Model\ResourceModel\Attribute $attribute,
         \Magento\SalesSequence\Model\Manager $sequenceManager,
         Validator $validator,
-        $connectionName = null
+        $connectionName = null,
+        ?UserContextInterface $userContext = null
     ) {
         $this->validator = $validator;
+        $this->userContext = $userContext ?? ObjectManager::getInstance()->get(UserContextInterface::class);
         parent::__construct(
             $context,
             $entitySnapshot,
@@ -79,6 +87,10 @@ class History extends EntityAbstract implements OrderStatusHistoryResourceInterf
             throw new \Magento\Framework\Exception\LocalizedException(
                 __("Cannot save comment:\n%1", implode("\n", $warnings))
             );
+        }
+        if (!$object->getId()) {
+            $object->setData('user_id', $this->userContext->getUserId());
+            $object->setData('user_type', $this->userContext->getUserType() ?? 0);
         }
         return $this;
     }
