@@ -86,8 +86,8 @@ class TriggerCleaner
         // Remove any remaining triggers from db that are not linked to a view
         $remainingTriggers = array_diff_key($this->DbTriggers, $this->processedTriggers);
         foreach ($remainingTriggers as $trigger) {
-            $view = $this->createViewByTableName($trigger['EVENT_OBJECT_TABLE']);
-            if ($view->getActionClass()) {
+            if ($this->isMviewTrigger($trigger)) {
+                $view = $this->createViewByTableName($trigger['EVENT_OBJECT_TABLE']);
                 $view->unsubscribe();
                 $view->getState()->delete();
             }
@@ -151,6 +151,30 @@ class TriggerCleaner
             )
             ->where('TRIGGER_SCHEMA = ?', $dbName);
         $this->DbTriggers = $connection->fetchAssoc($sql);
+    }
+
+    /**
+     * Check whether the trigger has the name mview gives to the triggers of its table
+     *
+     * Triggers that mview did not create, for example custom ones, are left as they are.
+     *
+     * @param array $trigger
+     * @return bool
+     */
+    private function isMviewTrigger(array $trigger): bool
+    {
+        foreach (Trigger::getListOfEvents() as $event) {
+            $mviewTriggerName = $this->resource->getTriggerName(
+                $trigger['EVENT_OBJECT_TABLE'],
+                Trigger::TIME_AFTER,
+                $event
+            );
+            if (strtolower($mviewTriggerName) === $trigger['TRIGGER_NAME']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
