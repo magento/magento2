@@ -17,6 +17,11 @@ use Magento\Framework\Session\Config\ConfigInterface;
 class SessionManager implements SessionManagerInterface, ResetAfterRequestInterface
 {
     /**
+     * Session key holding the time the session id was replaced by regenerateId()
+     */
+    private const SUPERSEDED_AT_KEY = 'destroyed';
+
+    /**
      * Default options when a call destroy()
      *
      * Description:
@@ -31,6 +36,11 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
      * @var array
      */
     protected static $urlHostCache = [];
+
+    /**
+     * @var string|null
+     */
+    private static ?string $useCookiesBeforeSupersededRestart = null;
 
     /**
      * @var ValidatorInterface
@@ -179,20 +189,22 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
                 // Need to apply the config options so they can be ready by session_start
                 $this->initIniOptions();
                 $this->registerSaveHandler();
-                if (isset($_SESSION['new_session_id'])) {
-                    // Not fully expired yet. Could be lost cookie by unstable network.
-                    session_commit();
-                    session_id($_SESSION['new_session_id']);
-                }
-                session_start();
-                if (isset($_SESSION['destroyed'])
-                    && $_SESSION['destroyed'] < time() - $this->sessionConfig->getCookieLifetime()
+                $this->startNativeSession();
+                $isSuperseded = isset($_SESSION[self::SUPERSEDED_AT_KEY]);
+                if ($isSuperseded
+                    && $_SESSION[self::SUPERSEDED_AT_KEY] < time() - $this->sessionConfig->getCookieLifetime()
                 ) {
-                    $this->destroy(['clear_storage' => true]);
+                    $this->clearStorage();
+                    $_SESSION = [self::SUPERSEDED_AT_KEY => $_SESSION[self::SUPERSEDED_AT_KEY]];
+                }
+                if ($isSuperseded) {
+                    $this->removeQueuedSessionCookie();
                 }
 
                 $this->validator->validate($this);
-                $this->renewCookie(null);
+                if (!$isSuperseded) {
+                    $this->renewCookie(null);
+                }
 
                 $this->registerShutdown();
 
@@ -205,6 +217,76 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
             $this->storage->init(isset($_SESSION) ? $_SESSION : []);
         }
         return $this;
+    }
+
+    /**
+     * Remove session cookies queued before the session was found to be superseded, which would send the old id.
+     */
+    private function removeQueuedSessionCookie(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+
+        $sessionName = $this->getName();
+        $cookiesToKeep = [];
+        $hasSessionCookie = false;
+        foreach (headers_list() as $line) {
+            $header = explode(':', $line, 2);
+            if (strcasecmp($header[0], 'Set-Cookie') !== 0 || !isset($header[1])) {
+                continue;
+            }
+            $cookie = explode('=', ltrim($header[1]), 2);
+            if (isset($cookie[1]) && $cookie[0] === $sessionName) {
+                $hasSessionCookie = true;
+            } else {
+                $cookiesToKeep[] = $line;
+            }
+        }
+
+        if (!$hasSessionCookie) {
+            return;
+        }
+
+        header_remove('Set-Cookie');
+        foreach ($cookiesToKeep as $line) {
+            header($line, false);
+        }
+    }
+
+    /**
+     * Start the PHP session without letting a restarted superseded session send its id back
+     *
+     * When a session closed earlier in the request is started again, its id is already set, so PHP
+     * queues the session cookie itself instead of reading it from the request. That header bypasses
+     * the cookie manager, and for a superseded session it would replace the browser's current id.
+     *
+     * @return void
+     */
+    private function startNativeSession(): void
+    {
+        $this->restoreUseCookies();
+        if (session_id() !== '' && isset($_SESSION[self::SUPERSEDED_AT_KEY])) {
+            self::$useCookiesBeforeSupersededRestart = (string)ini_get('session.use_cookies');
+            ini_set('session.use_cookies', '0');
+        }
+        session_start();
+    }
+
+    /**
+     * Restore session.use_cookies after a superseded session restart, once no session is active
+     *
+     * PHP rejects session ini changes while a session is active, so the restore waits for the next start.
+     *
+     * @return void
+     */
+    private function restoreUseCookies(): void
+    {
+        if (self::$useCookiesBeforeSupersededRestart === null || session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+        ini_set('session.use_cookies', self::$useCookiesBeforeSupersededRestart);
+        self::$useCookiesBeforeSupersededRestart = null;
     }
 
     /**
@@ -521,13 +603,11 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
         }
 
         if ($this->isSessionExists()) {
-            // Regenerate the session
+            // session_regenerate_id() writes the current data to the old session id before switching
+            $_SESSION[self::SUPERSEDED_AT_KEY] = time();
             session_regenerate_id();
+            unset($_SESSION[self::SUPERSEDED_AT_KEY]);
             $newSessionId = session_id();
-            $_SESSION['new_session_id'] = $newSessionId;
-
-            // Set destroy timestamp
-            $_SESSION['destroyed'] = time();
 
             // Write and close current session;
             session_commit();
@@ -537,13 +617,11 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
 
             // Start session with new session ID
             session_id($newSessionId);
+            $this->restoreUseCookies();
             session_start();
             $_SESSION = $oldSession;
-
-            // New session does not need them
-            unset($_SESSION['destroyed']);
-            unset($_SESSION['new_session_id']);
         } else {
+            $this->restoreUseCookies();
             session_start();
         }
         // phpstan:ignore
@@ -635,5 +713,6 @@ class SessionManager implements SessionManagerInterface, ResetAfterRequestInterf
     public function _resetState(): void
     {
         static::$urlHostCache = [];
+        $this->restoreUseCookies();
     }
 }
