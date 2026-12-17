@@ -13,6 +13,7 @@ use Magento\Customer\Model\Config\Share;
 use Magento\Customer\Model\ResourceModel\CustomerRepository;
 use Magento\Customer\Model\Session;
 use Magento\CustomerGraphQl\Model\Context\AddUserInfoToContext;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\GraphQl\Model\Query\ContextParametersInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -68,7 +69,8 @@ class AddUserInfoToContextTest extends TestCase
             $this->sessionMock,
             $this->customerRepositoryMock,
             $this->configShareMock,
-            $this->storeManagerMock
+            $this->storeManagerMock,
+            $this->createStub(HttpRequest::class)
         );
     }
 
