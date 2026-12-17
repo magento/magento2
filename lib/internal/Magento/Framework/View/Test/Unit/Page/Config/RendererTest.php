@@ -182,7 +182,8 @@ class RendererTest extends TestCase
             'x_ua_compatible' => 'x_ua_compatible_value',
             'media_type' => 'media_type_value',
             'og:video:secure_url' => 'secure_url',
-            'msapplication-TileImage' => 'https://site.domain/ms-tile.jpg'
+            'msapplication-TileImage' => 'https://site.domain/ms-tile.jpg',
+            'property:fb:app_id' => '1234'
         ];
         $metadataValueCharset = 'newCharsetValue';
 
@@ -191,7 +192,8 @@ class RendererTest extends TestCase
             . '<meta http-equiv="Content-Type" content="content_type_value"/>' . "\n"
             . '<meta http-equiv="X-UA-Compatible" content="x_ua_compatible_value"/>' . "\n"
             . '<meta property="og:video:secure_url" content="secure_url"/>' . "\n"
-            . '<meta name="msapplication-TileImage" content="https://site.domain/ms-tile.jpg"/>' . "\n";
+            . '<meta name="msapplication-TileImage" content="https://site.domain/ms-tile.jpg"/>' . "\n"
+            . '<meta property="fb:app_id" content="1234"/>' . "\n";
 
         $this->stringMock
             ->method('upperCaseWords')

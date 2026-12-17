@@ -49,6 +49,11 @@ class Config
     public const META_X_UI_COMPATIBLE = 'x_ua_compatible';
 
     /**
+     * Metadata name prefix of meta tags declared with property, followed by the property value
+     */
+    public const META_PROPERTY_PREFIX = 'property:';
+
+    /**
      * Constant body attribute class
      */
     public const BODY_ATTRIBUTE_CLASS = 'class';
@@ -154,7 +159,8 @@ class Config
      *
      * @return \Magento\Framework\App\State
      *
-     * @deprecated 100.0.7
+     * @deprecated 100.0.7 The dependency is resolved here to keep the constructor unchanged
+     * @see \Magento\Framework\App\State
      */
     private function getAreaResolver()
     {
