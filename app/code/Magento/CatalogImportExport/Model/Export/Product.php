@@ -2152,8 +2152,10 @@ class Product extends \Magento\ImportExport\Model\Export\Entity\AbstractEntity
                 }
                 $dataRow['additional_images'] =
                     implode(Import::DEFAULT_GLOBAL_MULTI_VALUE_SEPARATOR, $additionalImages);
-                $dataRow['additional_image_labels'] =
-                    implode(Import::DEFAULT_GLOBAL_MULTI_VALUE_SEPARATOR, $additionalImageLabels);
+                $dataRow['additional_image_labels'] = implode(
+                    Import::DEFAULT_GLOBAL_MULTI_VALUE_SEPARATOR,
+                    $this->wrapValue($additionalImageLabels)
+                );
                 $dataRow['hide_from_product_page'] =
                     implode(Import::DEFAULT_GLOBAL_MULTI_VALUE_SEPARATOR, $additionalImageIsDisabled);
                 $multiRawData['mediaGalery'][$productLinkId] = [];

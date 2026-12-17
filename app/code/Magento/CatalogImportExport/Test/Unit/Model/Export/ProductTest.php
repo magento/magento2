@@ -33,6 +33,7 @@ use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Logger\Monolog;
 use Magento\Framework\Stdlib\DateTime\Timezone;
+use Magento\ImportExport\Model\Export;
 use Magento\ImportExport\Model\Export\Adapter\AbstractAdapter;
 use Magento\ImportExport\Model\Export\ConfigInterface;
 use Magento\Store\Model\Store;
@@ -487,6 +488,38 @@ class ProductTest extends TestCase
 
         $this->assertSame('completed', $product->export());
         $this->assertSame(['sku-1', 'sku-2'], array_column($rows, 'sku'));
+    }
+
+    #[DataProvider('additionalImageLabelsDataProvider')]
+    public function testExportAdditionalImageLabels(bool $fieldsEnclosure, string $expected): void
+    {
+        $image = ['_media_store_id' => Store::DEFAULT_STORE_ID, '_media_is_disabled' => 0];
+        $product = $this->createBatchExportProduct(
+            [[1 => [0 => $this->createExportRow(1)]], []],
+            false,
+            ['mediaGalery' => [1 => [
+                $image + ['_media_image' => '/f/r/front.jpg', '_media_label' => 'The "Classic" shirt, red'],
+                $image + ['_media_image' => '/b/a/back.jpg', '_media_label' => 'Back'],
+                $image + ['_media_image' => '/s/i/side.jpg', '_media_label' => null],
+            ]]]
+        );
+        $product->setParameters([Export::FIELDS_ENCLOSURE => $fieldsEnclosure]);
+        $this->rowCustomizer->method('addData')->willReturnArgument(0);
+        $this->writer->expects($this->once())->method('writeRow')
+            ->with($this->callback(static fn (array $row): bool => $row['additional_image_labels'] === $expected));
+
+        $product->export();
+    }
+
+    /**
+     * @return array<string, array{bool, string}>
+     */
+    public static function additionalImageLabelsDataProvider(): array
+    {
+        return [
+            'without fields enclosure' => [false, 'The "Classic" shirt, red,Back,'],
+            'with fields enclosure' => [true, '"The ""Classic"" shirt, red","Back",""']
+        ];
     }
 
     private function createExportRow(int $productId, int $storeId = Store::DEFAULT_STORE_ID): array
