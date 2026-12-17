@@ -12,7 +12,7 @@ use Magento\Framework\App\Helper\AbstractHelper;
 use Magento\Framework\App\Helper\Context;
 use Magento\Sales\Api\Data\CreditmemoCommentInterface;
 use Magento\Sales\Api\Data\InvoiceCommentInterface;
-use Magento\Sales\Api\Data\OrderStatusHistoryInterface as OrderHistory;
+use Magento\Sales\Api\Data\OrderStatusHistoryInterface as History;
 use Magento\Sales\Api\Data\ShipmentCommentInterface;
 
 /**
@@ -44,13 +44,13 @@ class SalesEntityCommentValidator extends AbstractHelper
     /**
      * Check whether sales entity comments are allowed to edit or not
      *
-     * @param CreditmemoCommentInterface|InvoiceCommentInterface|ShipmentCommentInterface|OrderHistory $salesEntityComment
+     * @param CreditmemoCommentInterface|InvoiceCommentInterface|ShipmentCommentInterface|History $salesEntityComment
      * @return bool
      */
     public function isEditCommentAllowed(
-        CreditmemoCommentInterface|InvoiceCommentInterface|ShipmentCommentInterface|OrderHistory $salesEntityComment
+        CreditmemoCommentInterface|InvoiceCommentInterface|ShipmentCommentInterface|History $salesEntityComment
     ): bool {
-        if ($salesEntityComment instanceof OrderHistory &&
+        if ($salesEntityComment instanceof History &&
             (!$salesEntityComment->getData('user_id') || !$salesEntityComment->getData('user_type'))) {
             return false;
         }
