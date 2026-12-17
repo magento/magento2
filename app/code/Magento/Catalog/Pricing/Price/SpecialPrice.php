@@ -115,9 +115,10 @@ class SpecialPrice extends AbstractPrice implements SpecialPriceInterface, BaseP
     public function isScopeDateInInterval()
     {
         $dateTo = $this->specialPriceService->execute($this->getSpecialToDate());
+        $store = $this->product->getStore();
 
         return $this->localeDate->isScopeDateInInterval(
-            WebsiteInterface::ADMIN_CODE,
+            $store ?: WebsiteInterface::ADMIN_CODE,
             $this->getSpecialFromDate(),
             $dateTo
         );

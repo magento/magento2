@@ -13,8 +13,12 @@ use Magento\Catalog\Api\Data\ProductTierPriceExtensionInterface;
 use Magento\Catalog\Api\Data\ProductTierPriceInterfaceFactory;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\TierPrice;
+use Magento\Catalog\Model\Pricing\SpecialPriceService;
 use Magento\Catalog\Model\Product\Type\Price;
 use Magento\Customer\Api\GroupManagementInterface;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Store\Api\Data\WebsiteInterface;
+use Magento\Store\Model\Store;
 use Magento\Customer\Model\Data\Group;
 use Magento\Customer\Model\GroupManagement;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -295,6 +299,114 @@ class PriceTest extends TestCase
         return $this->createPartialMockWithReflection(
             ProductTierPriceExtensionInterface::class,
             ['getWebsiteId', 'setWebsiteId', 'getPercentageValue', 'setPercentageValue']
+        );
+    }
+
+    /**
+     * Cart price calculation checks the special price in the product store.
+     */
+    public function testBasePriceChecksSpecialPriceInProductStore(): void
+    {
+        $store = $this->createMock(Store::class);
+        $product = $this->createMock(Product::class);
+        $product->method('getPrice')->willReturn(34);
+        $product->method('getSpecialPrice')->willReturn(20);
+        $product->method('getSpecialFromDate')->willReturn('2026-01-01 00:00:00');
+        $product->method('getSpecialToDate')->willReturn('2026-01-31 00:00:00');
+        $product->method('getStore')->willReturn($store);
+
+        $localeDate = $this->createMock(TimezoneInterface::class);
+        $localeDate->expects($this->once())
+            ->method('isScopeDateInInterval')
+            ->with($store, '2026-01-01 00:00:00', '2026-01-31 00:00:00')
+            ->willReturn(true);
+
+        $specialPriceService = $this->createMock(SpecialPriceService::class);
+        $specialPriceService->method('execute')->willReturnArgument(0);
+
+        $model = $this->objectManagerHelper->getObject(
+            Price::class,
+            [
+                'localeDate' => $localeDate,
+                'specialPriceService' => $specialPriceService,
+            ]
+        );
+
+        $this->assertSame(20.0, $model->getBasePrice($product, null));
+    }
+
+    /**
+     * calculatePrice uses the website default store, not the admin scope.
+     */
+    public function testCalculatePriceUsesWebsiteStoreForSpecialPrice(): void
+    {
+        $storeId = 5;
+        $group = $this->createMock(\Magento\Store\Model\Group::class);
+        $group->method('getDefaultStoreId')->willReturn($storeId);
+        $website = $this->createMock(Website::class);
+        $website->method('getDefaultGroup')->willReturn($group);
+
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->method('getWebsite')->with(2)->willReturn($website);
+
+        $localeDate = $this->createMock(TimezoneInterface::class);
+        $localeDate->expects($this->once())
+            ->method('isScopeDateInInterval')
+            ->with($storeId, '2026-01-01', '2026-01-31')
+            ->willReturn(true);
+
+        $specialPriceService = $this->createMock(SpecialPriceService::class);
+        $specialPriceService->method('execute')->willReturnArgument(0);
+
+        $model = $this->objectManagerHelper->getObject(
+            Price::class,
+            [
+                'storeManager' => $storeManager,
+                'localeDate' => $localeDate,
+                'specialPriceService' => $specialPriceService,
+            ]
+        );
+
+        $this->assertSame(
+            20.0,
+            $model->calculatePrice(34, 20, '2026-01-01', '2026-01-31', 100, 2)
+        );
+    }
+
+    /**
+     * A missing store falls back to the admin scope.
+     */
+    public function testCalculatePriceFallsBackToAdminScope(): void
+    {
+        $group = $this->createMock(\Magento\Store\Model\Group::class);
+        $group->method('getDefaultStoreId')->willReturn(null);
+        $website = $this->createMock(Website::class);
+        $website->method('getDefaultGroup')->willReturn($group);
+
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->method('getWebsite')->willReturn($website);
+
+        $localeDate = $this->createMock(TimezoneInterface::class);
+        $localeDate->expects($this->once())
+            ->method('isScopeDateInInterval')
+            ->with(WebsiteInterface::ADMIN_CODE, '2026-01-01', '2026-01-31')
+            ->willReturn(false);
+
+        $specialPriceService = $this->createMock(SpecialPriceService::class);
+        $specialPriceService->method('execute')->willReturnArgument(0);
+
+        $model = $this->objectManagerHelper->getObject(
+            Price::class,
+            [
+                'storeManager' => $storeManager,
+                'localeDate' => $localeDate,
+                'specialPriceService' => $specialPriceService,
+            ]
+        );
+
+        $this->assertSame(
+            34,
+            $model->calculatePrice(34, 20, '2026-01-01', '2026-01-31', 100, null)
         );
     }
 }

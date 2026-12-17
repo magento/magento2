@@ -15,6 +15,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Stdlib\DateTime\Timezone;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -57,11 +58,6 @@ class SetSpecialPriceStartDateTest extends TestCase
     private $timezone;
 
     /**
-     * @var \DateTime|MockObject
-     */
-    private $dateObject;
-
-    /**
      * @inheritdoc
      */
     protected function setUp(): void
@@ -69,7 +65,6 @@ class SetSpecialPriceStartDateTest extends TestCase
         $this->objectManager = new ObjectManager($this);
         $this->observerMock = $this->createMock(Observer::class);
         $this->timezone = $this->createMock(Timezone::class);
-        $this->dateObject = $this->createMock(\DateTime::class);
 
         $this->eventMock = $this->createPartialMockWithReflection(
             Event::class,
@@ -85,7 +80,7 @@ class SetSpecialPriceStartDateTest extends TestCase
 
         $this->productMock = $this->createPartialMock(
             Product::class,
-            ['getSpecialPrice', 'getSpecialFromDate', 'setData']
+            ['getSpecialPrice', 'getSpecialFromDate', 'setData', 'getStoreIds']
         );
 
         $this->observer = $this->objectManager->getObject(
@@ -97,52 +92,41 @@ class SetSpecialPriceStartDateTest extends TestCase
     }
 
     /**
-     * Test observer execute method when special_from_date is null
+     * An empty start date uses the earliest date of the product's store views.
      */
     public function testExecuteModifySpecialFromDate(): void
     {
-        $specialPrice = 15;
-        $specialFromDate = null;
-        $formattedDate = '2023-01-01 00:00:00';
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects($this->never())->method('getStores');
+
+        $this->timezone->expects($this->exactly(2))
+            ->method('scopeDate')
+            ->willReturnCallback(function ($storeId) {
+                $day = (int)$storeId === 5 ? '2026-01-01' : '2026-01-02';
+                return new \DateTime($day . ' 00:00:00');
+            });
+        $this->timezone->expects($this->never())->method('date');
+
+        $this->observer = $this->objectManager->getObject(
+            SetSpecialPriceStartDate::class,
+            [
+                'localeDate' => $this->timezone,
+                'storeManager' => $storeManager,
+            ]
+        );
 
         $this->observerMock
             ->expects($this->once())
             ->method('getEvent')
             ->willReturn($this->eventMock);
-
         $this->eventMock->setProductMock($this->productMock);
 
-        $this->dateObject
-            ->expects($this->once())
-            ->method('setTime')
-            ->with(0, 0)
-            ->willReturnSelf();
-
-        $this->dateObject
-            ->expects($this->once())
-            ->method('format')
-            ->with('Y-m-d H:i:s')
-            ->willReturn($formattedDate);
-
-        $this->timezone
-            ->expects($this->once())
-            ->method('date')
-            ->willReturn($this->dateObject);
-
-        $this->productMock
-            ->expects($this->once())
-            ->method('getSpecialPrice')
-            ->willReturn($specialPrice);
-
-        $this->productMock
-            ->expects($this->once())
-            ->method('getSpecialFromDate')
-            ->willReturn($specialFromDate);
-
-        $this->productMock
-            ->expects($this->once())
+        $this->productMock->expects($this->once())->method('getSpecialPrice')->willReturn(15);
+        $this->productMock->expects($this->once())->method('getSpecialFromDate')->willReturn(null);
+        $this->productMock->expects($this->once())->method('getStoreIds')->willReturn([0, 2, 5]);
+        $this->productMock->expects($this->once())
             ->method('setData')
-            ->with('special_from_date', $formattedDate);
+            ->with('special_from_date', '2026-01-01 00:00:00');
 
         $this->observer->execute($this->observerMock);
     }

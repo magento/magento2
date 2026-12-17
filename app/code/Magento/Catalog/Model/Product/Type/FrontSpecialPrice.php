@@ -70,7 +70,8 @@ class FrontSpecialPrice extends Price
     /**
      * @inheritdoc
      *
-     * @deprecated 103.0.2
+     * @deprecated 103.0.2 Replaced by the parent price model
+     * @see \Magento\Catalog\Model\Product\Type\Price::_applySpecialPrice()
      */
     protected function _applySpecialPrice($product, $finalPrice)
     {
@@ -81,12 +82,13 @@ class FrontSpecialPrice extends Price
         $specialPrices = $this->getSpecialPrices($product);
         $specialPrice = !(empty($specialPrices)) ? min($specialPrices) : $product->getSpecialPrice();
 
-        $specialPrice =  $this->calculateSpecialPrice(
+        $store = $product->getStore();
+        $specialPrice = $this->calculateSpecialPrice(
             $finalPrice,
             $specialPrice,
             $product->getSpecialFromDate(),
             $product->getSpecialToDate(),
-            WebsiteInterface::ADMIN_CODE
+            $store ?: WebsiteInterface::ADMIN_CODE
         );
         $product->setData('special_price', $specialPrice);
 
