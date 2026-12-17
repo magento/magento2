@@ -46,6 +46,11 @@ define([
             $.mage.translate.add('Hello World!', 'Bonjour tout le monde!');
             expect('Bonjour tout le monde!').toEqual($.mage.translate.translate('Hello World!'));
         });
+        it('returns the text itself for names of Array and Object prototype members', function () {
+            ['with', 'map', 'find', 'length', 'constructor', 'toString', 'hasOwnProperty'].forEach(function (text) {
+                expect($.mage.__(text)).toBe(text);
+            });
+        });
     });
 
 });
