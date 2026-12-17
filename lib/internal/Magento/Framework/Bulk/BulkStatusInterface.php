@@ -33,7 +33,7 @@ interface BulkStatusInterface
     public function getOperationsCountByBulkIdAndStatus($bulkUuid, $status);
 
     /**
-     * Get all bulks created by user
+     * Get all bulks created by admin user
      *
      * @param int $userId
      * @return BulkSummaryInterface[]

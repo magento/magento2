@@ -5,6 +5,7 @@
  */
 namespace Magento\AsynchronousOperations\Model;
 
+use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\AsynchronousOperations\Api\Data\BulkSummaryInterface;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -58,6 +59,7 @@ class BulkNotificationManagement
 
     /**
      * Mark given bulks as acknowledged.
+     *
      * Notifications related to these bulks will not appear in notification area.
      *
      * @param array $bulkUuids
@@ -83,6 +85,7 @@ class BulkNotificationManagement
 
     /**
      * Remove given bulks from acknowledged list.
+     *
      * Notifications related to these bulks will appear again in notification area.
      *
      * @param array $bulkUuids
@@ -106,7 +109,7 @@ class BulkNotificationManagement
     }
 
     /**
-     * Retrieve all bulks that were acknowledged by given user.
+     * Retrieve all bulks that were acknowledged by given admin user.
      *
      * @param int $userId
      * @return BulkSummaryInterface[]
@@ -119,6 +122,7 @@ class BulkNotificationManagement
                 'main_table.uuid = acknowledged_bulk.bulk_uuid',
                 []
             )->addFieldToFilter('user_id', $userId)
+            ->addFieldToFilter('user_type', UserContextInterface::USER_TYPE_ADMIN)
             ->addOrder('start_time', Collection::SORT_ORDER_DESC)
             ->getItems();
 
@@ -126,7 +130,7 @@ class BulkNotificationManagement
     }
 
     /**
-     * Retrieve all bulks that were not acknowledged by given user.
+     * Retrieve all bulks that were not acknowledged by given admin user.
      *
      * @param int $userId
      * @return BulkSummaryInterface[]
@@ -141,6 +145,7 @@ class BulkNotificationManagement
             ['acknowledged_bulk.bulk_uuid']
         );
         $bulks = $bulkCollection->addFieldToFilter('user_id', $userId)
+            ->addFieldToFilter('user_type', UserContextInterface::USER_TYPE_ADMIN)
             ->addFieldToFilter('acknowledged_bulk.bulk_uuid', ['null' => true])
             ->addOrder('start_time', Collection::SORT_ORDER_DESC)
             ->getItems();
