@@ -65,6 +65,7 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Catalog\Helper\Data as CatalogHelper;
 use Magento\ImportExport\Helper\Data as ImportExportHelper;
 use Magento\ImportExport\Model\Import;
+use Magento\ImportExport\Model\Import\AbstractSource;
 use Magento\ImportExport\Model\Import\Config as ImportConfig;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingError;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorInterface;
@@ -85,6 +86,11 @@ use Psr\Log\LoggerInterface;
  */
 class ProductTest extends AbstractImportTestCase
 {
+    /**
+     * Error code of the warning about columns that the product import does not use
+     */
+    private const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+
     private const MEDIA_DIRECTORY = 'media/import';
 
     private const ENTITY_TYPE_ID = 1;
@@ -1366,6 +1372,164 @@ class ProductTest extends AbstractImportTestCase
         $this->setPrivatePropertyValue($importProduct, 'skuStorage', $this->skuStorageMock);
 
         $importProduct->validateRow($rowData, $rowNum);
+    }
+
+    /**
+     * A file prepared for another entity (here: Stock Sources) must not pass validation silently.
+     *
+     * @return void
+     */
+    public function testValidateDataWarnsAboutColumnsUnknownToProductImport(): void
+    {
+        $this->mockProductAttributeCodes(['status']);
+        $this->importProduct->setSource($this->createSourceMock(['source_code', 'sku', 'status', 'quantity']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $warnings = $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]);
+        $this->assertCount(1, $warnings);
+        $this->assertSame(ProcessingError::ERROR_LEVEL_WARNING, $warnings[0]->getErrorLevel());
+        $this->assertSame('source_code", "quantity', $warnings[0]->getColumnName());
+        $this->assertSame(0, $errorAggregator->getErrorsCount(), 'Unknown columns must not block the import.');
+    }
+
+    /**
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutColumnsKnownToProductImport(): void
+    {
+        $importProduct = $this->objectManager->getObject(
+            Product::class,
+            array_merge($this->productPropertiesMap, ['additionalColumns' => ['custom_options', 'bundle_values']])
+        );
+        $this->mockProductAttributeCodes(['name', 'price', 'url_key', 'my_custom_attribute']);
+        $importProduct->setSource(
+            $this->createSourceMock(
+                [
+                    'sku',
+                    'store_view_code',
+                    'attribute_set_code',
+                    'product_type',
+                    'product_websites',
+                    'name',
+                    'price',
+                    'url_key',
+                    'my_custom_attribute',
+                    'product_online',
+                    'qty',
+                    'is_in_stock',
+                    'out_of_stock_qty',
+                    'use_config_min_qty',
+                    'base_image',
+                    'base_image_label',
+                    'small_image',
+                    'small_image_label',
+                    'additional_images',
+                    'related_skus',
+                    'custom_options',
+                    'bundle_values',
+                    '_custom_option_title',
+                ]
+            )
+        );
+
+        $errorAggregator = $importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * Product type modules (including ones outside this repository) prefix their columns with the type code.
+     *
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutColumnsOfRegisteredProductTypes(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->setPropertyValue(
+            $this->importProduct,
+            '_productTypeModels',
+            ['simple' => $this->createMock(AbstractType::class), 'giftcard' => $this->createMock(AbstractType::class)]
+        );
+        $this->importProduct->setSource($this->createSourceMock(['sku', 'giftcard_amount', 'giftcard_lifetime']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * @return void
+     */
+    public function testValidateDataWarnsAboutColumnsOfProductTypesThatAreNotRegistered(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->importProduct->setSource($this->createSourceMock(['sku', 'giftcard_amount']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $warnings = $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]);
+        $this->assertCount(1, $warnings);
+        $this->assertSame('giftcard_amount', $warnings[0]->getColumnName());
+    }
+
+    /**
+     * "Use config" flags are exported for attributes of all product types, e.g. use_config_lifetime.
+     *
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutUseConfigColumns(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->importProduct->setSource(
+            $this->createSourceMock(['sku', 'use_config_is_redeemable', 'use_config_email_template'])
+        );
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * @return void
+     */
+    public function testValidateDataDoesNotWarnAboutUnknownColumnsOnDelete(): void
+    {
+        $this->mockProductAttributeCodes([]);
+        $this->importProduct->setParameters(['behavior' => Import::BEHAVIOR_DELETE]);
+        $this->importProduct->setSource($this->createSourceMock(['sku', 'source_code']));
+
+        $errorAggregator = $this->importProduct->validateData();
+
+        $this->assertSame([], $errorAggregator->getErrorsByCode([self::ERROR_UNKNOWN_COLUMNS]));
+    }
+
+    /**
+     * @param string[] $attributeCodes
+     * @return void
+     */
+    private function mockProductAttributeCodes(array $attributeCodes): void
+    {
+        $resource = $this->createPartialMock(ResourceModel::class, ['getAttribute']);
+        $resource->method('getAttribute')->willReturnCallback(
+            fn ($code) => in_array($code, $attributeCodes, true)
+                ? $this->createMock(AbstractAttribute::class)
+                : false
+        );
+        $this->_resourceFactory->method('create')->willReturn($resource);
+    }
+
+    /**
+     * @param string[] $columnNames
+     * @return AbstractSource|MockObject
+     */
+    private function createSourceMock(array $columnNames): MockObject
+    {
+        $source = $this->createMock(AbstractSource::class);
+        $source->method('getColNames')->willReturn($columnNames);
+        $source->method('valid')->willReturn(false);
+
+        return $source;
     }
 
     /**

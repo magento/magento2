@@ -18,4 +18,11 @@
                 type="Magento\BundleImportExport\Plugin\Import\Product\UpdateBundleProductsStockItemStatusPlugin"
                 sortOrder="200"/>
     </type>
+    <type name="Magento\CatalogImportExport\Model\Import\Product">
+        <arguments>
+            <argument name="additionalColumns" xsi:type="array">
+                <item name="bundle_values" xsi:type="string">bundle_values</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

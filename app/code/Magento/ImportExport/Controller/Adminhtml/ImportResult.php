@@ -90,7 +90,9 @@ abstract class ImportResult extends Import
         AbstractBlock $resultBlock,
         ProcessingErrorAggregatorInterface $errorAggregator
     ) {
-        if ($errorAggregator->getErrorsCount()) {
+        if ($errorAggregator->getErrorsCount()
+            || $errorAggregator->getErrorsCount([ProcessingError::ERROR_LEVEL_WARNING])
+        ) {
             try {
                 $resultBlock->addNotice(
                     $this->renderErrorMessages->renderMessages($errorAggregator)

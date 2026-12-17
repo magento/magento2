@@ -168,6 +168,16 @@ class Product extends AbstractEntity
     public const COL_MEDIA_IMAGE = '_media_image';
 
     /**
+     * Error code for header columns that the product import does not use.
+     */
+    private const ERROR_UNKNOWN_COLUMNS = 'unknownColumns';
+
+    /**
+     * Prefix of columns with "Use Config Settings" flags of product attributes.
+     */
+    private const USE_CONFIG_COLUMN_PREFIX = 'use_config_';
+
+    /**
      * Inventory use config label.
      */
     public const INVENTORY_USE_CONFIG = 'Use Config';
@@ -326,6 +336,7 @@ class Product extends AbstractEntity
         self::ERROR_DUPLICATE_URL_KEY_BY_CATEGORY => 'Url key: \'%s\' was already generated for a %s with the ID: %s. You need to specify the unique URL key manually',
         ValidatorInterface::ERROR_DUPLICATE_MULTISELECT_VALUES => 'Value for multiselect attribute %s contains duplicated values',
         'invalidNewToDateValue' => 'Make sure new_to_date is later than or the same as new_from_date',
+        self::ERROR_UNKNOWN_COLUMNS => 'Columns "%s" are not used by the selected entity type and will be ignored. Make sure the file matches the selected entity type.',
         // Can't add new translated strings in patch release
         'invalidLayoutUpdate' => 'Invalid format.',
         'insufficientPermissions' => 'Invalid format.',
@@ -799,6 +810,13 @@ class Product extends AbstractEntity
     private ?DomainValidator $domainValidator;
 
     /**
+     * Columns used by the import that are neither attributes nor special or mapped columns
+     *
+     * @var string[]
+     */
+    private array $additionalColumns;
+
+    /**
      * @param \Magento\Framework\Json\Helper\Data $jsonHelper
      * @param \Magento\ImportExport\Helper\Data $importExportData
      * @param \Magento\ImportExport\Model\ResourceModel\Import\Data $importData
@@ -850,6 +868,7 @@ class Product extends AbstractEntity
      * @param StockItemProcessorInterface|null $stockItemProcessor
      * @param SkuStorage|null $skuStorage
      * @param DomainValidator|null $domainValidator
+     * @param string[] $additionalColumns
      * @throws LocalizedException
      * @throws \Magento\Framework\Exception\FileSystemException
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
@@ -907,7 +926,8 @@ class Product extends AbstractEntity
         ?File $fileDriver = null,
         ?StockItemProcessorInterface $stockItemProcessor = null,
         ?SkuStorage $skuStorage = null,
-        ?DomainValidator $domainValidator = null
+        ?DomainValidator $domainValidator = null,
+        array $additionalColumns = []
     ) {
         $this->_eventManager = $eventManager;
         $this->stockRegistry = $stockRegistry;
@@ -978,6 +998,7 @@ class Product extends AbstractEntity
             ->get(File::class);
         $this->domainValidator = $domainValidator ?? ObjectManager::getInstance()
             ->get(DomainValidator::class);
+        $this->additionalColumns = array_values($additionalColumns);
     }
 
     /**
@@ -3154,6 +3175,118 @@ class Product extends AbstractEntity
             }
         }
         return $rowData;
+    }
+
+    /**
+     * Validate data
+     *
+     * Adds a non-blocking warning for header columns that the product import does not use,
+     * for example when a file prepared for another entity type is imported as products.
+     *
+     * @return ProcessingErrorAggregatorInterface
+     * @throws LocalizedException
+     */
+    public function validateData()
+    {
+        $isAlreadyValidated = $this->_dataValidated;
+        $errorAggregator = parent::validateData();
+        if (!$isAlreadyValidated && $this->getBehavior() !== Import::BEHAVIOR_DELETE) {
+            $unknownColumns = $this->getUnknownColumns();
+            if ($unknownColumns) {
+                $errorAggregator->addError(
+                    self::ERROR_UNKNOWN_COLUMNS,
+                    ProcessingError::ERROR_LEVEL_WARNING,
+                    null,
+                    implode('", "', $unknownColumns)
+                );
+            }
+        }
+
+        return $errorAggregator;
+    }
+
+    /**
+     * Get header columns that the product import does not use
+     *
+     * @return string[]
+     */
+    private function getUnknownColumns(): array
+    {
+        $unknownColumns = [];
+        foreach ($this->getSource()->getColNames() as $columnName) {
+            // Invalid column names are already reported as errors by parent::validateData()
+            if (!is_string($columnName) || !preg_match('/^[a-z][a-z0-9_]*$/', $columnName)) {
+                continue;
+            }
+            if (!$this->isColumnKnown($columnName)) {
+                $unknownColumns[] = $columnName;
+            }
+        }
+
+        return $unknownColumns;
+    }
+
+    /**
+     * Check whether the product import uses the column
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isColumnKnown(string $columnName): bool
+    {
+        return $this->isSpecialColumn($columnName)
+            || $this->isImageColumn($columnName)
+            || $this->isProductTypeColumn($columnName)
+            || $this->retrieveAttributeByCode($columnName);
+    }
+
+    /**
+     * Check whether the column is a special, mapped, stock or registered additional column
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isSpecialColumn(string $columnName): bool
+    {
+        return $this->isAttributeParticular($columnName)
+            || in_array($columnName, $this->_permanentAttributes, true)
+            || in_array($columnName, $this->additionalColumns, true)
+            || isset($this->_fieldsMap[$columnName])
+            || in_array($columnName, $this->_fieldsMap, true)
+            || array_key_exists($columnName, $this->defaultStockData)
+            || str_starts_with($columnName, self::USE_CONFIG_COLUMN_PREFIX);
+    }
+
+    /**
+     * Check whether the column is an image or image label column
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isImageColumn(string $columnName): bool
+    {
+        if (str_ends_with($columnName, '_label')) {
+            $columnName = substr($columnName, 0, -strlen('_label'));
+        }
+
+        return in_array($columnName, $this->_imagesArrayKeys, true);
+    }
+
+    /**
+     * Check whether the column belongs to a registered product type, e.g. "bundle_price_type" for "bundle"
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    private function isProductTypeColumn(string $columnName): bool
+    {
+        foreach (array_keys($this->_productTypeModels) as $productType) {
+            if (str_starts_with($columnName, $productType . '_')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
