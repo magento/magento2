@@ -236,7 +236,7 @@ class Export extends \Magento\ImportExport\Model\AbstractModel
             );
         } catch (\Exception $exception) {
             $fileName = (string)$this->getData('file_name');
-            if ($fileName !== '') {
+            if ($fileName !== '' && !$this->fileInfo->isTrackedExport($fileName)) {
                 $filePath = $this->fileInfo->getInProgressFilePath($fileName);
                 if ($this->_varDirectory->isFile($filePath)) {
                     $this->_varDirectory->delete($filePath);
