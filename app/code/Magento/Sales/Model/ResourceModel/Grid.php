@@ -55,6 +55,13 @@ class Grid extends AbstractGrid
     private $lastUpdateTimeCache;
 
     /**
+     * Grids whose rows also project this grid's entity, matched by their order ID field
+     *
+     * @var Grid[]
+     */
+    private $dependentGrids;
+
+    /**
      * Order grid rows batch size
      */
     public const BATCH_SIZE = 100;
@@ -74,6 +81,8 @@ class Grid extends AbstractGrid
      * @param string $connectionName
      * @param NotSyncedDataProviderWithCutoffInterface|null $notSyncedDataProvider
      * @param LastUpdateTimeCache|null $lastUpdateTimeCache
+     * @param Grid[] $dependentGrids
+     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
         Context $context,
@@ -84,7 +93,8 @@ class Grid extends AbstractGrid
         array $columns = [],
         $connectionName = null,
         ?NotSyncedDataProviderWithCutoffInterface $notSyncedDataProvider = null,
-        ?LastUpdateTimeCache $lastUpdateTimeCache = null
+        ?LastUpdateTimeCache $lastUpdateTimeCache = null,
+        array $dependentGrids = []
     ) {
         $this->mainTableName = $mainTableName;
         $this->gridTableName = $gridTableName;
@@ -95,6 +105,7 @@ class Grid extends AbstractGrid
             ObjectManager::getInstance()->get(NotSyncedDataProviderWithCutoffInterface::class);
         $this->lastUpdateTimeCache = $lastUpdateTimeCache ??
             ObjectManager::getInstance()->get(LastUpdateTimeCache::class);
+        $this->dependentGrids = $dependentGrids;
 
         parent::__construct($context, $connectionName);
 
@@ -105,6 +116,7 @@ class Grid extends AbstractGrid
      * Adds new orders to the grid.
      *
      * Only orders that correspond to $value and $field parameters will be added.
+     * Refreshing by entity ID also refreshes the dependent grids' rows for that entity.
      *
      * @param int|string $value
      * @param null|string $field
@@ -126,14 +138,58 @@ class Grid extends AbstractGrid
             $this->getConnection()->query($sql);
         });
 
+        if ($field === null) {
+            foreach ($this->dependentGrids as $grid) {
+                $grid->refresh($value, $grid->getOrderIdField());
+            }
+        }
+
         // need for backward compatibility
         return $this->getConnection()->query($sql);
     }
 
     /**
+     * Refreshes rows that belong to the given orders and were last updated at or before the cutoff.
+     *
+     * Rows updated after the cutoff are left to this grid's own schedule. Their grid timestamp is cleared, so
+     * that schedule rewrites them even if they were indexed in the same second as a later change to their order.
+     *
+     * @param array $orderIds
+     * @param string $cutoff
+     * @return void
+     */
+    public function refreshByOrderIds(array $orderIds, string $cutoff): void
+    {
+        $connection = $this->getConnection();
+        $select = $this->getGridOriginSelect()
+            ->where($this->orderIdField . ' IN (?)', $orderIds)
+            ->where($this->mainTableName . '.updated_at <= ?', $cutoff);
+        $connection->query(
+            $connection->insertFromSelect(
+                $select,
+                $this->getTable($this->gridTableName),
+                array_keys($this->columns),
+                AdapterInterface::INSERT_ON_DUPLICATE
+            )
+        );
+
+        $entityIds = $connection->fetchCol(
+            $connection->select()
+                ->from([$this->mainTableName => $this->getTable($this->mainTableName)], ['entity_id'])
+                ->where($this->orderIdField . ' IN (?)', $orderIds)
+        );
+        $connection->update(
+            $this->getTable($this->gridTableName),
+            ['updated_at' => null],
+            ['entity_id IN (?)' => $entityIds, 'updated_at > ?' => $cutoff]
+        );
+    }
+
+    /**
      * Adds new orders to the grid.
      *
-     * Missing rows and eligible timestamp mismatches are reconciled.
+     * Missing rows and eligible timestamp mismatches are reconciled. Dependent grids are refreshed
+     * before the rows are written, so a failed refresh is retried on the next run.
      *
      * @return void
      */
@@ -155,6 +211,9 @@ class Grid extends AbstractGrid
             foreach (array_chunk($notSyncedIds, self::BATCH_SIZE) as $bunch) {
                 $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch);
                 $fetchResult = $this->getConnection()->fetchAll($select);
+                foreach ($this->dependentGrids as $grid) {
+                    $grid->refreshByOrderIds($bunch, $cutoff);
+                }
 
                 $this->getConnection()->insertOnDuplicate(
                     $this->getTable($this->gridTableName),
