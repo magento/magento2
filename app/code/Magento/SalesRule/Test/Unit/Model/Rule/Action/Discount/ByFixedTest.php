@@ -198,6 +198,51 @@ class ByFixedTest extends TestCase
     }
 
     /**
+     * Bundle child discount is capped at its price times the cart quantity and not the quantity per bundle
+     */
+    public function testCalculateCapsBundleChildByTotalQty(): void
+    {
+        $discountData = $this->createMock(Data::class);
+        $this->discountDataFactory->method('create')->willReturn($discountData);
+
+        $rule = $this->createPartialMockWithReflection(Rule::class, ['getDiscountAmount']);
+        $rule->method('getDiscountAmount')->willReturn(15);
+        $quote = $this->createMock(Quote::class);
+        $quote->method('getStore')->willReturn($this->createMock(Store::class));
+        $this->priceCurrency->method('convert')->willReturn(15);
+
+        $bundleParent = $this->createPartialMockWithReflection(
+            AbstractItem::class,
+            ['getQty', 'getQuote', 'getAddress', 'getOptionByCode']
+        );
+        $bundleParent->method('getQty')->willReturn(3);
+        $bundleChild = $this->createPartialMockWithReflection(
+            AbstractItem::class,
+            [
+                'getQty',
+                'getParentItem',
+                'getQuote',
+                'getAddress',
+                'getOptionByCode',
+                'getDiscountAmount',
+                'getBaseDiscountAmount'
+            ]
+        );
+        $bundleChild->method('getQty')->willReturn(3);
+        $bundleChild->method('getParentItem')->willReturn($bundleParent);
+        $bundleChild->method('getQuote')->willReturn($quote);
+        $bundleChild->method('getDiscountAmount')->willReturn(0);
+        $bundleChild->method('getBaseDiscountAmount')->willReturn(0);
+        $this->validator->method('getItemPrice')->willReturn(30);
+        $this->validator->method('getItemBasePrice')->willReturn(30);
+
+        $discountData->expects($this->once())->method('setAmount')->with(135);
+        $discountData->expects($this->once())->method('setBaseAmount')->with(135);
+
+        $this->model->calculate($rule, $bundleChild, 9);
+    }
+
+    /**
      * Sets up mock object data
      *
      * @param array $data
