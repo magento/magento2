@@ -14,7 +14,7 @@
     </button>
     <?php if ($block->hasSplit()): ?>
         <button <?= $block->getToggleAttributesHtml() ?>>
-            <span>Select</span>
+            <span><?= $block->escapeHtml(__('Select')) ?></span>
         </button>
 
         <?php if (!$block->getDisabled()): ?>

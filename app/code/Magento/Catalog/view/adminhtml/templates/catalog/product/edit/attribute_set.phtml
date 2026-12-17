@@ -12,7 +12,7 @@
 ?>
 <script id="product-template-selector-template" type="text/x-magento-template">
 <% if (!data.term && data.items.length && !data.allShown()) { %>
-<h5 class="title">Recent Items</h5>
+<h5 class="title"><?= $block->escapeHtml(__('Recent Items')) ?></h5>
 <% } %>
 <ul data-mage-init='{"menu":[]}'>
     <% _.each(data.items, function(value) { %>
