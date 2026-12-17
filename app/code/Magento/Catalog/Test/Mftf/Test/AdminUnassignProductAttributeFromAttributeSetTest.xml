@@ -65,7 +65,9 @@
         <!-- Assert attribute in unassigned section -->
         <see userInput="$$attribute.attribute_code$$" selector="{{AdminProductAttributeSetEditSection.unassignedAttributesTree}}" stepKey="seeAttributeInUnassigned"/>
         <!-- Save attribute set -->
-        <actionGroup ref="SaveAttributeSetActionGroup" stepKey="SaveAttributeSet"/>
+        <actionGroup ref="AdminSaveAttributeSetWithUnassignedAttributesActionGroup" stepKey="SaveAttributeSet">
+            <argument name="attribute" value="$$attribute.attribute_code$$"/>
+        </actionGroup>
         <!-- Clear cache -->
         <actionGroup ref="ClearPageCacheActionGroup" stepKey="clearPageCacheActionGroup"/>
         <!-- Go to create new product page -->

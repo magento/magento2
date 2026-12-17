@@ -42,7 +42,9 @@
         <fillField selector="{{AdminProductAttributeSetSection.newGroupName}}" userInput="TestGroupName" stepKey="fillNewGroupName"/>
         <click selector="{{AdminProductAttributeSetSection.modalOk}}" stepKey="clickOkInModal"/>
         <dragAndDrop selector1="{{AdminProductAttributeSetSection.attribute('manufacturer')}}" selector2="{{AdminProductAttributeSetSection.attribute('TestGroupName')}}" stepKey="assignManufacturer"/>
-        <click selector="{{AdminProductAttributeSetSection.saveBtn}}" stepKey="clickSave2"/>
+        <actionGroup ref="AdminSaveAttributeSetWithUnassignedAttributesActionGroup" stepKey="clickSave2">
+            <argument name="attribute" value="meta_keyword"/>
+        </actionGroup>
 
         <!-- Go to new product page and see a default attribute -->
         <!-- Switch from default attribute set to new attribute set -->

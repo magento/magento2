@@ -57,6 +57,12 @@ script;
         $attributeTreeJson = /* @noEscape */ $block->getAttributeTreeJson();
         $newGroupModalTitle = $escaper->escapeJs($escaper->escapeHtml(__('Add New Group')));
         $newGroupModalContent = $escaper->escapeJs($escaper->escapeHtml(__('Please enter a new group name.')));
+        $unassignModalTitle = $escaper->escapeJs($escaper->escapeHtml(__('Unassign Attributes')));
+        $unassignModalContent = $escaper->escapeJs($escaper->escapeHtml(__(
+            'You are about to unassign the following attributes from this attribute set: /attributes/. '
+            . 'When you save the attribute set, the values of these attributes will be permanently deleted '
+            . 'from all products that use it. Are you sure you want to continue?'
+        )));
         $cannotSaveAlert = $escaper->escapeJs(__('Sorry, we\'re unable to complete this request.'));
         $cannotUnassignAttributeAlert = $escaper->escapeJs(__('You can\'t remove attributes from this attribute set.'));
         $cannotDeleteGroupAlert =  $escaper->escapeJs(
@@ -86,6 +92,10 @@ script;
     "newGroupModal": {
         "title": "$newGroupModalTitle",
         "content": "$newGroupModalContent"
+    },
+    "unassignModal": {
+        "title": "$unassignModalTitle",
+        "content": "$unassignModalContent"
     },
     "errors": {
         "save": {
