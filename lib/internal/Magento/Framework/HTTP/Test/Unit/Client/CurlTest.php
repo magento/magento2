@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magento\Framework\HTTP\Test\Unit\Client;
 
 use Magento\Framework\HTTP\Client\Curl;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -80,5 +81,40 @@ class CurlTest extends TestCase
     public function headersDataProvider()
     {
         return array_filter(explode(PHP_EOL, file_get_contents(__DIR__ . '/_files/curl_headers.txt')));
+    }
+
+    /**
+     * Check that a QUERY request carries its content like a POST request does.
+     */
+    #[DataProvider('queryParamsDataProvider')]
+    public function testQuerySendsContent(array|string $params, string $expectedBody): void
+    {
+        $options = [];
+        $client = $this->getMockBuilder(Curl::class)
+            ->onlyMethods(['curlOption', 'doError'])
+            ->getMock();
+        $client->expects($this->atLeastOnce())->method('curlOption')->willReturnCallback(
+            function ($name, $value) use (&$options) {
+                $options[$name] = $value;
+            }
+        );
+
+        $client->query('https://example.com/search', $params);
+
+        $this->assertSame('QUERY', $options[CURLOPT_CUSTOMREQUEST]);
+        $this->assertSame($expectedBody, $options[CURLOPT_POSTFIELDS]);
+        $this->assertArrayNotHasKey(CURLOPT_POST, $options);
+        $this->assertArrayNotHasKey(CURLOPT_HTTPGET, $options);
+    }
+
+    /**
+     * @return array
+     */
+    public static function queryParamsDataProvider(): array
+    {
+        return [
+            'raw string body' => ['{"query":"{ storeConfig { id } }"}', '{"query":"{ storeConfig { id } }"}'],
+            'form parameters' => [['q' => 'shoes', 'page' => 2], 'q=shoes&page=2'],
+        ];
     }
 }

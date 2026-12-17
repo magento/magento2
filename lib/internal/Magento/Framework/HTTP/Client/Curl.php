@@ -246,6 +246,18 @@ class Curl implements \Magento\Framework\HTTP\ClientInterface
     }
 
     /**
+     * Make QUERY request (RFC 10008): a safe, idempotent request that carries its query in the body
+     *
+     * @param string $uri
+     * @param array|string $params
+     * @return void
+     */
+    public function query(string $uri, array|string $params): void
+    {
+        $this->makeRequest('QUERY', $uri, $params);
+    }
+
+    /**
      * Get response headers
      *
      * @return array
@@ -363,6 +375,9 @@ class Curl implements \Magento\Framework\HTTP\ClientInterface
             $this->curlOption(CURLOPT_POSTFIELDS, is_array($params) ? http_build_query($params) : $params);
         } elseif ($method == "GET") {
             $this->curlOption(CURLOPT_HTTPGET, 1);
+        } elseif ($method === 'QUERY') {
+            $this->curlOption(CURLOPT_CUSTOMREQUEST, $method);
+            $this->curlOption(CURLOPT_POSTFIELDS, is_array($params) ? http_build_query($params) : $params);
         } else {
             $this->curlOption(CURLOPT_CUSTOMREQUEST, $method);
         }
