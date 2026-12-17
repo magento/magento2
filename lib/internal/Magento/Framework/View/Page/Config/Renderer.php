@@ -391,6 +391,9 @@ class Renderer implements RendererInterface
     protected function addDefaultAttributes($contentType, $attributes)
     {
         if ($contentType === 'js') {
+            if (preg_match('/(^|\s)type\s*=/i', (string)$attributes)) {
+                return $attributes;
+            }
             return ' type="text/javascript" ' . $attributes;
         }
 
