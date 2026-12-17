@@ -245,6 +245,57 @@ class OrderTest extends TestCase
     }
 
     /**
+     * Ship check must not load the bundle product, which may have been deleted after the order was placed.
+     *
+     * @param bool $isShipSeparately
+     * @param int $childQtyToShip
+     * @param bool $expected
+     * @return void
+     * @throws \PHPUnit\Framework\MockObject\Exception
+     */
+    #[DataProvider('canShipBundleWithDeletedProductDataProvider')]
+    public function testCanShipBundleWithDeletedProduct(
+        bool $isShipSeparately,
+        int $childQtyToShip,
+        bool $expected
+    ): void {
+        $this->order->setActionFlag($this->order::ACTION_FLAG_UNHOLD, false);
+        $this->order->setActionFlag($this->order::ACTION_FLAG_SHIP, true);
+
+        $bundleItem = $this->createMock(Item::class);
+        $bundleItem->method('getParentItem')->willReturn(null);
+        $bundleItem->method('getQtyToShip')->willReturn(0);
+        $bundleItem->method('getProductType')->willReturn(Type::TYPE_BUNDLE);
+        $bundleItem->expects($this->never())->method('getProduct');
+
+        $childItem = $this->createStub(Item::class);
+        $childItem->method('getParentItem')->willReturn($bundleItem);
+        $childItem->method('isShipSeparately')->willReturn($isShipSeparately);
+        $childItem->method('getSimpleQtyToShip')->willReturn($childQtyToShip);
+
+        $this->searchCriteriaBuilder->expects($this->once())->method('addFilter')->willReturnSelf();
+        $searchCriteria = $this->createStub(SearchCriteria::class);
+        $this->searchCriteriaBuilder->expects($this->once())->method('create')->willReturn($searchCriteria);
+        $itemsCollection = $this->createMock(OrderItemSearchResultInterface::class);
+        $itemsCollection->expects($this->once())->method('getItems')->willReturn([$bundleItem, $childItem]);
+        $this->itemRepository->expects($this->once())->method('getList')->willReturn($itemsCollection);
+
+        $this->assertSame($expected, $this->order->canShip());
+    }
+
+    /**
+     * @return array
+     */
+    public static function canShipBundleWithDeletedProductDataProvider(): array
+    {
+        return [
+            'ship together, parent shipped' => [false, 1, false],
+            'ship separately, child not shipped' => [true, 1, true],
+            'ship separately, child shipped' => [true, 0, false],
+        ];
+    }
+
+    /**
      * Test testGetItems method.
      */
     public function testGetItems()
