@@ -1,0 +1,26 @@
+# Copyright 2026 Adobe
+# All Rights Reserved.
+
+type Query {
+    inputFieldDefaults(input: InputFieldDefaultsInput!): String
+    @resolver(class: "Magento\\Framework\\GraphQl\\Config\\InputFieldDefaultsResolver")
+}
+
+type Mutation {
+    placeholder: String
+}
+
+enum InputFieldDefaultsSortEnum {
+    ASC
+    DESC
+}
+
+input InputFieldDefaultsInput {
+    limit: Int = 10
+    ratio: Float = 1.5
+    ids: [Int] = [1, 2]
+    enabled: Boolean = false
+    label: String = "none"
+    sort: InputFieldDefaultsSortEnum = DESC
+    plain: String
+}

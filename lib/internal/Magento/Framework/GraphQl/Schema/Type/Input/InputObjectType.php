@@ -14,7 +14,7 @@ use Magento\Framework\GraphQl\Schema\Type\ScalarTypes;
 use Magento\Framework\GraphQl\Schema\Type\TypeRegistry;
 
 /**
- * Class InputObjectType
+ * GraphQL input object type built from an input config element
  */
 class InputObjectType extends \Magento\Framework\GraphQl\Schema\Type\InputObjectType
 {
@@ -71,6 +71,9 @@ class InputObjectType extends \Magento\Framework\GraphQl\Schema\Type\InputObject
                 'type' => $type,
                 'description'=> $field->getDescription()
             ];
+            if ($field->getDefaultValue() !== null) {
+                $config['fields'][$field->getName()]['defaultValue'] = $field->getDefaultValue();
+            }
         }
         parent::__construct($config);
     }

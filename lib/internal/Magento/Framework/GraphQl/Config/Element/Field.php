@@ -61,6 +61,11 @@ class Field implements OutputFieldInterface
     private $deprecated;
 
     /**
+     * @var mixed
+     */
+    private $defaultValue;
+
+    /**
      * @param string $name
      * @param string $type
      * @param bool $required
@@ -71,6 +76,7 @@ class Field implements OutputFieldInterface
      * @param array $arguments
      * @param array $cache
      * @param array $deprecated
+     * @param mixed $defaultValue
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -83,7 +89,8 @@ class Field implements OutputFieldInterface
         string $description = '',
         array $arguments = [],
         array $cache = [],
-        array $deprecated = []
+        array $deprecated = [],
+        mixed $defaultValue = null
     ) {
         $this->name = $name;
         $this->type = $isList ? $itemType : $type;
@@ -94,6 +101,7 @@ class Field implements OutputFieldInterface
         $this->arguments = $arguments;
         $this->cache = $cache;
         $this->deprecated = $deprecated;
+        $this->defaultValue = $defaultValue;
     }
 
     /**
@@ -184,5 +192,15 @@ class Field implements OutputFieldInterface
     public function getDeprecated() : array
     {
         return $this->deprecated;
+    }
+
+    /**
+     * Return the default value declared for an input object field, null when none is declared
+     *
+     * @return mixed
+     */
+    public function getDefaultValue(): mixed
+    {
+        return $this->defaultValue;
     }
 }
