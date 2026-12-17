@@ -127,4 +127,8 @@
     <type name="Magento\Catalog\Model\Config">
         <plugin name="special_price_listing_plugin" type="Magento\Catalog\Plugin\Model\ConfigPlugin" sortOrder="10" />
     </type>
+    <type name="Magento\Catalog\Block\Product\ListProduct">
+        <plugin name="catalog_product_list_out_of_range_page"
+                type="Magento\Catalog\Plugin\Block\Product\HandleOutOfRangePage" sortOrder="10" />
+    </type>
 </config>
