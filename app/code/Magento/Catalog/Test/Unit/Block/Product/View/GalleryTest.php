@@ -12,6 +12,7 @@ use Magento\Catalog\Block\Product\View\Gallery;
 use Magento\Catalog\Helper\Image;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Gallery\ImagesConfigFactoryInterface;
+use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Catalog\Model\Product\Image\UrlBuilder;
 use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -22,6 +23,7 @@ use Magento\Framework\Registry;
 use Magento\Framework\Stdlib\ArrayUtils;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Model\Store;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -80,14 +82,18 @@ class GalleryTest extends TestCase
      */
     private ScopeConfigInterface $_scopeConfig;
 
+    /** @var PlaceholderStoreQuery|MockObject */
+    private PlaceholderStoreQuery $placeholderStoreQuery;
+
     /**
      * @inheritDoc
      */
     protected function setUp(): void
     {
         $this->registry = $this->createMock(Registry::class);
-        $this->_scopeConfig = $this->createMock(ScopeConfigInterface::class);
-        $this->context = $this->createConfiguredMock(
+        $this->_scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $this->placeholderStoreQuery = $this->createMock(PlaceholderStoreQuery::class);
+        $this->context = $this->createConfiguredStub(
             Context::class,
             [
                 'getRegistry' => $this->registry,
@@ -95,10 +101,10 @@ class GalleryTest extends TestCase
             ]
         );
 
-        $this->arrayUtils = $this->createMock(ArrayUtils::class);
-        $this->jsonEncoderMock = $this->createMock(EncoderInterface::class);
+        $this->arrayUtils = $this->createStub(ArrayUtils::class);
+        $this->jsonEncoderMock = $this->createStub(EncoderInterface::class);
         $this->imagesConfigFactoryMock = $this->getImagesConfigFactory();
-        $this->urlBuilder = $this->createMock(UrlBuilder::class);
+        $this->urlBuilder = $this->createStub(UrlBuilder::class);
 
         $objectManager = new ObjectManager($this);
         $this->model =  $objectManager->getObject(Gallery::class, [
@@ -106,7 +112,8 @@ class GalleryTest extends TestCase
             'arrayUtils' => $this->arrayUtils,
             'jsonEncoder' => $this->jsonEncoderMock,
             'urlBuilder' => $this->urlBuilder,
-            'imagesConfigFactory' => $this->imagesConfigFactoryMock
+            'imagesConfigFactory' => $this->imagesConfigFactoryMock,
+            'placeholderStoreQuery' => $this->placeholderStoreQuery
         ]);
     }
 
@@ -116,9 +123,7 @@ class GalleryTest extends TestCase
     public function testGetGalleryImagesJsonWithLabel(): void
     {
         $this->prepareGetGalleryImagesJsonMocks();
-        $this->_scopeConfig->expects($this->once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')->willReturn('');
         $json = $this->model->getGalleryImagesJson();
         $decodedJson = json_decode($json, true);
         $this->assertEquals('product_page_image_small_url', $decodedJson[0]['thumb']);
@@ -137,9 +142,45 @@ class GalleryTest extends TestCase
     public function testGetGalleryImagesJsonWithoutLabel(): void
     {
         $this->prepareGetGalleryImagesJsonMocks(false);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')->willReturn('');
         $json = $this->model->getGalleryImagesJson();
         $decodedJson = json_decode($json, true);
         $this->assertEquals('test_product_name', $decodedJson[0]['caption']);
+    }
+
+    /**
+     * Append the store code to gallery URLs only when required.
+     *
+     * @param string $suffix
+     * @return void
+     */
+    #[DataProvider('storeQueryDataProvider')]
+    public function testGetGalleryImagesJsonWithStoreQuery(string $suffix): void
+    {
+        $this->prepareGetGalleryImagesJsonMocks();
+        $store = $this->model->getProduct()->getStore();
+        $store->method('getCode')->willReturn('secondview');
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn($suffix);
+
+        $images = json_decode($this->model->getGalleryImagesJson(), true);
+
+        self::assertSame('product_page_image_small_url' . $suffix, $images[0]['thumb']);
+        self::assertSame('product_page_image_medium_url' . $suffix, $images[0]['img']);
+        self::assertSame('product_page_image_large_url' . $suffix, $images[0]['full']);
+    }
+
+    /**
+     * Supply store query conditions and expected suffixes.
+     *
+     * @return array
+     */
+    public static function storeQueryDataProvider(): array
+    {
+        return [
+            'different placeholder' => ['?___store=secondview'],
+            'same placeholder' => [''],
+        ];
     }
 
     /**
@@ -147,9 +188,9 @@ class GalleryTest extends TestCase
      */
     private function prepareGetGalleryImagesJsonMocks($hasLabel = true): void
     {
-        $storeMock = $this->createMock(Store::class);
+        $storeMock = $this->createStub(Store::class);
 
-        $productMock = $this->createMock(Product::class);
+        $productMock = $this->createStub(Product::class);
 
         $productTypeMock = $this->createMock(AbstractType::class);
         $productTypeMock->expects($this->any())
@@ -158,6 +199,7 @@ class GalleryTest extends TestCase
             ->willReturn($storeMock);
 
         $productMock->method('getTypeInstance')->willReturn($productTypeMock);
+        $productMock->method('getStore')->willReturn($storeMock);
         $productMock->method('getMediaGalleryImages')
             ->willReturn($this->getImagesCollectionWithPopulatedDataObject($hasLabel));
         $productMock->method('getName')->willReturn('test_product_name');
@@ -199,14 +241,14 @@ class GalleryTest extends TestCase
      */
     public function testGetGalleryImages(): void
     {
-        $productMock = $this->createMock(Product::class);
+        $productMock = $this->createStub(Product::class);
         $productTypeMock = $this->createMock(AbstractType::class);
         $productTypeMock->expects(static::once())
             ->method('getStoreFilter')
             ->with($productMock)
-            ->willReturn($this->createMock(Store::class));
+            ->willReturn($this->createStub(Store::class));
 
-        $imagesCollection = $this->createConfiguredMock(
+        $imagesCollection = $this->createConfiguredStub(
             Collection::class,
             ['getIterator' => new \ArrayIterator([new DataObject(['file' => 'test_file'])])]
         );
@@ -221,6 +263,7 @@ class GalleryTest extends TestCase
             ->method('getItems')
             ->willReturn($this->getGalleryImagesConfigItems());
 
+        $this->placeholderStoreQuery->expects(self::never())->method('get');
         $images = $this->model->getGalleryImages();
         static::assertInstanceOf(Collection::class, $images);
     }
@@ -236,7 +279,7 @@ class GalleryTest extends TestCase
             Collection::class,
             ['getIterator' => new \ArrayIterator($this->getGalleryImagesConfigItems())]
         );
-        $galleryImagesConfigFactoryMock = $this->createConfiguredMock(
+        $galleryImagesConfigFactoryMock = $this->createConfiguredStub(
             ImagesConfigFactoryInterface::class,
             ['create' => $this->galleryImagesConfigMock]
         );
@@ -275,7 +318,7 @@ class GalleryTest extends TestCase
      */
     private function getImagesCollectionWithPopulatedDataObject($hasLabel): Collection
     {
-        $collectionMock = $this->createMock(Collection::class);
+        $collectionMock = $this->createStub(Collection::class);
 
         $items = [
             new DataObject([

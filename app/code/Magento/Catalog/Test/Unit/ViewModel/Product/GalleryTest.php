@@ -7,13 +7,13 @@ declare(strict_types=1);
 
 namespace Magento\Catalog\Test\Unit\ViewModel\Product;
 
+use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Catalog\ViewModel\Product\Gallery;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Store\Api\Data\StoreInterface;
-use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -38,19 +38,24 @@ class GalleryTest extends TestCase
      */
     private Gallery $galleryViewModel;
 
+    /** @var PlaceholderStoreQuery|MockObject */
+    private PlaceholderStoreQuery $placeholderStoreQuery;
+
     /**
      * @inheritDoc
      */
     protected function setUp(): void
     {
-        $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $this->scopeConfig = $this->createStub(ScopeConfigInterface::class);
+        $this->placeholderStoreQuery = $this->createMock(PlaceholderStoreQuery::class);
         $this->storeManager = $this->createMock(StoreManagerInterface::class);
         $this->block = $this->createMock(\Magento\Catalog\Block\Product\View\Gallery::class);
 
         $this->galleryViewModel = new Gallery(
             $this->scopeConfig,
             $this->storeManager,
-            $this->block
+            $this->block,
+            $this->placeholderStoreQuery
         );
     }
 
@@ -76,11 +81,10 @@ class GalleryTest extends TestCase
 
         $galleryImages->expects(self::never())->method('getFirstItem');
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL)
-            ->willReturn(false);
-
+        $store = $this->createStub(StoreInterface::class);
+        $this->storeManager->expects(self::once())->method('getStore')->willReturn($store);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn('');
         $result = $this->galleryViewModel->getMainProductImage();
 
         self::assertSame('https://example.com/img2.jpg', $result);
@@ -105,11 +109,10 @@ class GalleryTest extends TestCase
             ->method('getFirstItem')
             ->willReturn($image1);
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL)
-            ->willReturn(false);
-
+        $store = $this->createStub(StoreInterface::class);
+        $this->storeManager->expects(self::once())->method('getStore')->willReturn($store);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn('');
         $result = $this->galleryViewModel->getMainProductImage();
 
         self::assertSame('https://example.com/img1.jpg', $result);
@@ -123,6 +126,7 @@ class GalleryTest extends TestCase
     {
         $image = $this->createImageMock('https://example.com/img.jpg');
         $galleryImages = $this->createGalleryImagesMock([$image], $image);
+        $galleryImages->expects(self::never())->method('getFirstItem');
 
         $this->block->expects(self::once())
             ->method('getGalleryImages')
@@ -133,21 +137,39 @@ class GalleryTest extends TestCase
             ->with($image)
             ->willReturn(true);
 
-        $this->scopeConfig->expects(self::once())
-            ->method('isSetFlag')
-            ->with(Store::XML_PATH_STORE_IN_URL)
-            ->willReturn(true);
-
-        $store = $this->createMock(StoreInterface::class);
-        $store->expects(self::once())->method('getCode')->willReturn('secondview');
+        $store = $this->createStub(StoreInterface::class);
+        $store->method('getCode')->willReturn('secondview');
 
         $this->storeManager->expects(self::once())
             ->method('getStore')
             ->willReturn($store);
 
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn('?___store=secondview');
         $result = $this->galleryViewModel->getMainProductImage();
 
         self::assertSame('https://example.com/img.jpg?___store=secondview', $result);
+    }
+
+    /**
+     * Keep the main image URL unchanged when placeholders match.
+     *
+     * @return void
+     */
+    public function testGetMainProductImageOmitsStoreCodeWhenPlaceholderMatches(): void
+    {
+        $image = $this->createImageMock('https://example.com/img.jpg');
+        $galleryImages = $this->createGalleryImagesMock([$image], $image);
+        $galleryImages->expects(self::never())->method('getFirstItem');
+        $this->block->expects(self::once())->method('getGalleryImages')->willReturn($galleryImages);
+        $this->block->method('isMainImage')->with($image)->willReturn(true);
+        $store = $this->createStub(StoreInterface::class);
+        $store->method('getCode')->willReturn('secondview');
+        $this->storeManager->expects(self::once())->method('getStore')->willReturn($store);
+        $this->placeholderStoreQuery->expects(self::once())->method('get')
+            ->with(self::identicalTo($store))->willReturn('');
+
+        self::assertSame('https://example.com/img.jpg', $this->galleryViewModel->getMainProductImage());
     }
 
     /**
@@ -159,10 +181,8 @@ class GalleryTest extends TestCase
      */
     private function createImageMock(string $mediumUrl): DataObject|MockObject
     {
-        $image = $this->createMock(DataObject::class);
-        $image->method('getData')
-            ->with('medium_image_url')
-            ->willReturn($mediumUrl);
+        $image = $this->createStub(DataObject::class);
+        $image->method('getData')->willReturnMap([['medium_image_url', null, $mediumUrl]]);
 
         return $image;
     }

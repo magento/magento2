@@ -9,14 +9,13 @@ namespace Magento\Catalog\Block\Product\View;
 use Magento\Catalog\Block\Product\Context;
 use Magento\Catalog\Helper\Image;
 use Magento\Catalog\Model\Product\Gallery\ImagesConfigFactoryInterface;
+use Magento\Catalog\Model\Product\Image\PlaceholderStoreQuery;
 use Magento\Catalog\Model\Product\Image\UrlBuilder;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\DataObject;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Json\EncoderInterface;
 use Magento\Framework\Stdlib\ArrayUtils;
-use Magento\Store\Model\Store;
-use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Product gallery block
@@ -26,6 +25,11 @@ use Magento\Store\Model\StoreManagerInterface;
  */
 class Gallery extends AbstractView
 {
+    /**
+     * @var PlaceholderStoreQuery
+     */
+    private PlaceholderStoreQuery $placeholderStoreQuery;
+
     /**
      * @var \Magento\Framework\Config\View
      */
@@ -59,6 +63,7 @@ class Gallery extends AbstractView
      * @param ImagesConfigFactoryInterface|null $imagesConfigFactory
      * @param array $galleryImagesConfig
      * @param UrlBuilder|null $urlBuilder
+     * @param PlaceholderStoreQuery|null $placeholderStoreQuery
      */
     public function __construct(
         Context $context,
@@ -67,7 +72,8 @@ class Gallery extends AbstractView
         array $data = [],
         ?ImagesConfigFactoryInterface $imagesConfigFactory = null,
         array $galleryImagesConfig = [],
-        ?UrlBuilder $urlBuilder = null
+        ?UrlBuilder $urlBuilder = null,
+        ?PlaceholderStoreQuery $placeholderStoreQuery = null
     ) {
         parent::__construct($context, $arrayUtils, $data);
         $this->jsonEncoder = $jsonEncoder;
@@ -75,6 +81,8 @@ class Gallery extends AbstractView
             ->get(ImagesConfigFactoryInterface::class);
         $this->galleryImagesConfig = $galleryImagesConfig;
         $this->imageUrlBuilder = $urlBuilder ?? ObjectManager::getInstance()->get(UrlBuilder::class);
+        $this->placeholderStoreQuery = $placeholderStoreQuery
+            ?? ObjectManager::getInstance()->get(PlaceholderStoreQuery::class);
     }
 
     /**
@@ -130,10 +138,7 @@ class Gallery extends AbstractView
      */
     public function getGalleryImagesJson()
     {
-        $storeFlag = '';
-        if ($this->_scopeConfig->isSetFlag(Store::XML_PATH_STORE_IN_URL)) {
-            $storeFlag = '?' . StoreManagerInterface::PARAM_NAME . '=' . $this->getProduct()->getStore()->getCode();
-        }
+        $storeFlag = $this->placeholderStoreQuery->get($this->getProduct()->getStore());
         $imagesItems = [];
         /** @var DataObject $image */
         foreach ($this->getGalleryImages() as $image) {
