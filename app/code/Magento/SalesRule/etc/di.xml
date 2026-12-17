@@ -224,6 +224,7 @@
         <arguments>
             <argument name="validators" xsi:type="array">
                 <item name="condition" xsi:type="object">Magento\SalesRule\Model\Data\Condition\Validator</item>
+                <item name="free_shipping" xsi:type="object">Magento\SalesRule\Model\Data\FreeShipping\Validator</item>
             </argument>
         </arguments>
     </type>

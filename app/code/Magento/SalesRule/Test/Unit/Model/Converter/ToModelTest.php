@@ -255,6 +255,47 @@ class ToModelTest extends TestCase
         $this->assertEquals($ruleModel, $result);
     }
 
+    #[DataProvider('simpleFreeShippingProvider')]
+    public function testToModelMapsSimpleFreeShipping(?string $value, int|string|null $expected): void
+    {
+        $dataModel = $this->createPartialMockWithReflection(
+            Rule::class,
+            ['getRuleId', 'getCondition', 'getActionCondition', 'getStoreLabels']
+        );
+        $dataModel->expects($this->atLeastOnce())->method('getRuleId')->willReturn(1);
+        $dataModel->expects($this->once())->method('getCondition')->willReturn(null);
+        $dataModel->expects($this->once())->method('getActionCondition')->willReturn(null);
+        $dataModel->expects($this->once())->method('getStoreLabels')->willReturn(null);
+
+        $ruleModel = $this->createPartialMockWithReflection(SalesRule::class, ['load', 'getId', 'validateData']);
+        $ruleModel->setData(['rule_id' => 1]);
+        $ruleModel->expects($this->once())->method('load')->with(1)->willReturnSelf();
+        $ruleModel->expects($this->once())->method('getId')->willReturn(1);
+        $ruleModel->expects($this->once())->method('validateData')->willReturn(true);
+        $this->ruleFactory->expects($this->once())->method('create')->willReturn($ruleModel);
+        $this->dataObjectProcessor->expects($this->once())
+            ->method('buildOutputDataArray')
+            ->willReturn(['simple_free_shipping' => $value]);
+        $this->validator->expects($this->once())->method('isValid')->with($dataModel)->willReturn(true);
+
+        $this->assertSame($expected, $this->model->toModel($dataModel)->getData('simple_free_shipping'));
+    }
+
+    /**
+     * @return array
+     */
+    public static function simpleFreeShippingProvider(): array
+    {
+        return [
+            'none' => ['NONE', 0],
+            'matching items only' => ['MATCHING_ITEMS_ONLY', 1],
+            'free with matching items' => ['FREE_WITH_MATCHING_ITEMS', 2],
+            'number is kept' => ['2', '2'],
+            'unknown value is left to the validator' => ['BOGUS', 'BOGUS'],
+            'not set' => [null, null],
+        ];
+    }
+
     #[DataProvider('expectedDatesProvider')]
     public function testFormattingDate($data)
     {
