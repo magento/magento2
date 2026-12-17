@@ -9,12 +9,14 @@ namespace Magento\Framework\MessageQueue\Test\Unit;
 
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Exception\NotFoundException;
 use Magento\Framework\MessageQueue\CallbackInvoker;
 use Magento\Framework\MessageQueue\Consumer;
 use Magento\Framework\MessageQueue\Consumer\ConfigInterface;
 use Magento\Framework\MessageQueue\ConsumerConfigurationInterface;
 use Magento\Framework\MessageQueue\EnvelopeInterface;
+use Magento\Framework\MessageQueue\LockInterface;
 use Magento\Framework\MessageQueue\MessageController;
 use Magento\Framework\MessageQueue\MessageEncoder;
 use Magento\Framework\MessageQueue\PoisonPill\PoisonPillCompareInterface;
@@ -23,9 +25,11 @@ use Magento\Framework\MessageQueue\QueueInterface;
 use Magento\Framework\MessageQueue\QueueRepository;
 use Magento\Framework\Phrase;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * Unit test for Consumer class.
@@ -200,6 +204,60 @@ class ConsumerTest extends TestCase
         $this->logger->expects($this->once())->method('warning')->with($exceptionPhrase->render());
 
         $this->consumer->process($numberOfMessages);
+    }
+
+    /**
+     * A message whose handler throws an exception or a PHP error is rejected and its lock is released.
+     *
+     * @param Throwable $failure
+     * @return void
+     */
+    #[DataProvider('handlerFailureDataProvider')]
+    public function testProcessRejectsMessageWhenHandlerFails(Throwable $failure): void
+    {
+        $topicName = 'topic.name';
+        $consumerName = 'consumer.name';
+        $this->poisonPillRead->method('getLatestVersion')->willReturn('version-1');
+        $this->poisonPillCompare->method('isLatestVersion')->willReturn(true);
+        $queue = $this->createMock(QueueInterface::class);
+        $this->configuration->method('getQueue')->willReturn($queue);
+        $this->configuration->method('getConsumerName')->willReturn($consumerName);
+        $this->configuration->method('getTopicNames')->willReturn([$topicName]);
+        $this->configuration->method('getHandlers')->with($topicName)->willReturn([
+            static function () use ($failure): void {
+                throw $failure;
+            }
+        ]);
+        $this->communicationConfig->method('getTopic')->with($topicName)->willReturn(['is_synchronous' => false]);
+        $this->messageEncoder->method('decode')->willReturn('bad');
+        $envelope = $this->createStub(EnvelopeInterface::class);
+        $envelope->method('getProperties')->willReturn(['topic_name' => $topicName]);
+        $envelope->method('getBody')->willReturn('"bad"');
+        $queue->expects($this->once())->method('dequeue')->willReturn($envelope);
+        $lock = $this->createStub(LockInterface::class);
+        $lock->method('getId')->willReturn(7);
+        $this->messageController->expects($this->once())->method('lock')->with($envelope, $consumerName)
+            ->willReturn($lock);
+        $connection = $this->createMock(AdapterInterface::class);
+        $this->resource->method('getConnection')->willReturn($connection);
+        $this->resource->method('getTableName')->with('queue_lock')->willReturn('queue_lock');
+
+        $queue->expects($this->once())->method('reject')->with($envelope, false, $failure->getMessage());
+        $queue->expects($this->never())->method('acknowledge');
+        $connection->expects($this->once())->method('delete')->with('queue_lock', ['id = ?' => 7]);
+
+        $this->consumer->process(1);
+    }
+
+    /**
+     * @return array
+     */
+    public static function handlerFailureDataProvider(): array
+    {
+        return [
+            'exception' => [new \RuntimeException('Handler threw an exception')],
+            'error' => [new \TypeError('Handler threw a TypeError')],
+        ];
     }
 
     /**
