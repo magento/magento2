@@ -120,6 +120,27 @@ class CurrencyTest extends TestCase
                 ],
                 'expectedResult' => '$12',
             ],
+            'arMaMad' => [
+                'value' => 3,
+                'options' => [
+                    'locale' => 'ar_MA',
+                    'currency' => 'MAD',
+                ],
+                'expectedResult' => "\u{200F}3,00\u{00A0}\u{062F}.\u{0645}.\u{200F}",
+            ],
         ];
+    }
+
+    /**
+     * MAD must resolve its display symbol from the Moroccan locale.
+     *
+     * @return void
+     * @throws \Magento\Framework\Currency\Exception\CurrencyException
+     */
+    public function testGetSymbolForMad(): void
+    {
+        $currency = new Currency();
+
+        $this->assertSame("\u{062F}.\u{0645}.\u{200F}", $currency->getSymbol('MAD', 'ar_MA'));
     }
 }
