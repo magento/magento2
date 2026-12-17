@@ -222,4 +222,45 @@ class ConsumerTest extends TestCase
         $this->configuration->expects($this->once())->method('getSleep')->willReturn('2');
         $this->consumer->process($numberOfMessages);
     }
+
+    /**
+     * An async method-schema topic acknowledges handlers that return nothing.
+     *
+     * @return void
+     */
+    public function testAsyncMethodTopicAcknowledgesHandlerWithoutReply()
+    {
+        $topicName = 'topic.name';
+        $calls = 0;
+        $handler = static function ($payload) use (&$calls) {
+            $calls += $payload === 'payload' ? 1 : 0;
+        };
+        $properties = ['topic_name' => $topicName];
+        $numberOfMessages = 1;
+        $this->poisonPillRead->expects($this->atLeastOnce())->method('getLatestVersion')->willReturn('version-1');
+        $this->poisonPillCompare->expects($this->atLeastOnce())->method('isLatestVersion')->willReturn(true);
+        $this->deploymentConfig->expects($this->any())->method('get')
+            ->with('queue/consumers_wait_for_messages', 1)->willReturn(1);
+        $queue = $this->createMock(QueueInterface::class);
+        $this->configuration->expects($this->once())->method('getQueue')->willReturn($queue);
+        $envelope = $this->createMock(EnvelopeInterface::class);
+        $queue->expects($this->atLeastOnce())->method('dequeue')->willReturn($envelope);
+        $envelope->expects($this->any())->method('getProperties')->willReturn($properties);
+        $envelope->expects($this->any())->method('getBody')->willReturn('encoded-body');
+        $this->communicationConfig->expects($this->once())->method('getTopic')->with($topicName)
+            ->willReturn(['is_synchronous' => false]);
+        $this->configuration->expects($this->atLeastOnce())->method('getConsumerName')->willReturn('consumer.name');
+        $this->configuration->expects($this->once())->method('getTopicNames')->willReturn([$topicName]);
+        $this->configuration->method('getMessageSchemaType')->with($topicName)->willReturn(
+            \Magento\Framework\Communication\ConfigInterface::TOPIC_REQUEST_TYPE_METHOD
+        );
+        $this->configuration->method('getHandlers')->with($topicName)->willReturn([$handler, $handler]);
+        $this->messageEncoder->method('decode')->with($topicName, 'encoded-body')->willReturn(['payload']);
+        $queue->expects($this->once())->method('acknowledge')->with($envelope);
+        $queue->expects($this->never())->method('reject');
+
+        $this->consumer->process($numberOfMessages);
+
+        $this->assertSame(2, $calls);
+    }
 }
