@@ -136,6 +136,8 @@ class SubscriptionTest extends TestCase
      */
     protected function tearDown(): void
     {
+        $this->subscription->remove();
+
         // Clean up changelog table
         $changelog = $this->view->getChangelog();
         if ($changelog) {
