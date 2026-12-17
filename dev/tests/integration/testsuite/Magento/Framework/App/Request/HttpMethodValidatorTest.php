@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magento\Framework\App\Request;
 
+use Magento\Framework\App\Action\HttpQueryActionInterface;
 use Magento\Framework\App\ActionInterface;
 use Magento\Framework\App\RequestInterface;
 use PHPUnit\Framework\TestCase;
@@ -108,5 +109,29 @@ class HttpMethodValidatorTest extends TestCase
         $action = $this->createMock($map[0]['interface']);
 
         $this->validator->validate($this->request, $action);
+    }
+
+    /**
+     * QUERY requests reach actions that declare support for them.
+     */
+    public function testQueryAllowedForQueryAction(): void
+    {
+        $interface = $this->map->getMap()['QUERY'] ?? null;
+        $this->assertSame(HttpQueryActionInterface::class, $interface);
+
+        $this->request->setMethod('QUERY');
+        $this->validator->validate($this->request, $this->createStub($interface));
+        $this->validator->validate($this->request, $this->createStub(ActionInterface::class));
+    }
+
+    /**
+     * QUERY requests do not reach actions limited to other methods.
+     */
+    public function testQueryRejectedForGetOnlyAction(): void
+    {
+        $this->expectException(InvalidRequestException::class);
+
+        $this->request->setMethod('QUERY');
+        $this->validator->validate($this->request, $this->createStub($this->map->getMap()['GET']));
     }
 }

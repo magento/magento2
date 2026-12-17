@@ -95,7 +95,7 @@ class Http extends Request implements
     /**
      * @var array
      */
-    protected $safeRequestTypes = ['GET', 'HEAD', 'TRACE', 'OPTIONS'];
+    protected $safeRequestTypes = ['GET', 'HEAD', 'TRACE', 'OPTIONS', 'QUERY'];
 
     /**
      * @var string

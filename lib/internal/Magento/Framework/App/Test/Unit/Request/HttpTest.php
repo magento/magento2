@@ -427,7 +427,8 @@ class HttpTest extends TestCase
             'Test 1' => ['GET'],
             'Test 2' => ['HEAD'],
             'Test 3' => ['TRACE'],
-            'Test 4' => ['OPTIONS']
+            'Test 4' => ['OPTIONS'],
+            'Test 5' => ['QUERY']
         ];
     }
 
