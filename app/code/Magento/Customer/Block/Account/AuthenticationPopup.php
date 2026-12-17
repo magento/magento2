@@ -72,13 +72,18 @@ class AuthenticationPopup extends \Magento\Framework\View\Element\Template
      */
     public function getConfig()
     {
-        return [
+        $config = [
             'autocomplete' => $this->escapeHtml($this->isAutocompleteEnabled()),
             'customerRegisterUrl' => $this->escapeUrl($this->getCustomerRegisterUrlUrl()),
             'customerForgotPasswordUrl' => $this->escapeUrl($this->getCustomerForgotPasswordUrl()),
             'baseUrl' => $this->escapeUrl($this->getBaseUrl()),
             'customerLoginUrl' => $this->getUrl('customer/ajax/login'),
         ];
+        $benefits = $this->getData('registration_benefits')?->getHtml();
+        if ($benefits !== null && $benefits !== '') {
+            $config['registrationBenefits'] = $benefits;
+        }
+        return $config;
     }
 
     /**
