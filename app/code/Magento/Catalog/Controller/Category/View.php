@@ -227,7 +227,7 @@ class View extends Action implements HttpGetActionInterface, HttpPostActionInter
         $page = $this->preparePage($category);
 
         if ($this->shouldRedirectOnToolbarAction()) {
-            $this->getResponse()->setRedirect($this->_redirect->getRedirectUrl());
+            $this->getResponse()->setRedirect($this->getToolbarRedirectUrl());
         }
 
         return $page;
@@ -403,6 +403,32 @@ class View extends Action implements HttpGetActionInterface, HttpPostActionInter
         if ($settings->getPageLayoutHandles()) {
             $page->addPageLayoutHandles($settings->getPageLayoutHandles());
         }
+    }
+
+    /**
+     * Get redirect URL after memorizing toolbar params; avoid falling back to the store home page
+     *
+     * @return string
+     */
+    private function getToolbarRedirectUrl(): string
+    {
+        $redirectUrl = (string)$this->_redirect->getRedirectUrl();
+        $baseUrl = (string)$this->_storeManager->getStore()->getBaseUrl();
+        if ($redirectUrl !== '' && rtrim($redirectUrl, '/') !== rtrim($baseUrl, '/')) {
+            return $redirectUrl;
+        }
+
+        return (string)$this->_url->getUrl('*/*/*', [
+            '_current' => true,
+            '_escape' => false,
+            '_use_rewrite' => true,
+            '_query' => [
+                Toolbar::ORDER_PARAM_NAME => null,
+                Toolbar::DIRECTION_PARAM_NAME => null,
+                Toolbar::MODE_PARAM_NAME => null,
+                Toolbar::LIMIT_PARAM_NAME => null,
+            ],
+        ]);
     }
 
     /**
