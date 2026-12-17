@@ -21,6 +21,9 @@ This module provides API for ability to login into customer account for an admin
 - `\Magento\LoginAsCustomerApi\Api\DeleteAuthenticationDataForUserInterface`:
     - delete authentication data by user id
 
+- `\Magento\LoginAsCustomerApi\Api\DeleteAuthenticationDataBySecretInterface`:
+    - revoke a secret by deleting the Login as Customer session of the admin/customer pair encoded in it
+
 - `\Magento\LoginAsCustomerApi\Api\GenerateAuthenticationSecretInterface`:
     - generate authentication secret
 
@@ -47,6 +50,37 @@ This module provides API for ability to login into customer account for an admin
 
 - `\Magento\LoginAsCustomerApi\Api\SetLoggedAsCustomerCustomerIdInterface`:
     - set id of customer admin is logged as
+
+- `\Magento\LoginAsCustomerApi\Api\GenerateLoginCustomerTokenInterface`:
+    - generate a customer access token from a valid Login As Customer secret
+
+## REST API
+
+Both endpoints require an admin or integration token. The secret is the value returned by
+`SaveAuthenticationDataInterface::execute()`, and the admin it was issued for is encoded in it.
+Secrets contain `/`, `+` and `=`, so they are always sent raw in a JSON body, never in the URL.
+
+### Exchange a secret for a customer token
+
+`POST /V1/integration/customer/login-as-customer`, body `{"secret": "<secret>"}`, ACL `Magento_LoginAsCustomerApi::token`.
+
+Returns a customer access token when all of these are true:
+
+- Login as Customer is enabled
+- the secret can be decrypted and is less than 10 seconds old
+- the admin/customer session the secret was issued for still exists (it has not been revoked and the admin has not logged out)
+- the admin who issued the secret still exists, is active and is granted `Magento_LoginAsCustomer::login`
+- Login as Customer is allowed for the customer, including the remote shopping assistance consent
+
+Each issued token is recorded in the Login as Customer log (`Magento_LoginAsCustomerLog`) with the admin who issued the secret.
+
+### Revoke a secret
+
+`POST /V1/login-as-customer/authentication/revoke`, body `{"secret": "<secret>"}`, ACL `Magento_LoginAsCustomerApi::delete`.
+
+This deletes the `login_as_customer` row for the admin/customer pair encoded in the secret. After that, the secret, and any other
+secret issued for the same pair, is rejected by the token endpoint. Customer tokens issued earlier stay valid until they expire or
+are revoked through the customer token API. An invalid or expired secret returns an authentication error.
 
 For information about a public API, see [Public interfaces & APIs](https://developer.adobe.com/commerce/php/development/components/api-concepts/).
 
