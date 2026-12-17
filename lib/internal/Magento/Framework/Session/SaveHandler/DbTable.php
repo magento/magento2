@@ -128,6 +128,25 @@ class DbTable extends \SessionHandler
     }
 
     /**
+     * Check whether a session with the given ID exists in the session table
+     *
+     * @param string $id
+     * @return bool
+     */
+    public function validateId(string $id): bool
+    {
+        $select = $this->connection->select()->from(
+            $this->_sessionTable,
+            ['session_id']
+        )->where(
+            'session_id = :session_id'
+        );
+        $bind = ['session_id' => $this->encryptor->hash($id)];
+
+        return $this->connection->fetchOne($select, $bind) !== false;
+    }
+
+    /**
      * Update session
      *
      * @param string $sessionId

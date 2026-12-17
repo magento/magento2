@@ -12,6 +12,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\SessionException;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
+use Magento\Framework\Phrase;
 use Magento\Framework\Session\Config\ConfigInterface;
 use Psr\Log\LoggerInterface;
 
@@ -194,6 +195,36 @@ class SaveHandler implements SaveHandlerInterface, ResetAfterRequestInterface
     }
 
     /**
+     * Create a new session ID.
+     *
+     * @return string
+     * @throws SessionException
+     */
+    public function create_sid(): string // phpcs:ignore PSR1.Methods.CamelCapsMethodName
+    {
+        $sessionId = session_create_id();
+        if ($sessionId === false) {
+            throw new SessionException(new Phrase('Failed to create a new session ID.'));
+        }
+
+        return $sessionId;
+    }
+
+    /**
+     * Check whether a session with the given ID exists in the configured storage.
+     *
+     * The check is delegated to the save handler adapter. An adapter without validateId() cannot tell,
+     * so every ID is accepted for it, which is what PHP itself does for such handlers.
+     *
+     * @param string $id
+     * @return bool
+     */
+    public function validateId(string $id): bool
+    {
+        return (bool) $this->callSafely('validateId', $id);
+    }
+
+    /**
      * Call save handler adapter method.
      *
      * In case custom handler failed, default files handler is used.
@@ -210,11 +241,27 @@ class SaveHandler implements SaveHandlerInterface, ResetAfterRequestInterface
                 $saveMethod = $this->sessionConfig->getOption('session.save_handler') ?: $this->defaultHandler;
                 $this->saveHandlerAdapter = $this->saveHandlerFactory->create($saveMethod);
             }
-            return $this->saveHandlerAdapter->{$method}(...$arguments);
+            return $this->callAdapter($method, $arguments);
         } catch (SessionException $exception) {
             $this->saveHandlerAdapter = $this->saveHandlerFactory->create($this->defaultHandler);
-            return $this->saveHandlerAdapter->{$method}(...$arguments);
+            return $this->callAdapter($method, $arguments);
         }
+    }
+
+    /**
+     * Call a method of the current save handler adapter.
+     *
+     * @param string $method
+     * @param array $arguments
+     * @return mixed
+     */
+    private function callAdapter(string $method, array $arguments)
+    {
+        if ($method === 'validateId' && !method_exists($this->saveHandlerAdapter, 'validateId')) {
+            return true;
+        }
+
+        return $this->saveHandlerAdapter->{$method}(...$arguments);
     }
 
     /**
