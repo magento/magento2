@@ -59,10 +59,8 @@ class Developer extends AbstractFactory
         $this->creationStack[$requestedType] = $requestedType;
         try {
             $args = $this->_resolveArguments($requestedType, $parameters, $arguments);
+        } finally {
             unset($this->creationStack[$requestedType]);
-        } catch (\Exception $e) {
-            unset($this->creationStack[$requestedType]);
-            throw $e;
         }
 
         return $this->createObject($type, $args);

@@ -73,7 +73,7 @@ class Compiled extends AbstractFactory
              * _d_: default value in case environment variable specified by _a_ does not exist
              */
             foreach ($args as $key => &$argument) {
-                if (isset($arguments[$key])) {
+                if (isset($arguments[$key]) || array_key_exists($key, $arguments)) {
                     $argument = $arguments[$key];
                 } elseif (isset($argument['_i_'])) {
                     $argument = $this->get($argument['_i_']);
