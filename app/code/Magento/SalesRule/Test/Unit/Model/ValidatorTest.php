@@ -619,6 +619,52 @@ class ValidatorTest extends TestCase
     }
 
     /**
+     * Buy X get Y shipping discount counts free qty only on items matching the rule actions.
+     *
+     * @return void
+     * @throws Zend_Db_Select_Exception
+     */
+    public function testProcessShippingAmountBuyXGetYSkipsItemsNotMatchingActions(): void
+    {
+        $itemA = $this->createPartialMock(Item::class, ['getQty']);
+        $itemA->method('getQty')->willReturn(2);
+        $itemB = $this->createPartialMock(Item::class, ['getQty']);
+        $itemB->method('getQty')->willReturn(2);
+
+        $actions = $this->createPartialMockWithReflection(Collection::class, ['validate']);
+        $actions->method('validate')->willReturnCallback(fn ($item) => $item === $itemA);
+
+        $ruleMock = $this->createPartialMockWithReflection(
+            Rule::class,
+            ['getApplyToShipping', 'getDiscountAmount', 'getSimpleAction', 'getActions']
+        );
+        $ruleMock->method('getApplyToShipping')->willReturn(true);
+        $ruleMock->method('getDiscountAmount')->willReturn(1);
+        $ruleMock->method('getSimpleAction')->willReturn(Rule::BUY_X_GET_Y_ACTION);
+        $ruleMock->method('getActions')->willReturn($actions);
+        $ruleMock->setDiscountStep(1);
+
+        $this->ruleCollection->method('getIterator')->willReturn(new \ArrayIterator([$ruleMock]));
+        $this->utility->method('canProcessRule')->willReturn(true);
+        $this->priceCurrency->method('convert')->willReturnArgument(0);
+        $this->priceCurrency->method('roundPrice')->willReturnArgument(0);
+
+        $this->model->init(
+            $this->model->getWebsiteId(),
+            $this->model->getCustomerGroupId(),
+            $this->model->getCouponCode()
+        );
+
+        $addressMock = $this->setupAddressMock(20.0, 120.0);
+        $addressMock->setBaseShippingAmount(20.0);
+        $addressMock->getQuote()->setItems([$itemA, $itemB])->setItemsQty(4);
+
+        $this->model->processShippingAmount($addressMock);
+        // 1 free unit of A out of 4 units in the cart: 20 / 4 * 1
+        self::assertEquals(5.0, $addressMock->getShippingDiscountAmount());
+    }
+
+    /**
      * Tests shipping amount with full discount action.
      *
      * @param string $action
