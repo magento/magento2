@@ -346,6 +346,43 @@ class TransportTest extends TestCase
     }
 
     /**
+     * Data provider for the domain the SMTP transport sends in its EHLO greeting.
+     *
+     * @return array
+     */
+    public static function localDomainDataProvider(): array
+    {
+        return [
+            'not configured' => [null, '[127.0.0.1]'],
+            'empty' => ['', '[127.0.0.1]'],
+            'domain name' => ['shop.example.com', 'shop.example.com'],
+            'surrounding whitespace' => [' shop.example.com ', 'shop.example.com'],
+            'IPv4 address' => ['203.0.113.10', '[203.0.113.10]'],
+        ];
+    }
+
+    /**
+     * Test createSmtpTransport greets with the configured local domain.
+     *
+     * @param string|null $localDomain
+     * @param string $expected
+     * @return void
+     * @covers ::getTransport
+     * @covers ::createSmtpTransport
+     */
+    #[DataProvider('localDomainDataProvider')]
+    public function testCreateSmtpTransportUsesConfiguredLocalDomain(?string $localDomain, string $expected): void
+    {
+        $transport = $this->createTransport([
+            'system/smtp/transport' => 'smtp',
+            'system/smtp/local_domain' => $localDomain,
+        ])->getTransport();
+
+        $this->assertInstanceOf(EsmtpTransport::class, $transport);
+        $this->assertSame($expected, $transport->getLocalDomain());
+    }
+
+    /**
      * Data provider for SMTP exception scenarios.
      *
      * @return array

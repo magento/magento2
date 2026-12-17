@@ -380,6 +380,13 @@
                         <field id="transport">smtp</field>
                     </depends>
                 </field>
+                <field id="local_domain" translate="label comment" type="text" sortOrder="130" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Local Domain</label>
+                    <comment>Domain name or IP address sent in the SMTP EHLO greeting. Leave empty to send [127.0.0.1], which some services, such as Google's SMTP relay, reject.</comment>
+                    <depends>
+                        <field id="transport">smtp</field>
+                    </depends>
+                </field>
             </group>
             <group id="upload_configuration" translate="label" type="text" sortOrder="1000" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Images Upload Configuration</label>

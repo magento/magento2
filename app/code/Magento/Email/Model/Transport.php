@@ -80,6 +80,11 @@ class Transport implements TransportInterface
     private const XML_PATH_SSL = 'system/smtp/ssl';
 
     /**
+     * Configuration path for the domain the SMTP transport sends in its EHLO greeting
+     */
+    private const XML_PATH_LOCAL_DOMAIN = 'system/smtp/local_domain';
+
+    /**
      * SMTP scheme constant
      */
     private const SMTP_SCHEME = 'smtp';
@@ -176,6 +181,10 @@ class Transport implements TransportInterface
         $password = $this->scopeConfig->getValue(self::XML_PATH_PASSWORD, ScopeInterface::SCOPE_STORE);
         $auth = $this->scopeConfig->getValue(self::XML_PATH_AUTH, ScopeInterface::SCOPE_STORE);
         $ssl = $this->scopeConfig->getValue(self::XML_PATH_SSL, ScopeInterface::SCOPE_STORE);
+        $localDomain = trim((string) $this->scopeConfig->getValue(
+            self::XML_PATH_LOCAL_DOMAIN,
+            ScopeInterface::SCOPE_STORE
+        ));
 
         $options = [];
         if ($ssl === 'tls') {
@@ -184,6 +193,10 @@ class Transport implements TransportInterface
             $options['ssl'] = true;
             $options['verify_peer'] = true;
             $options['verify_peer_name'] = true;
+        }
+        // Without it, Symfony Mailer greets with "EHLO [127.0.0.1]", which some servers reject
+        if ($localDomain !== '') {
+            $options['local_domain'] = $localDomain;
         }
 
         $dsn = new Dsn(
