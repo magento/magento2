@@ -289,7 +289,7 @@ class QuoteManagementTest extends TestCase
             CartManagementInterface::class,
             ['orderManagement' => $orderManagement]
         );
-        $this->expectExceptionObject(new LocalizedException(__('Email has a wrong format')));
+        $this->expectExceptionObject(new LocalizedException(__('Enter your email address.')));
         try {
             $cartManagement->placeOrder($quote->getId());
         } catch (ExpectationFailedException $e) {
