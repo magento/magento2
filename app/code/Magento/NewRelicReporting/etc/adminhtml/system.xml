@@ -73,7 +73,7 @@
                 </field>
                 <field id="account_id" translate="label comment" type="text" sortOrder="9" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>New Relic Account ID</label>
-                    <comment><![CDATA["Need a New Relic account? <a href="http://www.newrelic.com/magento" target="_blank">Click here to get one]]></comment>
+                    <comment><![CDATA[Need a New Relic account? <a href="https://newrelic.com/signup" target="_blank">Click here to get one</a>.]]></comment>
                     <depends>
                         <field id="enable">1</field>
                     </depends>

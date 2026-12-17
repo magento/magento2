@@ -151,7 +151,7 @@
                 <label>Enable In-Context Checkout Experience</label>
                 <comment>
                     <![CDATA[See PayPal Feature Support details and list of supported regions
-                    <a href="https://developer.paypal.com/docs/classic/express-checkout/in-context/" target="_blank">here</a>.]]>
+                    <a href="https://experienceleague.adobe.com/en/docs/commerce-admin/stores-sales/payments/paypal/paypal-express-checkout#in-context-checkout" target="_blank">here</a>.]]>
                 </comment>
                 <config_path>payment/paypal_express/in_context</config_path>
                 <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
