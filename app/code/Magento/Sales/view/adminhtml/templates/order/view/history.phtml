@@ -6,6 +6,9 @@
 
 /** @var \Magento\Sales\Block\Adminhtml\Order\View\History $block */
 /** @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer */
+/** @var \Magento\Framework\Escaper $escaper */
+$editCommentCheck = $block->getData('editCommentCheck');
+$commentAuthor = $block->getData('commentAuthor');
 ?>
 <div id="order_history_block" class="edit-order-comments">
     <?php if ($block->canAddComment()): ?>
@@ -102,19 +105,63 @@
                     <span class="note-list-customer-not-notified"><?= $block->escapeHtml(__('Not Notified')) ?></span>
                 <?php endif; ?>
             </span>
+            <?php if ($block->canAddComment() && $_item->getComment() &&
+                $editCommentCheck->isCommentAllowedToEdit($_item)): ?>
+                <span class="note-list-customer">
+                    <a class="edit_comment" href="#"><?= $escaper->escapeHtml(__('Edit')) ?></a>
+                </span>
+                <div class="edit-comment-container" style="display: none">
+                    <div class="admin__field-control">
+                        <label>
+                            <textarea name="edit_comment" class="edit-comment-textarea admin__control-textarea"
+                                      disabled="disabled" rows="3" cols="5" spellcheck="false"></textarea>
+                        </label>
+                    </div>
+                    <div class="order-history-comments-actions">
+                        <button type="button" class="action-secondary edit-comment-submit"
+                                data-comment-id="<?= $escaper->escapeHtmlAttr($_item->getId()) ?>">
+                            <?= $escaper->escapeHtml(__('Update Comment')) ?>
+                        </button>
+                        <button type="button" class="edit-comment-cancel">
+                            <?= $escaper->escapeHtml(__('Cancel')) ?>
+                        </button>
+                    </div>
+                </div>
+            <?php endif; ?>
             <?php if ($_item->getComment()): ?>
                 <div class="note-list-comment">
                     <?= $block->escapeHtml($_item->getComment(), ['b', 'br', 'strong', 'i', 'u', 'a']) ?>
                 </div>
             <?php endif; ?>
+            <?php if ($name = $commentAuthor->getName($_item)): ?>
+                <span class="note-list-author"><?= $escaper->escapeHtml($name) ?></span>
+            <?php endif; ?>
         </li>
     <?php endforeach; ?>
     </ul>
     <?php $scriptString = <<<script
-        require(['prototype'], function(){
+        require(['prototype', 'Magento_Sales/js/comment'], function(){
             if($('order_status'))$('order_status').update('{$block->escapeJs($block->getOrder()->getStatusLabel())}');
         });
 script;
     ?>
     <?= /* @noEscape */ $secureRenderer->renderTag('script', [], $scriptString, false) ?>
+    <?= /* @noEscape */ $secureRenderer->renderEventListenerAsTag(
+        'onclick',
+        'openModal(event); event.preventDefault();',
+        '#order_history_block a.edit_comment'
+    ) ?>
+    <?= /* @noEscape */ $secureRenderer->renderEventListenerAsTag(
+        'onclick',
+        'closeCommentArea();',
+        '#order_history_block .edit-comment-cancel'
+    ) ?>
+    <?= /* @noEscape */ $secureRenderer->renderEventListenerAsTag(
+        'onclick',
+        "updateComment('" . $escaper->escapeJs($block->getUrl(
+            'sales/order/editComment',
+            ['order_id' => $block->getOrder()->getId()]
+        )) . "', event);",
+        '#order_history_block .edit-comment-submit'
+    ) ?>
 </div>

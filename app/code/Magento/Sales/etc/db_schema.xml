@@ -465,6 +465,10 @@
                 comment="Created At"/>
         <column xsi:type="varchar" name="entity_name" nullable="true" length="32"
                 comment="Shows what entity history is bind to."/>
+        <column xsi:type="int" name="user_id" unsigned="true" nullable="true" identity="false"
+                comment="User ID"/>
+        <column xsi:type="int" name="user_type" unsigned="true" nullable="false" default="0" identity="false"
+                comment="User Type"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="entity_id"/>
         </constraint>

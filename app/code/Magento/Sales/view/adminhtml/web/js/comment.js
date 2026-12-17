@@ -49,6 +49,7 @@ define([
      */
     function updateComment(url, event) {
         var element = $(event.target),
+            commentBlock = element.closest('.edit-order-comments'),
             data = {};
 
         data['comment'] = {
@@ -61,13 +62,14 @@ define([
 
         $.ajax({
             url: url,
+            type: 'POST',
             data: data,
             success: function (response) {
                 if (response.error) {
                     // eslint-disable-next-line no-alert
                     alert(response.message);
                 } else {
-                    $('#comments_block').parent().html(response);
+                    commentBlock.parent().html(response);
                 }
             },
 

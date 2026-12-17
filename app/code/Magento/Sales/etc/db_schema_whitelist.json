@@ -255,7 +255,9 @@
             "comment": true,
             "status": true,
             "created_at": true,
-            "entity_name": true
+            "entity_name": true,
+            "user_id": true,
+            "user_type": true
         },
         "index": {
             "SALES_ORDER_STATUS_HISTORY_PARENT_ID": true,

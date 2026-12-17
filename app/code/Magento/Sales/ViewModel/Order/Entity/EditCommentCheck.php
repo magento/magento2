@@ -13,6 +13,7 @@ use Magento\Sales\Helper\SalesEntityCommentValidator;
 use Magento\Sales\Model\Order\Creditmemo\Comment as CreditmemoComment;
 use Magento\Sales\Model\Order\Invoice\Comment;
 use Magento\Sales\Model\Order\Shipment\Comment as ShipmentComment;
+use Magento\Sales\Model\Order\Status\History;
 
 /**
  * Check whether entity is allowed to edit.
@@ -55,11 +56,11 @@ class EditCommentCheck implements ArgumentInterface
     /**
      * Is sales entity comment allowed to edit
      *
-     * @param Comment|CreditmemoComment|ShipmentComment $comment
+     * @param Comment|CreditmemoComment|ShipmentComment|History $comment
      * @return bool
      */
     public function isCommentAllowedToEdit(
-        CreditmemoComment|Comment|ShipmentComment $comment
+        CreditmemoComment|Comment|ShipmentComment|History $comment
     ): bool {
         return $this->helper->isEditCommentAllowed($comment);
     }
