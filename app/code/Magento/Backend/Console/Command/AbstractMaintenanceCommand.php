@@ -7,7 +7,7 @@ namespace Magento\Backend\Console\Command;
 
 use Magento\Framework\App\MaintenanceMode;
 use Magento\Framework\Console\Cli;
-use Magento\Setup\Console\Command\AbstractSetupCommand;
+use Magento\Framework\Console\Command\AbstractSetupCommand;
 use Magento\Backend\Model\Validator\IpValidator;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -21,7 +21,7 @@ abstract class AbstractMaintenanceCommand extends AbstractSetupCommand
     /**
      * Names of input option
      */
-    const INPUT_KEY_IP = 'ip';
+    public const INPUT_KEY_IP = 'ip';
 
     /**
      * @var MaintenanceMode
