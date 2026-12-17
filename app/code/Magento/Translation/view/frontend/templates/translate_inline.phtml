@@ -27,7 +27,7 @@
                     <% }); %>
                     <tr>
                         <th class="label">
-                            <label for="perstore_<%- i %>">Store View Specific:</label>
+                            <label for="perstore_<%- i %>"><?= $block->escapeHtml(__('Store View Specific:')) ?></label>
                         </th>
                         <td class="value">
                             <input id="perstore_<%- i %>" name="translate[<%- i %>][perstore]" type="checkbox" value="1"/>
@@ -35,7 +35,7 @@
                     </tr>
                     <tr>
                         <th class="label">
-                            <label for="custom_<%- i %>">Custom:</label>
+                            <label for="custom_<%- i %>"><?= $block->escapeHtml(__('Custom:')) ?></label>
                         </th>
                         <td class="value">
                             <input name="translate[<%- i %>][original]" type="hidden" value="<%- item.original %>"/>
