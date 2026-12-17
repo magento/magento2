@@ -210,6 +210,7 @@ class SaveAction
 
         if (is_array($option->getProductLinks())) {
             $productLinks = $option->getProductLinks();
+            $this->assignExistingLinkIds($productLinks, $option, $existingOption);
             foreach ($productLinks as $productLink) {
                 if (!$productLink->getId() && !$productLink->getSelectionId()) {
                     $linksToAdd[] = $productLink;
@@ -236,6 +237,44 @@ class SaveAction
         }
 
         $this->addChildren->addChildren($product, (int)$option->getOptionId(), $linksToAdd);
+    }
+
+    /**
+     * Give a link sent without an id the id of the option's existing link to the same product
+     *
+     * Such a link is then updated in place. Removing and adding it again would create a new selection
+     * and lose the selection prices saved for other websites.
+     *
+     * @param LinkInterface[] $productLinks
+     * @param OptionInterface $option
+     * @param OptionInterface|null $existingOption
+     * @return void
+     */
+    private function assignExistingLinkIds(
+        array $productLinks,
+        OptionInterface $option,
+        ?OptionInterface $existingOption
+    ): void {
+        $sentIds = [];
+        foreach ($productLinks as $productLink) {
+            $sentIds[] = $productLink->getId();
+        }
+        $existingLinks = [];
+        foreach ($existingOption?->getProductLinks() ?? [] as $existingLink) {
+            if (!in_array($existingLink->getId(), $sentIds)) {
+                $existingLinks[mb_strtolower((string)$existingLink->getSku())] = $existingLink;
+            }
+        }
+
+        foreach ($productLinks as $productLink) {
+            $sku = mb_strtolower((string)$productLink->getSku());
+            if (!$productLink->getId() && !$productLink->getSelectionId() && isset($existingLinks[$sku])) {
+                $productLink->setId($existingLinks[$sku]->getId());
+                $productLink->setOptionId($option->getOptionId());
+                // Match each existing link once, a repeated product goes on to be rejected as a duplicate.
+                unset($existingLinks[$sku]);
+            }
+        }
     }
 
     /**
