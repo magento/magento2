@@ -10,7 +10,11 @@ namespace Magento\Framework\GraphQl\Query;
 use GraphQL\Error\Error;
 use Magento\Framework\App\State;
 use Magento\Framework\Exception\AggregateExceptionInterface;
+use Magento\Framework\GraphQl\Exception\GraphQlAlreadyExistsException;
+use Magento\Framework\GraphQl\Exception\GraphQlAuthenticationException;
+use Magento\Framework\GraphQl\Exception\GraphQlAuthorizationException;
 use Magento\Framework\GraphQl\Exception\GraphQlInputException;
+use Magento\Framework\GraphQl\Exception\GraphQlNoSuchEntityException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -18,6 +22,17 @@ use Psr\Log\LoggerInterface;
  */
 class ErrorHandler implements ErrorHandlerInterface
 {
+    /**
+     * Client error categories that are returned to the caller and not logged
+     */
+    private const NOT_LOGGED_CATEGORIES = [
+        GraphQlAlreadyExistsException::EXCEPTION_CATEGORY,
+        GraphQlAuthenticationException::EXCEPTION_CATEGORY,
+        GraphQlAuthorizationException::EXCEPTION_CATEGORY,
+        GraphQlInputException::EXCEPTION_CATEGORY,
+        GraphQlNoSuchEntityException::EXCEPTION_CATEGORY,
+    ];
+
     /**
      * @var LoggerInterface
      */
@@ -78,7 +93,7 @@ class ErrorHandler implements ErrorHandlerInterface
     {
         $extensions = $error->getExtensions();
         $category = $extensions['category'] ?? null;
-        if (GraphQlInputException::EXCEPTION_CATEGORY === $category) {
+        if (in_array($category, self::NOT_LOGGED_CATEGORIES, true)) {
             return;
         }
 
