@@ -124,6 +124,11 @@
             <argument name="adapter" xsi:type="object">jsMinificationAdapter</argument>
         </arguments>
     </virtualType>
+    <type name="Magento\Framework\View\Asset\PreProcessor\MinifyHtml">
+        <arguments>
+            <argument name="adapter" xsi:type="object">Magento\Framework\Code\Minifier\Adapter\Html\Template</argument>
+        </arguments>
+    </type>
 
     <!-- Configuration for Magento\Framework\Css\PreProcessor\Instruction\Import base flow -->
     <virtualType name="FileGeneratorPublicationDecoratorForBaseFlow" type="Magento\Developer\Model\Css\PreProcessor\FileGenerator\PublicationDecorator">
@@ -185,6 +190,11 @@
                 <item name="js" xsi:type="array">
                     <item name="js_min" xsi:type="array">
                         <item name="class" xsi:type="string">jsMinificationProcessor</item>
+                    </item>
+                </item>
+                <item name="html" xsi:type="array">
+                    <item name="html_min" xsi:type="array">
+                        <item name="class" xsi:type="string">Magento\Framework\View\Asset\PreProcessor\MinifyHtml</item>
                     </item>
                 </item>
             </argument>
