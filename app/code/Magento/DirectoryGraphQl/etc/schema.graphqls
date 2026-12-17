@@ -34,6 +34,7 @@ type Country {
 
 type Region {
     id: Int @doc(description: "The unique ID for a `Region` object.")
-    code: String @doc(description: "The two-letter code for the region, such as TX for Texas.")
+    code: String @doc(description: "The region code stored in the directory, such as UA-71 for Cherkasy.")
+    iso_code: String @resolver(class: "Magento\\DirectoryGraphQl\\Model\\Resolver\\RegionIsoCode") @doc(description: "The ISO 3166-2 suffix, such as 71 for Cherkasy, when the region has a unique mapping.")
     name: String @doc(description: "The name of the region, such as Texas.")
 }

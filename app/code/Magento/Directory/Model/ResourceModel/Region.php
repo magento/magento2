@@ -6,6 +6,9 @@
 
 namespace Magento\Directory\Model\ResourceModel;
 
+use Magento\Directory\Model\Region\IsoCode;
+use Magento\Framework\App\ObjectManager;
+
 /**
  * Region Resource Model
  *
@@ -27,17 +30,25 @@ class Region extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb
     protected $_localeResolver;
 
     /**
+     * @var IsoCode
+     */
+    private IsoCode $isoCode;
+
+    /**
      * @param \Magento\Framework\Model\ResourceModel\Db\Context $context
      * @param \Magento\Framework\Locale\ResolverInterface $localeResolver
      * @param string $connectionName
+     * @param IsoCode|null $isoCode
      */
     public function __construct(
         \Magento\Framework\Model\ResourceModel\Db\Context $context,
         \Magento\Framework\Locale\ResolverInterface $localeResolver,
-        $connectionName = null
+        $connectionName = null,
+        ?IsoCode $isoCode = null
     ) {
         parent::__construct($context, $connectionName);
         $this->_localeResolver = $localeResolver;
+        $this->isoCode = $isoCode ?? ObjectManager::getInstance()->get(IsoCode::class);
     }
 
     /**
@@ -95,7 +106,7 @@ class Region extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb
      * Load object by country id and code or default name
      *
      * @param \Magento\Framework\Model\AbstractModel $object
-     * @param int $countryId
+     * @param string $countryId
      * @param string $value
      * @param string $field
      * @return $this
@@ -114,11 +125,10 @@ class Region extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb
         )->where(
             'region.country_id = ?',
             $countryId
-        )->where(
-            "region.{$field} = ?",
-            $value
         );
 
+        $condition = $field === 'code' ? $this->getCodeCondition((string)$countryId, $value) : $value;
+        $select->where($connection->prepareSqlCondition("region.{$field}", $condition));
         $data = $connection->fetchRow($select);
         if ($data) {
             $object->setData($data);
@@ -127,6 +137,41 @@ class Region extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb
         $this->_afterLoad($object);
 
         return $this;
+    }
+
+    /**
+     * Match literal codes first. An alias is valid only if exactly one row in the country could match it.
+     *
+     * @param string $countryId
+     * @param string $code
+     * @param bool $matchName Whether the caller also looks up exact region names
+     * @return array
+     * @internal
+     */
+    public function getCodeCondition(string $countryId, string $code, bool $matchName = false): array
+    {
+        $codes = $this->isoCode->getCandidates($countryId, $code);
+        if (count($codes) === 1) {
+            return ['eq' => $code];
+        }
+
+        // Check the whole country even when the outer query filters by region ID or limits the result.
+        $uniqueCode = $this->getConnection()->select()
+            ->from($this->getMainTable(), ['MIN(code)'])
+            ->where('country_id = ?', $countryId)
+            ->where('code IN (?)', $codes)
+            ->having('COUNT(*) = 1');
+
+        if ($matchName) {
+            // Madrid is both the name of ES-M and the former code of ES-MD.
+            $exactName = $this->getConnection()->select()
+                ->from($this->getMainTable(), ['region_id'])
+                ->where('country_id = ?', $countryId)
+                ->where('default_name = ?', $code);
+            $uniqueCode->where('NOT EXISTS ?', $exactName);
+        }
+
+        return [['eq' => $code], ['eq' => $uniqueCode]];
     }
 
     /**

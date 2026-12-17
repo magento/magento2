@@ -75,6 +75,10 @@ class Carrier extends AbstractCarrierOnline implements CarrierInterface
 
     public const DELIVERY_CONFIRMATION_PACKAGE = 2;
 
+    private const CANARY_ISLANDS_REGION_CODES = [
+        'Las Palmas', 'Santa Cruz de Tenerife', 'ES-GC', 'ES-TF', 'ES-CN', 'GC', 'TF', 'CN',
+    ];
+
     /**
      * Code of the carrier
      *
@@ -476,11 +480,8 @@ class Carrier extends AbstractCarrierOnline implements CarrierInterface
             $countryCode = self::GUAM_COUNTRY_ID;
         }
 
-        // For UPS, Las Palmas and Santa Cruz de Tenerife will be represented by Canary Islands country
-        if ($countryCode === 'ES' &&
-            ($regionCode === 'Las Palmas'
-                || $regionCode === 'Santa Cruz de Tenerife')
-        ) {
+        // UPS treats the Canary Islands and both of their provinces as a separate destination.
+        if ($countryCode === 'ES' && in_array($regionCode, self::CANARY_ISLANDS_REGION_CODES, true)) {
             $countryCode = 'IC';
         }
 

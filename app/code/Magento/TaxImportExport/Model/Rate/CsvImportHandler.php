@@ -5,6 +5,9 @@
  */
 namespace Magento\TaxImportExport\Model\Rate;
 
+use Magento\Directory\Model\Region\IsoCode;
+use Magento\Framework\App\ObjectManager;
+
 /**
  * Tax Rate CSV Import Handler
  *
@@ -30,25 +33,24 @@ class CsvImportHandler
     protected $_regionCollection;
 
     /**
-     * Country factory
-     *
      * @var \Magento\Directory\Model\CountryFactory
      */
     protected $_countryFactory;
 
     /**
-     * Tax rate factory
-     *
      * @var \Magento\Tax\Model\Calculation\RateFactory
      */
     protected $_taxRateFactory;
 
     /**
-     * CSV Processor
-     *
      * @var \Magento\Framework\File\Csv
      */
     protected $csvProcessor;
+
+    /**
+     * @var IsoCode
+     */
+    private IsoCode $isoCode;
 
     /**
      * @param \Magento\Store\Model\ResourceModel\Store\Collection $storeCollection
@@ -56,13 +58,15 @@ class CsvImportHandler
      * @param \Magento\Directory\Model\CountryFactory $countryFactory
      * @param \Magento\Tax\Model\Calculation\RateFactory $taxRateFactory
      * @param \Magento\Framework\File\Csv $csvProcessor
+     * @param IsoCode|null $isoCode
      */
     public function __construct(
         \Magento\Store\Model\ResourceModel\Store\Collection $storeCollection,
         \Magento\Directory\Model\ResourceModel\Region\Collection $regionCollection,
         \Magento\Directory\Model\CountryFactory $countryFactory,
         \Magento\Tax\Model\Calculation\RateFactory $taxRateFactory,
-        \Magento\Framework\File\Csv $csvProcessor
+        \Magento\Framework\File\Csv $csvProcessor,
+        ?IsoCode $isoCode = null
     ) {
         // prevent admin store from loading
         $this->_publicStores = $storeCollection->setLoadDefault(false);
@@ -70,6 +74,7 @@ class CsvImportHandler
         $this->_countryFactory = $countryFactory;
         $this->_taxRateFactory = $taxRateFactory;
         $this->csvProcessor = $csvProcessor;
+        $this->isoCode = $isoCode ?? ObjectManager::getInstance()->get(IsoCode::class);
     }
 
     /**
@@ -292,9 +297,12 @@ class CsvImportHandler
             $regionCollection = clone $this->_regionCollection;
             $regionCollection->addCountryFilter($countryCode);
             if ($regionCollection->getSize()) {
+                $codes = [];
                 foreach ($regionCollection as $region) {
+                    $codes[$region->getRegionId()] = $region->getCode();
                     $regionsCache[$countryCode][$region->getCode()] = $region->getRegionId();
                 }
+                $regionsCache[$countryCode] += $this->isoCode->getAliases($countryCode, $codes);
             }
         }
         return $regionsCache;
