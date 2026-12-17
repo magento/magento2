@@ -12,7 +12,13 @@ use Magento\Framework\Filter\DirectiveProcessor\DependDirective;
 use Magento\Framework\Filter\DirectiveProcessor\IfDirective;
 use Magento\Framework\Filter\DirectiveProcessor\LegacyDirective;
 use Magento\Framework\Filter\DirectiveProcessor\TemplateDirective;
+use Magento\Framework\Filter\DirectiveProcessorInterface;
 use Magento\Framework\Filter\Template;
+use Magento\Framework\Filter\Template\DeferredDirectiveRegistry;
+use Magento\Framework\Filter\Template\FilteringDepthMeter;
+use Magento\Framework\Filter\VariableResolverInterface;
+use Magento\Framework\Math\Random;
+use Magento\Framework\Stdlib\StringUtils;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Model\Store;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +26,8 @@ use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 
 /**
  * Template Filter test.
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class TemplateTest extends TestCase
 {
@@ -261,6 +269,54 @@ TEMPLATE;
 TEMPLATE;
         }
         return [$template, ['order' => $this->getObjectData()], $expected];
+    }
+
+    /**
+     * A directive that throws must not leave the shared filtering depth raised or deferred directives behind.
+     *
+     * Otherwise the next template filtered in the same process is not treated as the root template
+     * and the directives deferred to the root reach the output unresolved.
+     */
+    public function testFilteringStateIsRestoredWhenDirectiveThrows(): void
+    {
+        $filteringDepthMeter = new FilteringDepthMeter();
+        $random = $this->createStub(Random::class);
+        $random->method('getRandomString')->willReturn('salt');
+        $deferredDirectiveRegistry = new DeferredDirectiveRegistry($random);
+
+        $failingDirective = $this->createStub(DirectiveProcessorInterface::class);
+        $failingDirective->method('getRegularExpression')->willReturn('/{{fail}}/');
+        $failingDirective->method('process')->willReturnCallback(
+            function () use ($deferredDirectiveRegistry): string {
+                // A child template deferred a directive to the root before the rendering failed.
+                $deferredDirectiveRegistry->defer('{{inlinecss file="css/email-inline.css"}}');
+                throw new \RuntimeException('Rendering failed');
+            }
+        );
+        $depthProbe = $this->createStub(DirectiveProcessorInterface::class);
+        $depthProbe->method('getRegularExpression')->willReturn('/{{depth}}/');
+        $depthProbe->method('process')->willReturnCallback(
+            fn (): string => (string)$filteringDepthMeter->showMark()
+        );
+        $templateFilter = new Template(
+            new StringUtils(),
+            [],
+            ['fail' => $failingDirective, 'depth' => $depthProbe],
+            $this->createStub(VariableResolverInterface::class),
+            $this->signatureProvider,
+            $filteringDepthMeter,
+            $deferredDirectiveRegistry
+        );
+
+        try {
+            $templateFilter->filter('{{fail}}');
+            $this->fail('The directive exception is expected to reach the caller.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Rendering failed', $exception->getMessage());
+        }
+
+        $this->assertSame([], $deferredDirectiveRegistry->getAll());
+        $this->assertSame('1', $templateFilter->filter('{{depth}}'), 'The next template must be filtered as the root.');
     }
 
     /**
