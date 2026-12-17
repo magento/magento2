@@ -216,4 +216,53 @@ class StopwordsTest extends TestCase
             $this->model->process('the test of a query')
         );
     }
+
+    /**
+     * Test process() compares stopwords case-insensitively and keeps the original case of remaining terms.
+     *
+     * @return void
+     */
+    public function testProcessIsCaseInsensitive(): void
+    {
+        $serializedStopWords = 'serialized stop words';
+        $this->esConfig->expects($this->once())
+            ->method('getStopwordsInfo')
+            ->willReturn([
+                'default' => 'default.csv',
+            ]);
+        $storeInterface = $this->createMock(StoreInterface::class);
+        $this->storeManager->expects($this->once())
+            ->method('getStore')
+            ->willReturn($storeInterface);
+        $storeInterface->expects($this->once())
+            ->method('getId')
+            ->willReturn(1);
+        $this->localeResolver->expects($this->once())
+            ->method('getLocale')
+            ->willReturn('en_US');
+
+        $read = $this->getMockBuilder(Read::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $this->readFactory->expects($this->once())
+            ->method('create')
+            ->willReturn($read);
+        $read->expects($this->once())
+            ->method('stat')
+            ->willReturn([
+                'mtime' => 0,
+            ]);
+        $this->configCache->expects($this->once())
+            ->method('load')
+            ->willReturn($serializedStopWords);
+        $this->serializerMock->expects($this->once())
+            ->method('unserialize')
+            ->with($serializedStopWords)
+            ->willReturn(['a', 'the', 'of']);
+
+        $this->assertEquals(
+            'yellow',
+            $this->model->process('The yellow')
+        );
+    }
 }
