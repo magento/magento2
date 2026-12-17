@@ -10,7 +10,6 @@ namespace Magento\Catalog\ViewModel\Product;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
-use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 class Gallery implements ArgumentInterface
@@ -45,16 +44,10 @@ class Gallery implements ArgumentInterface
         }
 
         if ($mainImage) {
-            $mainImageData = $mainImage->getData('medium_image_url');
-        } else {
-            return $this->block->getData('imageHelper')
-                ?->getDefaultPlaceholderUrl('image');
+            return $mainImage->getData('medium_image_url');
         }
 
-        if ($this->scopeConfig->isSetFlag(Store::XML_PATH_STORE_IN_URL)) {
-            $mainImageData .= '?' . StoreManagerInterface::PARAM_NAME. '=' . $this->storeManager->getStore()->getCode();
-        }
-
-        return $mainImageData;
+        return $this->block->getData('imageHelper')
+            ?->getDefaultPlaceholderUrl('image');
     }
 }
