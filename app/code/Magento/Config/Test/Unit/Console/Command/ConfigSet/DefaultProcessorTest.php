@@ -11,6 +11,7 @@ use Magento\Config\App\Config\Type\System;
 use Magento\Config\Console\Command\ConfigSet\DefaultProcessor;
 use Magento\Config\Model\Config;
 use Magento\Config\Model\Config\Factory as ConfigFactory;
+use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Config\Model\PreparedValueFactory;
 use Magento\Framework\App\Config\ConfigPathResolver;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -66,6 +67,11 @@ class DefaultProcessorTest extends TestCase
     private $configFactory;
 
     /**
+     * @var SettingChecker|Mock
+     */
+    private $settingCheckerMock;
+
+    /**
      * @inheritdoc
      */
     protected function setUp(): void
@@ -76,12 +82,14 @@ class DefaultProcessorTest extends TestCase
         $this->valueMock = $this->createPartialMock(Value::class, ['getResource']);
         $this->preparedValueFactoryMock = $this->createMock(PreparedValueFactory::class);
         $this->configFactory = $this->createMock(ConfigFactory::class);
+        $this->settingCheckerMock = $this->createMock(SettingChecker::class);
 
         $this->model = new DefaultProcessor(
             $this->preparedValueFactoryMock,
             $this->deploymentConfigMock,
             $this->configPathResolverMock,
-            $this->configFactory
+            $this->configFactory,
+            $this->settingCheckerMock
         );
     }
 
@@ -97,6 +105,10 @@ class DefaultProcessorTest extends TestCase
     public function testProcess($path, $value, $scope, $scopeCode)
     {
         $this->configMockForProcessTest($path, $scope, $scopeCode);
+        $this->settingCheckerMock->expects($this->once())
+            ->method('isReadOnly')
+            ->with($path, $scope, $scopeCode)
+            ->willReturn(false);
 
         $config = $this->createMock(Config::class);
         $this->configFactory->expects($this->once())
@@ -170,5 +182,47 @@ class DefaultProcessorTest extends TestCase
             ->method('create');
 
         $this->model->process($path, $value, ScopeConfigInterface::SCOPE_TYPE_DEFAULT, null);
+    }
+
+    /**
+     * A lock at the default scope makes website and store-view saves read-only.
+     *
+     * @param string $scope
+     * @param string $scopeCode
+     */
+    #[DataProvider('lockedAtDefaultScopeDataProvider')]
+    public function testProcessValueLockedAtDefaultScope($scope, $scopeCode)
+    {
+        $this->expectException('Magento\Framework\Exception\LocalizedException');
+        $this->expectExceptionMessage(
+            'The value you set has already been locked. To change the value, use the --lock-env option.'
+        );
+        $path = 'test/test/test';
+
+        $this->configPathResolverMock->expects($this->once())
+            ->method('resolve')
+            ->willReturn('system/' . $scope . '/' . $scopeCode . '/test/test/test');
+        $this->deploymentConfigMock->expects($this->once())
+            ->method('get')
+            ->willReturn(null);
+        $this->settingCheckerMock->expects($this->once())
+            ->method('isReadOnly')
+            ->with($path, $scope, $scopeCode)
+            ->willReturn(true);
+        $this->configFactory->expects($this->never())
+            ->method('create');
+
+        $this->model->process($path, 'value', $scope, $scopeCode);
+    }
+
+    /**
+     * @return array
+     */
+    public static function lockedAtDefaultScopeDataProvider()
+    {
+        return [
+            [ScopeInterface::SCOPE_WEBSITE, 'base'],
+            [ScopeInterface::SCOPE_STORE, 'default'],
+        ];
     }
 }
