@@ -211,6 +211,60 @@ class GenericTest extends TestCase
     }
 
     /**
+     * Each move purges only the old path of that move, not the paths moved before it.
+     *
+     * @return void
+     */
+    public function testMoveFilePurgesOnlyThePathMovedInThisCall(): void
+    {
+        $this->pathUtilMock->method('pathInfo')->willReturnCallback(
+            static fn (string $path) => ['path' => $path, 'dirname' => trim(dirname($path), '.')]
+        );
+        $this->generic->updateMetadata('tmp/first.jpg', ['type' => 'file']);
+        $this->generic->updateMetadata('tmp/second.jpg', ['type' => 'file']);
+
+        $removed = [];
+        $this->cacheAdapterMock->expects($this->exactly(2))
+            ->method('remove')
+            ->willReturnCallback(function (string $key) use (&$removed) {
+                $removed[] = $key;
+                return true;
+            });
+
+        $this->generic->moveFile('tmp/first.jpg', 'media/first.jpg');
+        $this->generic->moveFile('tmp/second.jpg', 'media/second.jpg');
+
+        $this->assertSame(['flysystem:tmp/first.jpg', 'flysystem:tmp/second.jpg'], $removed);
+    }
+
+    /**
+     * Paths purged by deleteDir() (the file and the directory entry) are not purged again by a later move.
+     *
+     * @return void
+     */
+    public function testDeleteDirDoesNotLeavePathsForTheNextPurge(): void
+    {
+        $this->pathUtilMock->method('pathInfo')->willReturnCallback(
+            static fn (string $path) => ['path' => $path, 'dirname' => trim(dirname($path), '.')]
+        );
+        $this->generic->updateMetadata('old/a.jpg', ['type' => 'file']);
+        $this->generic->updateMetadata('tmp/b.jpg', ['type' => 'file']);
+
+        $removed = [];
+        $this->cacheAdapterMock->expects($this->exactly(3))
+            ->method('remove')
+            ->willReturnCallback(function (string $key) use (&$removed) {
+                $removed[] = $key;
+                return true;
+            });
+
+        $this->generic->deleteDir('old');
+        $this->generic->moveFile('tmp/b.jpg', 'media/b.jpg');
+
+        $this->assertSame(['flysystem:old/a.jpg', 'flysystem:old', 'flysystem:tmp/b.jpg'], $removed);
+    }
+
+    /**
      * @param string $input
      * @param array|null $expectedOutput
      */
