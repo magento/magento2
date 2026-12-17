@@ -77,7 +77,9 @@ class ProductRepositoryTest extends WebapiAbstract
      */
     protected function tearDown(): void
     {
-        $this->deleteProductBySku(self::PRODUCT_SKU);
+        if (!$this->status()->isSkipped()) {
+            $this->deleteProductBySku(self::PRODUCT_SKU);
+        }
         parent::tearDown();
 
         $objectManager = Bootstrap::getObjectManager();
@@ -365,6 +367,102 @@ class ProductRepositoryTest extends WebapiAbstract
 
         $this->assertCount(2, $response[ProductInterface::EXTENSION_ATTRIBUTES_KEY][self::PRODUCT_SAMPLES]);
         $this->assertCount(2, $response[ProductInterface::EXTENSION_ATTRIBUTES_KEY][self::PRODUCT_LINKS]);
+    }
+
+    /**
+     * Update downloadable links without sending samples keeps existing samples
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductLinksWithOmittedSamplesKeepsSamples(): void
+    {
+        $response = $this->createDownloadableProduct();
+        $links = $response[ProductInterface::EXTENSION_ATTRIBUTES_KEY][self::PRODUCT_LINKS];
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_LINKS => $links,
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_LINKS]);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_SAMPLES]);
+    }
+
+    /**
+     * Update downloadable product with an explicitly empty sample list removes all samples
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductWithEmptySamplesRemovesAllSamples(): void
+    {
+        if (TESTS_WEB_API_ADAPTER === self::ADAPTER_SOAP) {
+            $this->markTestSkipped('SOAP cannot express an explicitly empty sample list.');
+        }
+        $this->createDownloadableProduct();
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_SAMPLES => [],
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertEmpty($extensionAttributes[self::PRODUCT_SAMPLES] ?? []);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_LINKS]);
+    }
+
+    /**
+     * Update downloadable samples without sending links keeps existing links
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductSamplesWithOmittedLinksKeepsLinks(): void
+    {
+        $response = $this->createDownloadableProduct();
+        $samples = $response[ProductInterface::EXTENSION_ATTRIBUTES_KEY][self::PRODUCT_SAMPLES];
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_SAMPLES => $samples,
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_LINKS]);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_SAMPLES]);
+    }
+
+    /**
+     * Update downloadable product with an explicitly empty link list removes all links
+     *
+     * @return void
+     */
+    public function testUpdateDownloadableProductWithEmptyLinksRemovesAllLinks(): void
+    {
+        if (TESTS_WEB_API_ADAPTER === self::ADAPTER_SOAP) {
+            $this->markTestSkipped('SOAP cannot express an explicitly empty link list.');
+        }
+        $this->createDownloadableProduct();
+
+        $productData = [
+            ProductInterface::SKU => self::PRODUCT_SKU,
+            ProductInterface::EXTENSION_ATTRIBUTES_KEY => [
+                self::PRODUCT_LINKS => [],
+            ],
+        ];
+        $this->saveProduct($productData);
+
+        $extensionAttributes = $this->getProduct(self::PRODUCT_SKU)[ProductInterface::EXTENSION_ATTRIBUTES_KEY];
+        $this->assertEmpty($extensionAttributes[self::PRODUCT_LINKS] ?? []);
+        $this->assertCount(2, $extensionAttributes[self::PRODUCT_SAMPLES]);
     }
 
     /**

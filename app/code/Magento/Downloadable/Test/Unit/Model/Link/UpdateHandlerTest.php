@@ -15,6 +15,7 @@ use Magento\Downloadable\Api\LinkRepositoryInterface;
 use Magento\Downloadable\Model\Link\UpdateHandler;
 use Magento\Downloadable\Model\Product\Type;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\RuntimeException;
 use PHPUnit\Framework\TestCase;
@@ -59,7 +60,7 @@ class UpdateHandlerTest extends TestCase
         $this->linkRepositoryMock = $this->createMock(LinkRepositoryInterface::class);
         $this->linkMock = $this->createMock(LinkInterface::class);
         $this->productExtensionMock = $this->getProductExtensionMock();
-        $this->productExtensionMock->expects($this->once())
+        $this->productExtensionMock
             ->method('getDownloadableProductLinks')
             ->willReturn([$this->linkMock]);
         $this->entityMock = $this->createPartialMockWithReflection(
@@ -130,9 +131,8 @@ class UpdateHandlerTest extends TestCase
         $this->entityMock->expects($this->once())
             ->method('getTypeId')
             ->willReturn(Type::TYPE_DOWNLOADABLE . 'some');
-        $this->entityMock->expects($this->once())
-            ->method('getExtensionAttributes')
-            ->willReturn($this->productExtensionMock);
+        $this->entityMock->expects($this->never())
+            ->method('getExtensionAttributes');
         $this->entityMock->expects($this->never())
             ->method('getSku');
         $this->entityMock->expects($this->never())
@@ -146,6 +146,88 @@ class UpdateHandlerTest extends TestCase
             ->method('delete');
 
         $this->assertEquals($this->entityMock, $this->model->execute($this->entityMock));
+    }
+
+    /**
+     * Explicitly supplied empty link list removes all existing links.
+     *
+     * @return void
+     */
+    public function testExecuteWithEmptyLinksDeletesAllExistingLinks(): void
+    {
+        $entitySku = 'sku';
+        $productExtensionMock = $this->getProductExtensionMock();
+        $productExtensionMock->method('getDownloadableProductLinks')->willReturn([]);
+
+        $firstLinkMock = $this->createMock(LinkInterface::class);
+        $firstLinkMock->method('getId')->willReturn(11);
+        $secondLinkMock = $this->createMock(LinkInterface::class);
+        $secondLinkMock->method('getId')->willReturn(22);
+
+        $this->entityMock->method('getTypeId')->willReturn(Type::TYPE_DOWNLOADABLE);
+        $this->entityMock->method('getExtensionAttributes')->willReturn($productExtensionMock);
+        $this->entityMock->method('getSku')->willReturn($entitySku);
+        $this->entityMock->method('getStoreId')->willReturn(0);
+
+        $this->linkRepositoryMock->expects($this->once())
+            ->method('getList')
+            ->with($entitySku)
+            ->willReturn([$firstLinkMock, $secondLinkMock]);
+        $this->linkRepositoryMock->expects($this->never())
+            ->method('save');
+        $deletedIds = [];
+        $this->linkRepositoryMock->expects($this->exactly(2))
+            ->method('delete')
+            ->willReturnCallback(
+                function (int $id) use (&$deletedIds): bool {
+                    $deletedIds[] = $id;
+                    return true;
+                }
+            );
+
+        $this->assertEquals($this->entityMock, $this->model->execute($this->entityMock));
+        $this->assertSame([11, 22], $deletedIds);
+    }
+
+    /**
+     * Omitted links or missing extension attributes leave existing links untouched.
+     *
+     * @param bool $hasExtensionAttributes
+     * @return void
+     */
+    #[DataProvider('omittedLinksDataProvider')]
+    public function testExecuteWithOmittedLinksKeepsExistingLinks(bool $hasExtensionAttributes): void
+    {
+        $productExtensionMock = null;
+        if ($hasExtensionAttributes) {
+            $productExtensionMock = $this->getProductExtensionMock();
+            $productExtensionMock->method('getDownloadableProductLinks')->willReturn(null);
+        }
+
+        $this->entityMock->method('getTypeId')->willReturn(Type::TYPE_DOWNLOADABLE);
+        $this->entityMock->expects($this->once())
+            ->method('getExtensionAttributes')
+            ->willReturn($productExtensionMock);
+
+        $this->linkRepositoryMock->expects($this->never())
+            ->method('getList');
+        $this->linkRepositoryMock->expects($this->never())
+            ->method('save');
+        $this->linkRepositoryMock->expects($this->never())
+            ->method('delete');
+
+        $this->assertEquals($this->entityMock, $this->model->execute($this->entityMock));
+    }
+
+    /**
+     * @return array
+     */
+    public static function omittedLinksDataProvider(): array
+    {
+        return [
+            'links not set' => [true],
+            'no extension attributes' => [false],
+        ];
     }
 
     /**
