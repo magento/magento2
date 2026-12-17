@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace Magento\CatalogUrlRewrite\Test\Unit\Model\Storage;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Magento\Catalog\Model\ResourceModel\Product;
 use Magento\Catalog\Model\ResourceModel\ProductFactory;
 use Magento\CatalogUrlRewrite\Model\CategoryUrlPathGenerator;
@@ -390,6 +392,56 @@ class DynamicStorageTest extends TestCase
      *
      * @return void
      */
+    /**
+     * A long request path ending with "/" must not exhaust pcre.backtrack_limit (TypeError, HTTP 500).
+     *
+     * pcre.jit is turned off for the test: with the JIT the old pattern did not hit the limit,
+     * without it (a common production setting) it did. A separate process, because PHP keeps a
+     * pattern compiled with the JIT for the rest of the process once another test has used it.
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testFindProductRewriteByRequestPathWithLongPathEndingWithSlash(): void
+    {
+        $jit = ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        try {
+            $this->fetchDataMock(false, false);
+            $requestPath = 'customer/account/login/referer/' . str_repeat('aHR0cHM6Ly9leGFtcGxlLmNvbS8', 70) . '/';
+            $method = new ReflectionMethod($this->object, 'findProductRewriteByRequestPath');
+            $this->assertNull($method->invoke($this->object, ['request_path' => $requestPath, 'store_id' => 1]));
+            $this->assertSame($requestPath, $this->requestPath);
+        } finally {
+            ini_set('pcre.jit', (string)$jit);
+        }
+    }
+
+    /**
+     * @param string|null $path
+     * @param string $expected
+     */
+    #[DataProvider('getBaseNameDataProvider')]
+    public function testGetBaseName(?string $path, string $expected): void
+    {
+        $method = new ReflectionMethod($this->object, 'getBaseName');
+        $this->assertSame($expected, $method->invoke($this->object, $path));
+    }
+
+    /**
+     * @return array
+     */
+    public static function getBaseNameDataProvider(): array
+    {
+        return [
+            'null' => [null, ''],
+            'empty' => ['', ''],
+            'single segment' => ['test.html', 'test.html'],
+            'nested' => ['shop/category/test.html', 'test.html'],
+            'ending with slash' => ['shop/category/', 'shop/category/'],
+            'only slash' => ['/', '/'],
+        ];
+    }
+
     private function fetchDataMock($productFromDb, $categoryFromDb): void
     {
         $selectMock = $this->selectMock;
