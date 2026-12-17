@@ -15,6 +15,7 @@ use Magento\AsynchronousOperations\Model\ResourceModel\Bulk\Collection as BulkCo
 use Magento\AsynchronousOperations\Model\ResourceModel\Bulk\CollectionFactory as BulkCollectionFactory;
 use Magento\AsynchronousOperations\Model\ResourceModel\Operation\Collection as OperationCollection;
 use Magento\AsynchronousOperations\Model\ResourceModel\Operation\CollectionFactory as OperationCollectionFactory;
+use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
@@ -285,9 +286,15 @@ class BulkStatusTest extends TestCase
         $selectMock->expects($this->once())->method('columns')->willReturnSelf();
         $selectMock->expects($this->once())->method('order')->willReturnSelf();
         $this->bulkCollectionFactory->expects($this->once())->method('create')->willReturn($bulkCollection);
-        $bulkCollection->expects($this->once())->method('addFieldToFilter')->with('user_id', $userId)->willReturnSelf();
+        $filters = [];
+        $bulkCollection->method('addFieldToFilter')
+            ->willReturnCallback(function ($field, $condition) use (&$filters, $bulkCollection) {
+                $filters[$field] = $condition;
+                return $bulkCollection;
+            });
         $bulkCollection->expects($this->once())->method('getItems')->willReturn([$this->bulkMock]);
         $this->assertEquals([$this->bulkMock], $this->model->getBulksByUser($userId));
+        $this->assertSame(['user_id' => $userId, 'user_type' => UserContextInterface::USER_TYPE_ADMIN], $filters);
     }
 
     /**

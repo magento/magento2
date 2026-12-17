@@ -31,7 +31,8 @@ $bulks = [
     ],
     'in_progress_integration' => [
         'uuid' => 'bulk-uuid-2.1',
-        'user_id' => 100,
+        // Integration ID intentionally equals the admin user ID used by the other bulks
+        'user_id' => 1,
         'user_type' => \Magento\Authorization\Model\UserContextInterface::USER_TYPE_INTEGRATION,
         'description' => 'Bulk Description',
         'operation_count' => 3,

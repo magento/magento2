@@ -78,4 +78,16 @@ class BulkNotificationManagementTest extends \PHPUnit\Framework\TestCase
         $ignoredBulks = $this->model->getIgnoredBulksByUser(1);
         $this->assertCount(3, $ignoredBulks);
     }
+
+    /**
+     * @magentoDataFixture Magento/AsynchronousOperations/_files/bulk.php
+     */
+    public function testGetAcknowledgedBulksSkipsIntegrationWithSameId(): void
+    {
+        $this->model->acknowledgeBulks(['bulk-uuid-2.1', 'bulk-uuid-5']);
+
+        $acknowledgedBulks = $this->model->getAcknowledgedBulksByUser(1);
+        $this->assertCount(1, $acknowledgedBulks);
+        $this->assertEquals('bulk-uuid-5', array_pop($acknowledgedBulks)->getBulkId());
+    }
 }
