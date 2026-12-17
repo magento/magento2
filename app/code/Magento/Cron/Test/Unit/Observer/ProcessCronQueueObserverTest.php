@@ -27,6 +27,7 @@ use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Event\Observer;
+use Magento\Framework\Exception\CronException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\Model\AbstractModel;
@@ -910,6 +911,105 @@ class ProcessCronQueueObserverTest extends TestCase
         $this->cacheMock->expects($this->any())->method('save');
 
         $this->scheduleFactoryMock->expects($this->any())->method('create')->willReturn($schedule);
+
+        $this->cronQueueObserver->execute($this->observerMock);
+    }
+
+    /**
+     * An invalid cron expression is logged and does not stop later jobs in the group.
+     *
+     * @return void
+     */
+    public function testDispatchGenerateSkipsJobWithInvalidCronExpression(): void
+    {
+        $jobConfig = [
+            'default' => [
+                'test_job1' => [
+                    'instance' => 'CronJob',
+                    'method' => 'execute'
+                ],
+            ],
+        ];
+
+        $jobs = [
+            'default' => [
+                'job_invalid' => ['schedule' => 'every hour'],
+                'job_valid' => ['schedule' => '* * * * *']
+            ],
+        ];
+        $this->eventManager->expects($this->never())->method('dispatch');
+        $this->configMock
+            ->method('getJobs')
+            ->willReturnOnConsecutiveCalls($jobConfig, $jobs, $jobs, $jobs);
+        $this->consoleRequestMock->expects($this->any())->method('getParam')->willReturn('default');
+        $this->cacheMock
+            ->method('load')
+            ->willReturnCallback(
+                function ($arg) {
+                    if ($arg === ProcessCronQueueObserver::CACHE_KEY_LAST_HISTORY_CLEANUP_AT . 'default') {
+                        return $this->time + 10000000;
+                    } elseif ($arg === ProcessCronQueueObserver::CACHE_KEY_LAST_SCHEDULE_GENERATE_AT . 'default') {
+                        return $this->time - 10000000;
+                    }
+                }
+            );
+
+        $this->scopeConfigMock->expects($this->any())->method('getValue')->willReturnMap(
+            [
+                [
+                    'system/cron/default/schedule_generate_every',
+                    ScopeInterface::SCOPE_STORE,
+                    null,
+                    0
+                ],
+                [
+                    'system/cron/default/schedule_ahead_for',
+                    ScopeInterface::SCOPE_STORE,
+                    null,
+                    2
+                ]
+            ]
+        );
+
+        $schedule = $this->createPartialMockWithReflection(
+            Schedule::class,
+            [
+                'save',
+                'trySchedule',
+                'getCollection',
+                'getResource',
+                'getJobCode',
+                'getScheduledAt',
+                'unsScheduleId',
+                'setCronExpr'
+            ]
+        );
+        $schedule->expects($this->any())->method('getJobCode')->willReturn('job_code1');
+        $schedule->expects($this->once())->method('getScheduledAt')->willReturn('* * * * *');
+        $schedule->expects($this->any())->method('unsScheduleId')->willReturnSelf();
+        $schedule->expects($this->any())->method('trySchedule')->willReturnSelf();
+        $schedule->expects($this->any())->method('getCollection')->willReturn($this->scheduleCollectionMock);
+        $schedule->expects($this->atLeastOnce())->method('save')->willReturnSelf();
+        $schedule->expects($this->any())->method('getResource')->willReturn($this->scheduleResourceMock);
+        $schedule->method('setCronExpr')->willReturnCallback(
+            function ($expression) use ($schedule) {
+                if ($expression === 'every hour') {
+                    throw new CronException(__('Invalid cron expression: %1', $expression));
+                }
+                return $schedule;
+            }
+        );
+
+        $this->scheduleCollectionMock->addItem(new DataObject());
+        $this->scheduleCollectionMock->addItem($schedule);
+
+        $this->cacheMock->expects($this->any())->method('save');
+
+        $this->scheduleFactoryMock->expects($this->any())->method('create')->willReturn($schedule);
+
+        $this->loggerMock->expects($this->once())->method('error')->with(
+            'Cron Job job_invalid has an invalid cron expression "every hour": Invalid cron expression: every hour'
+        );
 
         $this->cronQueueObserver->execute($this->observerMock);
     }

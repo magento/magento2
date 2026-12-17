@@ -550,7 +550,18 @@ class ProcessCronQueueObserver implements ObserverInterface
             }
 
             $timeInterval = $this->getScheduleTimeInterval($groupId);
-            $this->saveSchedule($jobCode, $cronExpression, $timeInterval, $exists);
+            try {
+                $this->saveSchedule($jobCode, $cronExpression, $timeInterval, $exists);
+            } catch (CronException $e) {
+                $this->logger->error(
+                    sprintf(
+                        'Cron Job %s has an invalid cron expression "%s": %s',
+                        $jobCode,
+                        $cronExpression,
+                        $e->getMessage()
+                    )
+                );
+            }
         }
     }
 
