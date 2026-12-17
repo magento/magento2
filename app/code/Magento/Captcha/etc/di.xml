@@ -37,9 +37,6 @@
             </argument>
         </arguments>
     </type>
-    <type name="Magento\Checkout\Block\Cart\Sidebar">
-        <plugin name="login_captcha" type="Magento\Captcha\Model\Cart\ConfigPlugin" sortOrder="50" />
-    </type>
     <type name="Magento\Captcha\Model\Filter\CaptchaConfigPostProcessorComposite">
         <arguments>
             <argument name="processors" xsi:type="array">
