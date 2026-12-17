@@ -78,7 +78,7 @@ class ProductAttributeSortInput
     private function getDataFromRequest(RequestInterface $request): array
     {
         $data = [];
-        if ($request->isPost()) {
+        if ($request->isPost() || $request->getMethod() === 'QUERY') {
             $data = $this->jsonSerializer->unserialize($request->getContent());
         } elseif ($request->isGet()) {
             $data = $request->getParams();

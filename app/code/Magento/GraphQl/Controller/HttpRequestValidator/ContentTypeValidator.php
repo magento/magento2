@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\GraphQl\Controller\HttpRequestValidator;
 
 use Magento\Framework\App\HttpRequestInterface;
+use Magento\Framework\App\Request\Http;
 use Magento\Framework\GraphQl\Exception\UnsupportedMediaTypeException;
 use Magento\Framework\Phrase;
 use Magento\GraphQl\Controller\HttpRequestValidatorInterface;
@@ -30,7 +31,7 @@ class ContentTypeValidator implements HttpRequestValidatorInterface
         $requiredHeaderValue = 'application/json';
 
         $headerValue = (string)$request->getHeader($headerName);
-        if ($request->isPost()
+        if (($request->isPost() || ($request instanceof Http && $request->getMethod() === 'QUERY'))
             && strpos($headerValue, $requiredHeaderValue) === false
         ) {
             throw new UnsupportedMediaTypeException(
