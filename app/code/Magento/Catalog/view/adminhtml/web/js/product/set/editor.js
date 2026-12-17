@@ -7,8 +7,9 @@ define([
     'underscore',
     'Magento_Ui/js/modal/prompt',
     'Magento_Ui/js/modal/alert',
+    'Magento_Ui/js/modal/confirm',
     'jquery/jstree/jquery.jstree'
-], function ($, _, prompt, alert) {
+], function ($, _, prompt, alert, confirm) {
     'use strict';
 
     /**
@@ -586,6 +587,12 @@ define([
             ...config.newGroupModal || {}
         };
 
+        this.unassignModal = {
+            title: '',
+            content: 'Values of the following attributes will be deleted: /attributes/.',
+            ...config.unassignModal || {}
+        };
+
         this.assigned = new Tree({
             events,
             readOnly: config.readOnly,
@@ -948,6 +955,7 @@ define([
             isAttributeAssigned = {},
             assignedAttributes = [],
             unassignedAttributes = [],
+            unassignedAttributeCodes = [],
             groups = [];
 
         _self.assigned.findAll().forEach(function (groupNode, gIndex) {
@@ -972,6 +980,7 @@ define([
 
             if (attributeId > 0 && originalNode.entity_id > 0) {
                 unassignedAttributes.push(originalNode.entity_id);
+                unassignedAttributeCodes.push(attributeNode.text);
             }
         });
 
@@ -980,14 +989,41 @@ define([
         _self.req.not_attributes = unassignedAttributes;
         _self.req.removeGroups = _.uniq(_self.req.removeGroups);
 
+        if (unassignedAttributeCodes.length) {
+            _self.confirmUnassign(unassignedAttributeCodes, _self.sendRequest.bind(_self));
+        } else {
+            _self.sendRequest();
+        }
+    };
+
+    /**
+     * Ask for confirmation because values of unassigned attributes are deleted on save
+     *
+     * @param {String[]} attributeCodes
+     * @param {Function} callback called if the user confirms
+     */
+    Editor.prototype.confirmUnassign = function (attributeCodes, callback) {
+        confirm({
+            title: this.unassignModal.title,
+            content: this.unassignModal.content.replace('/attributes/', () => _.escape(attributeCodes.join(', '))),
+            actions: {
+                confirm: callback
+            }
+        });
+    };
+
+    /**
+     * Send changes to the server
+     */
+    Editor.prototype.sendRequest = function () {
         this.beforeSave();
 
         $.ajax({
-            url: _self.saveUrl,
+            url: this.saveUrl,
             type: 'POST',
-            data: {data: JSON.stringify(_self.req)},
-            success: _self.afterSave.bind(_self),
-            error: _self.failure.bind(_self)
+            data: {data: JSON.stringify(this.req)},
+            success: this.afterSave.bind(this),
+            error: this.failure.bind(this)
         });
     };
 

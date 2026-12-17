@@ -549,6 +549,8 @@ Groups,Groups
 "Unassigned Attributes","Unassigned Attributes"
 "This group contains system attributes. Please move system attributes to another group and try again.","This group contains system attributes. Please move system attributes to another group and try again."
 "You can't remove attributes from this attribute set.","You can't remove attributes from this attribute set."
+"Unassign Attributes","Unassign Attributes"
+"You are about to unassign the following attributes from this attribute set: /attributes/. When you save the attribute set, the values of these attributes will be permanently deleted from all products that use it. Are you sure you want to continue?","You are about to unassign the following attributes from this attribute set: /attributes/. When you save the attribute set, the values of these attributes will be permanently deleted from all products that use it. Are you sure you want to continue?"
 "Please select a node.","Please select a node."
 "Please enter a new group name.","Please enter a new group name."
 "An attribute group named ""/name/"" already exists.","An attribute group named ""/name/"" already exists."

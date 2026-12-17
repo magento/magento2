@@ -12,6 +12,10 @@ define([
 
     const configJson = {
         saveUrl: 'http://localhost/admin/catalog/product_set/edit/id/4/',
+        unassignModal: {
+            title: 'Unassign Attributes',
+            content: 'Values of /attributes/ will be deleted.'
+        },
         tree: {
             assigned: {
                 selector: '#editor-assigned',
@@ -181,6 +185,15 @@ define([
         return Promise.all(promises);
     }
 
+    /**
+     * Get the confirmation dialog that is currently open
+     *
+     * @return {jQuery}
+     */
+    function getConfirmation() {
+        return $('.modal-popup.confirm._show');
+    }
+
     describe('Magento_Catalog/js/product/set/editor', function () {
         let $container, editor;
 
@@ -247,10 +260,12 @@ define([
 
             afterEach(function () {
                 $.ajax = $ajaxOriginal;
+                $('.modals-wrapper').remove();
             });
 
             it('should be able to save without changes', function () {
                 editor.save();
+                expect(getConfirmation().length).toBe(0);
                 expect($ajaxMock).toHaveBeenCalled();
                 expect(reqData).toEqual(expectedNoChangesReqData);
             });
@@ -342,7 +357,8 @@ define([
                 // unassign "sku_type"
                 editor.unassigned.move(node);
                 editor.save();
-                expect($ajaxMock).toHaveBeenCalled();
+                getConfirmation().find('.action-accept').trigger('click');
+                expect($ajaxMock).toHaveBeenCalledTimes(1);
                 expect(reqData).toEqual({
                     'attributes': [
                         [ '73', '7', 1, '73' ],
@@ -359,6 +375,73 @@ define([
                     'not_attributes': ['122'],
                     'removeGroups': []
                 });
+            });
+
+            it('should ask for confirmation before saving if an attribute is unassigned', function () {
+                const node = editor.assigned.find(editor.assigned.find(null, [{_id: '7'}]), [{_id: '124'}]);
+
+                spyOn(editor, 'beforeSave');
+                // unassign "sku_type"
+                editor.unassigned.move(node);
+                editor.save();
+                expect(getConfirmation().length).toBe(1);
+                expect(getConfirmation().find('.modal-title').text().trim()).toBe('Unassign Attributes');
+                expect(getConfirmation().find('.modal-content').text().trim())
+                    .toBe('Values of sku_type will be deleted.');
+                expect(editor.beforeSave).not.toHaveBeenCalled();
+                expect($ajaxMock).not.toHaveBeenCalled();
+            });
+
+            it('should not save if unassigning an attribute is not confirmed', function () {
+                const node = editor.assigned.find(editor.assigned.find(null, [{_id: '7'}]), [{_id: '124'}]);
+
+                spyOn(editor, 'beforeSave');
+                // unassign "sku_type"
+                editor.unassigned.move(node);
+                editor.save();
+                getConfirmation().find('.action-dismiss').trigger('click');
+                expect(editor.beforeSave).not.toHaveBeenCalled();
+                expect($ajaxMock).not.toHaveBeenCalled();
+                // check that the attribute is still listed as unassigned
+                expect(editor.unassigned.find(null, [{_id: '124'}])).toBeTruthy();
+            });
+
+            it('should list all unassigned attributes in the confirmation', function () {
+                const details = editor.assigned.find(null, [{_id: '7'}]),
+                    bundle = editor.assigned.find(null, [{_id: '19'}]);
+
+                // unassign "sku_type" and "shipment_type"
+                editor.unassigned.move(editor.assigned.find(details, [{_id: '124'}]));
+                editor.unassigned.move(editor.assigned.find(bundle, [{_id: '127'}]));
+                editor.save();
+                expect(getConfirmation().find('.modal-content').text()).toContain('sku_type, shipment_type');
+            });
+
+            it('should ask for confirmation if a deleted group contains user defined attributes', function () {
+                const group = editor.assigned.find(null, [{_id: '19'}]),
+                    node = editor.assigned.find(group, [{_id: '127'}]);
+
+                // make "shipment_type" user defined and delete its group "Bundle Items"
+                editor.assigned.getOriginalNode(node).is_user_defined = true;
+                editor.assigned.delete(group);
+                editor.save();
+                expect(getConfirmation().find('.modal-content').text()).toContain('shipment_type');
+                expect($ajaxMock).not.toHaveBeenCalled();
+                getConfirmation().find('.action-accept').trigger('click');
+                expect(reqData.not_attributes).toEqual(['125']);
+                expect(reqData.removeGroups).toEqual(['19']);
+            });
+
+            it('should not ask for confirmation if an unassigned attribute is assigned back', function () {
+                const parent = editor.assigned.find(null, [{_id: '7'}]);
+
+                // unassign "sku_type" and assign it back
+                editor.unassigned.move(editor.assigned.find(parent, [{_id: '124'}]));
+                editor.assigned.move(editor.unassigned.find(null, [{_id: '124'}]), parent);
+                editor.save();
+                expect(getConfirmation().length).toBe(0);
+                expect($ajaxMock).toHaveBeenCalled();
+                expect(reqData).toEqual(expectedNoChangesReqData);
             });
 
             it('should be able to assign an attribute to a group', function () {

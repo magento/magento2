@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
+-->
+
+<actionGroups xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:noNamespaceSchemaLocation="urn:magento:mftf:Test/etc/actionGroupSchema.xsd">
+    <actionGroup name="AdminSaveAttributeSetWithUnassignedAttributesActionGroup">
+        <annotations>
+            <description>Save an Attribute Set from which an attribute was unassigned. Confirms that the values of the attribute will be deleted.</description>
+        </annotations>
+        <arguments>
+            <argument name="attribute" type="string"/>
+        </arguments>
+
+        <click selector="{{AdminProductAttributeSetActionSection.save}}" stepKey="clickSave"/>
+        <waitForElementVisible selector="{{AdminConfirmationModalSection.ok}}" stepKey="waitForConfirmation"/>
+        <see userInput="{{attribute}}" selector="{{AdminConfirmationModalSection.message}}" stepKey="seeAttributeInConfirmation"/>
+        <click selector="{{AdminConfirmationModalSection.ok}}" stepKey="confirmUnassign"/>
+        <waitForText userInput="You saved the attribute set" selector="{{AdminMessagesSection.success}}" stepKey="waitForSuccessMessage"/>
+    </actionGroup>
+</actionGroups>

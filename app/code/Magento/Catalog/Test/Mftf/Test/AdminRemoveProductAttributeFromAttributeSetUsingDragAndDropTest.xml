@@ -52,7 +52,9 @@
         <!-- Move Custom Product attribute from assigned to unassigned -->
         <dragAndDrop selector1="{{AdminProductAttributeSetEditSection.assignedAttribute('$$createProductAttribute.attribute_code$$')}}" selector2="{{AdminProductAttributeSetEditSection.xThLineItemUnassignedAttribute('1')}}" stepKey="dragAndDrop1"/>
         <!-- Click 'Save' -->
-        <actionGroup ref="SaveAttributeSetActionGroup" stepKey="saveAttribute"/>
+        <actionGroup ref="AdminSaveAttributeSetWithUnassignedAttributesActionGroup" stepKey="saveAttribute">
+            <argument name="attribute" value="$$createProductAttribute.attribute_code$$"/>
+        </actionGroup>
         <!-- Again open same attribute set -->
         <actionGroup ref="GoToAttributeSetByNameActionGroup" stepKey="searchAttribute1">
             <argument name="name" value="$$createAttributeSet.attribute_set_name$$"/>
