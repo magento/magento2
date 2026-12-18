@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Paypal\Model\Payflow\Service\Response;
 
 use Magento\Framework\DataObject;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Intl\DateTimeFactory;
 use Magento\Payment\Model\Method\Logger;
 use Magento\Paypal\Model\Payflow\Service\Response\Handler\HandlerInterface;
@@ -106,6 +107,7 @@ class Transaction
      * @param int $cartId
      * @return void
      * @throws \InvalidArgumentException
+     * @throws LocalizedException
      */
     public function savePaymentInQuote($response, $cartId)
     {
@@ -113,6 +115,9 @@ class Transaction
         $payment = $this->paymentManagement->get($quote->getId());
         if (!$payment instanceof Payment) {
             throw new \InvalidArgumentException("Variable must contain instance of \\Quote\\Payment.");
+        }
+        if ((string)$response->getData('expdate') === '') {
+            throw new LocalizedException(__('The payment response does not contain the card expiration date.'));
         }
 
         $payment->setData(OrderPaymentInterface::CC_TYPE, $response->getData(OrderPaymentInterface::CC_TYPE));

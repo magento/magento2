@@ -766,3 +766,4 @@ User,User
 "Grayscale","Grayscale"
 "Sidebar","Sidebar"
 "Checkout Payment Step","Checkout Payment Step"
+"The payment response does not contain the card expiration date.","The payment response does not contain the card expiration date."
