@@ -79,7 +79,7 @@ class DiscountErrors implements \Magento\Tax\Model\System\Message\NotificationIn
     {
         $messageDetails = '';
 
-        if (!empty($this->getStoresWithWrongSettings()) && !$this->taxConfig->isWrongDiscountSettingsIgnored()) {
+        if (!$this->taxConfig->isWrongDiscountSettingsIgnored() && !empty($this->getStoresWithWrongSettings())) {
             $messageDetails .= '<strong>';
             $messageDetails .= __('With customer tax applied “Before Discount”,'
                 . ' the final discount calculation may not match customers’ expectations. ');
