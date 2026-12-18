@@ -13,6 +13,7 @@ use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\App\Helper\Context;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\ViewInterface;
+use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\Result\RedirectFactory;
 use Magento\Framework\Exception\InputException;
 use Magento\Framework\Message\ManagerInterface;
@@ -96,6 +97,11 @@ class GuestTest extends TestCase
     private $searchCriteriaBuilder;
 
     /**
+     * @var RedirectFactory|MockObject
+     */
+    private $redirectFactory;
+
+    /**
      * @inheritDoc
      */
     protected function setUp(): void
@@ -129,11 +135,10 @@ class GuestTest extends TestCase
             ->disableOriginalConstructor()
             ->getMock();
         $orderSearchResult = $this->createMock(OrderSearchResultInterface::class);
-        $resultRedirectFactory =
-            $this->getMockBuilder(RedirectFactory::class)
-                ->onlyMethods(['create'])
-                ->disableOriginalConstructor()
-                ->getMock();
+        $this->redirectFactory = $this->getMockBuilder(RedirectFactory::class)
+            ->onlyMethods(['create'])
+            ->disableOriginalConstructor()
+            ->getMock();
         $this->orderRepository->method('getList')->willReturn($orderSearchResult);
         $orderSearchResult->method('getTotalCount')->willReturn(1);
         $orderSearchResult->method('getItems')->willReturn([ 2 => $this->salesOrderMock]);
@@ -159,7 +164,7 @@ class GuestTest extends TestCase
                 'view' => $this->viewInterfaceMock,
                 'orderRepository' => $this->orderRepository,
                 'searchCriteriaBuilder' => $this->searchCriteriaBuilder,
-                'resultRedirectFactory' => $resultRedirectFactory
+                'resultRedirectFactory' => $this->redirectFactory
             ]
         );
     }
@@ -312,5 +317,58 @@ class GuestTest extends TestCase
             ->with(Guest::COOKIE_NAME, $this->anything(), $metaDataMock);
         $requestMock = $this->createMock(Http::class);
         $this->assertTrue($this->guest->loadValidOrder($requestMock));
+    }
+
+    #[DataProvider('loadValidOrderOtherTypeFieldMissingProvider')]
+    public function testLoadValidOrderOtherTypeFieldMissing(
+        array $post,
+        string $storedEmail,
+        string $storedPostcode,
+        bool $loads
+    ): void {
+        $post += ['oar_order_id' => '1', 'oar_billing_lastname' => 'White'];
+        $this->sessionMock->method('isLoggedIn')->willReturn(false);
+        $request = $this->createStub(Http::class);
+        $request->method('getPostValue')->willReturn($post);
+        $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
+        $address = $this->createStub(Address::class);
+        $address->method('getLastname')->willReturn('White');
+        $address->method('getEmail')->willReturn($storedEmail);
+        $address->method('getPostcode')->willReturn($storedPostcode);
+        $this->salesOrderMock->method('getBillingAddress')->willReturn($address);
+        $redirect = $this->createStub(Redirect::class);
+        $redirect->method('setPath')->willReturnSelf();
+        $this->redirectFactory->method('create')->willReturn($redirect);
+        $metadata = $this->createStub(PublicCookieMetadata::class);
+        $metadata->method('setPath')->willReturnSelf();
+        $metadata->method('setHttpOnly')->willReturnSelf();
+        $metadata->method('setSameSite')->willReturnSelf();
+        $this->cookieMetadataFactoryMock->method('createPublicCookieMetadata')->willReturn($metadata);
+        $this->cookieManagerMock->expects($loads ? $this->once() : $this->never())->method('setPublicCookie');
+        $this->managerInterfaceMock->expects($loads ? $this->never() : $this->once())
+            ->method('addErrorMessage')
+            ->with('You entered incorrect data. Please try again.');
+
+        $result = $this->guest->loadValidOrder($request);
+
+        $loads ? $this->assertTrue($result) : $this->assertSame($redirect, $result);
+    }
+
+    public static function loadValidOrderOtherTypeFieldMissingProvider(): array
+    {
+        $email = 'test@magento-test.com';
+        return [
+            'zip valid, no email' => [['oar_type' => 'zip', 'oar_zip' => '12345'], $email, '12345', true],
+            'zip wrong, no email' => [['oar_type' => 'zip', 'oar_zip' => '00000'], $email, '12345', false],
+            'email valid, no zip' => [['oar_type' => 'email', 'oar_email' => $email], $email, '12345', true],
+            'email wrong, no zip' => [
+                ['oar_type' => 'email', 'oar_email' => 'x@magento-test.com'],
+                $email,
+                '12345',
+                false
+            ],
+            'zip missing, stored postcode empty' => [['oar_type' => 'zip'], $email, '', false],
+            'email missing, stored email empty' => [['oar_type' => 'email'], '', '12345', false],
+        ];
     }
 }
