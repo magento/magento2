@@ -121,16 +121,16 @@ class BlockTest extends TestCase
         $aclValue
     ) {
         // Convert string expectations to matchers
-        $scheduleStructureCount = is_string($scheduleStructureCount) 
-            ? $this->createInvocationMatcher($scheduleStructureCount) 
+        $scheduleStructureCount = is_string($scheduleStructureCount)
+            ? $this->createInvocationMatcher($scheduleStructureCount)
             : $scheduleStructureCount;
-        $getCondition = is_string($getCondition) 
-            ? $this->createInvocationMatcher($getCondition) 
+        $getCondition = is_string($getCondition)
+            ? $this->createInvocationMatcher($getCondition)
             : $getCondition;
-        $setCondition = is_string($setCondition) 
-            ? $this->createInvocationMatcher($setCondition) 
+        $setCondition = is_string($setCondition)
+            ? $this->createInvocationMatcher($setCondition)
             : $setCondition;
-        
+
         $this->context->expects($this->once())->method('getScheduledStructure')
             ->willReturn($this->scheduledStructure);
         $this->scheduledStructure->expects($getCondition)
@@ -190,6 +190,41 @@ class BlockTest extends TestCase
     /**
      * @return array
      */
+    public function testReferenceBlockWithIfconfigDoesNotScheduleWhenConfigIsDisabled(): void
+    {
+        $configCondition = $this->createMock(ConfigCondition::class);
+        $configCondition->expects($this->once())
+            ->method('isVisible')
+            ->with(['configPath' => 'config_path'])
+            ->willReturn(false);
+
+        $this->context->expects($this->once())
+            ->method('getScheduledStructure')
+            ->willReturn($this->scheduledStructure);
+
+        $this->scheduledStructure->expects($this->never())
+            ->method('getStructureElementData');
+        $this->scheduledStructure->expects($this->never())
+            ->method('setStructureElementData');
+
+        $this->currentElement = $this->getElement(
+            '<referenceBlock name="test_reference" ifconfig="config_path" />',
+            'referenceBlock'
+        );
+        $this->readerPool->expects($this->never())->method('interpret');
+
+        $objectManager = new ObjectManager($this);
+        $condition = $objectManager->getObject(Condition::class);
+        $block = $this->getBlock([
+            'readerPool' => $this->readerPool,
+            'conditionReader' => $condition,
+            'scopeType' => 'scope',
+            'configCondition' => $configCondition,
+        ]);
+
+        $block->interpret($this->context, $this->currentElement);
+    }
+
     public static function processBlockDataProvider()
     {
         return [
@@ -274,16 +309,16 @@ class BlockTest extends TestCase
         $setRemoveCondition
     ) {
         // Convert string expectations to matchers
-        $getCondition = is_string($getCondition) 
-            ? $this->createInvocationMatcher($getCondition) 
+        $getCondition = is_string($getCondition)
+            ? $this->createInvocationMatcher($getCondition)
             : $getCondition;
-        $setCondition = is_string($setCondition) 
-            ? $this->createInvocationMatcher($setCondition) 
+        $setCondition = is_string($setCondition)
+            ? $this->createInvocationMatcher($setCondition)
             : $setCondition;
-        $setRemoveCondition = is_string($setRemoveCondition) 
-            ? $this->createInvocationMatcher($setRemoveCondition) 
+        $setRemoveCondition = is_string($setRemoveCondition)
+            ? $this->createInvocationMatcher($setRemoveCondition)
             : $setRemoveCondition;
-        
+
         if ($literal == 'referenceBlock' && $remove == 'false') {
             $this->scheduledStructure->expects($this->once())
                 ->method('unsetElementFromListToRemove')

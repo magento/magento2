@@ -9,6 +9,7 @@ namespace Magento\Framework\View\Test\Unit\Layout\Reader;
 
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager as ObjectManagerHelper;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use Magento\Framework\View\Layout\ConfigCondition;
 use Magento\Framework\View\Layout\Element;
 use Magento\Framework\View\Layout\Reader\Container;
 use Magento\Framework\View\Layout\Reader\Context;
@@ -84,16 +85,16 @@ class ContainerTest extends TestCase
         $setRemoveCondition
     ) {
         // Convert string expectations to matchers
-        $getStructureCondition = is_string($getStructureCondition) 
-            ? $this->createInvocationMatcher($getStructureCondition) 
+        $getStructureCondition = is_string($getStructureCondition)
+            ? $this->createInvocationMatcher($getStructureCondition)
             : $getStructureCondition;
-        $setStructureCondition = is_string($setStructureCondition) 
-            ? $this->createInvocationMatcher($setStructureCondition) 
+        $setStructureCondition = is_string($setStructureCondition)
+            ? $this->createInvocationMatcher($setStructureCondition)
             : $setStructureCondition;
-        $setRemoveCondition = is_string($setRemoveCondition) 
-            ? $this->createInvocationMatcher($setRemoveCondition) 
+        $setRemoveCondition = is_string($setRemoveCondition)
+            ? $this->createInvocationMatcher($setRemoveCondition)
             : $setRemoveCondition;
-        
+
         /** @var ScheduledStructure|MockObject $scheduledStructureMock */
         $scheduledStructureMock = $this->getMockBuilder(ScheduledStructure::class)
             ->disableOriginalConstructor()
@@ -132,6 +133,53 @@ class ContainerTest extends TestCase
                 ->method('unsetElementFromListToRemove')
                 ->with($elementCurrent->getAttribute('name'));
         }
+
+        $this->container->interpret($contextMock, $elementCurrent);
+    }
+
+    public function testReferenceContainerWithIfconfigDoesNotScheduleWhenConfigIsDisabled(): void
+    {
+        $configCondition = $this->createMock(ConfigCondition::class);
+        $configCondition->expects($this->once())
+            ->method('isVisible')
+            ->with(['configPath' => 'config_path'])
+            ->willReturn(false);
+
+        $elementCurrent = self::getElement(
+            '<referenceContainer name="reference" ifconfig="config_path" />',
+            'referenceContainer'
+        );
+
+        $scheduledStructureMock = $this->getMockBuilder(ScheduledStructure::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $scheduledStructureMock->expects($this->never())
+            ->method('getStructureElementData');
+        $scheduledStructureMock->expects($this->never())
+            ->method('setStructureElementData');
+        $scheduledStructureMock->expects($this->never())
+            ->method('setElementToRemoveList');
+        $scheduledStructureMock->expects($this->never())
+            ->method('unsetElementFromListToRemove');
+
+        $contextMock = $this->getMockBuilder(Context::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $contextMock->expects($this->any())
+            ->method('getScheduledStructure')
+            ->willReturn($scheduledStructureMock);
+
+        $this->readerPoolMock->expects($this->never())
+            ->method('interpret');
+
+        $this->container = $this->objectManagerHelper->getObject(
+            Container::class,
+            [
+                'helper' => $this->helperMock,
+                'readerPool' => $this->readerPoolMock,
+                'configCondition' => $configCondition,
+            ]
+        );
 
         $this->container->interpret($contextMock, $elementCurrent);
     }
