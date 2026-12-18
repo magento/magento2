@@ -13,3 +13,6 @@
 
     grace:
     /* {{ grace_period }} */
+
+    bfcache disabled:
+    /* {{ bfcache_disabled }} */

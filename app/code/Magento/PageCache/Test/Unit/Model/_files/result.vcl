@@ -17,3 +17,6 @@
 
     grace:
     120
+
+    bfcache disabled:
+    false

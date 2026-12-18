@@ -36,6 +36,8 @@ class Config
 
     public const XML_PAGECACHE_TYPE = 'system/full_page_cache/caching_application';
 
+    public const XML_PAGECACHE_BFCACHE = 'system/full_page_cache/bfcache';
+
     public const XML_VARNISH_PAGECACHE_ACCESS_LIST = 'system/full_page_cache/varnish/access_list';
 
     public const XML_VARNISH_PAGECACHE_BACKEND_PORT = 'system/full_page_cache/varnish/backend_port';
@@ -179,7 +181,8 @@ class Config
                 'accessList' => $accessList ? explode(',', $accessList) : [],
                 'designExceptions' => $designExceptions ? $this->serializer->unserialize($designExceptions) : [],
                 'sslOffloadedHeader' => $sslOffloadedHeader,
-                'gracePeriod' => $this->_scopeConfig->getValue(self::XML_VARNISH_PAGECACHE_GRACE_PERIOD)
+                'gracePeriod' => $this->_scopeConfig->getValue(self::XML_VARNISH_PAGECACHE_GRACE_PERIOD),
+                'bfCacheEnabled' => $this->_scopeConfig->isSetFlag(self::XML_PAGECACHE_BFCACHE)
             ]
         );
         return $vclGenerator->generateVcl($version);
@@ -284,5 +287,18 @@ class Config
     public function isEnabled()
     {
         return $this->_cacheState->isEnabled(Type::TYPE_IDENTIFIER);
+    }
+
+    /**
+     * Whether cacheable pages may be stored in the browser back/forward cache
+     *
+     * @return bool
+     */
+    public function isBfCacheEnabled(): bool
+    {
+        return $this->_scopeConfig->isSetFlag(
+            self::XML_PAGECACHE_BFCACHE,
+            \Magento\Store\Model\ScopeInterface::SCOPE_STORE
+        );
     }
 }

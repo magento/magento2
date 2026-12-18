@@ -52,6 +52,11 @@ class VclGenerator implements VclGeneratorInterface
     private $designExceptions;
 
     /**
+     * @var bool
+     */
+    private $bfCacheEnabled;
+
+    /**
      * VclGenerator constructor.
      *
      * @param VclTemplateLocatorInterface $vclTemplateLocator
@@ -61,6 +66,7 @@ class VclGenerator implements VclGeneratorInterface
      * @param int $gracePeriod
      * @param string $sslOffloadedHeader
      * @param array $designExceptions
+     * @param bool $bfCacheEnabled
      */
     public function __construct(
         VclTemplateLocatorInterface $vclTemplateLocator,
@@ -69,7 +75,8 @@ class VclGenerator implements VclGeneratorInterface
         $accessList,
         $gracePeriod,
         $sslOffloadedHeader,
-        $designExceptions = []
+        $designExceptions = [],
+        $bfCacheEnabled = true
     ) {
         $this->backendHost = $backendHost;
         $this->backendPort = $backendPort;
@@ -78,6 +85,7 @@ class VclGenerator implements VclGeneratorInterface
         $this->vclTemplateLocator = $vclTemplateLocator;
         $this->sslOffloadedHeader = $sslOffloadedHeader;
         $this->designExceptions = $designExceptions;
+        $this->bfCacheEnabled = (bool)$bfCacheEnabled;
     }
 
     /**
@@ -110,6 +118,7 @@ class VclGenerator implements VclGeneratorInterface
             // Apache and Nginx drop all headers with underlines by default.
             '/* {{ ssl_offloaded_header }} */' => str_replace('_', '-', $this->getSslOffloadedHeader() ?? ''),
             '/* {{ grace_period }} */' => $this->getGracePeriod(),
+            '/* {{ bfcache_disabled }} */' => $this->bfCacheEnabled ? 'false' : 'true',
         ];
     }
 

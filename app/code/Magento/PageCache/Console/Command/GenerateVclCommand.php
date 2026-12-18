@@ -140,6 +140,7 @@ class GenerateVclCommand extends Command
             $vclParameters = array_merge($this->inputToVclParameters($input), [
                 'sslOffloadedHeader' => $this->getSslOffloadedHeader(),
                 'designExceptions' => $this->getDesignExceptions(),
+                'bfCacheEnabled' => $this->scopeConfig->isSetFlag(Config::XML_PAGECACHE_BFCACHE),
             ]);
             $vclGenerator = $this->vclGeneratorFactory->create($vclParameters);
             $vcl = $vclGenerator->generateVcl($varnishVersion, $inputFile);
