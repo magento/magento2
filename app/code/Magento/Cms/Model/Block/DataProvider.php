@@ -81,10 +81,7 @@ class DataProvider extends \Magento\Ui\DataProvider\ModifierPoolDataProvider
         if (!empty($data)) {
             $block = $this->collection->getNewEmptyItem();
             $block->setData($data);
-            $blockId = $block->getId();
-            if ($blockId !== null) {
-                $this->loadedData[$blockId] = $block->getData();
-            }
+            $this->loadedData[$block->getId() ?? ''] = $block->getData();
             $this->dataPersistor->clear('cms_block');
         }
 
