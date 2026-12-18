@@ -116,8 +116,11 @@ class RoundingErrorsTest extends TestCase
 
     public function testIsDisplayedIgnoreWrongConfiguration(): void
     {
-        $this->taxConfigMock->expects($this->any())->method('isWrongDisplaySettingsIgnored')->willReturn(true);
+        $this->storeManagerMock->expects($this->never())->method('getStores');
+        $this->storeManagerMock->expects($this->never())->method('getWebsites');
+        $this->taxConfigMock->expects($this->exactly(2))->method('isWrongDisplaySettingsIgnored')->willReturn(true);
         $this->assertFalse($this->roundingErrorsNotification->isDisplayed());
+        $this->assertSame('', $this->roundingErrorsNotification->getText());
     }
 
     public function testGetText(): void

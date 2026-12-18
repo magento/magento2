@@ -34,4 +34,37 @@
             <column name="history_id"/>
         </constraint>
     </table>
+    <table name="importexport_export_attempt" resource="default" engine="innodb" comment="Queued Export Attempts">
+        <column xsi:type="varchar" name="attempt_id" length="64" nullable="false" comment="Queue Identity"/>
+        <column xsi:type="varchar" name="owner_token" length="32" nullable="false" comment="Worker Ownership"/>
+        <column xsi:type="varchar" name="run_token" length="32" nullable="false" comment="Managed Process Identity"/>
+        <column xsi:type="varchar" name="owner_host" length="255" nullable="false" default="" comment="Worker Host"/>
+        <column xsi:type="varchar" name="message_id" length="255" nullable="false" comment="Transport Message Identity"/>
+        <column xsi:type="int" name="queue_lock_id" unsigned="true" nullable="false" comment="Owned Queue Lock"/>
+        <column xsi:type="varchar" name="message_code" length="255" nullable="false" comment="Owned Queue Lock Code"/>
+        <column xsi:type="varchar" name="file_name" length="255" nullable="false" comment="Final Filename"/>
+        <column xsi:type="varchar" name="entity" length="50" nullable="false" comment="Export Entity"/>
+        <column xsi:type="varchar" name="temp_path" length="255" nullable="false" comment="Owned Temporary Path"/>
+        <column xsi:type="varchar" name="state" length="20" nullable="false" default="running" comment="Outcome"/>
+        <column xsi:type="boolean" name="owner_stopped" nullable="false" default="false" comment="Confirmed Worker Exit"/>
+        <column xsi:type="varchar" name="cleanup_state" length="20" nullable="false" default="pending" comment="Cleanup State"/>
+        <column xsi:type="varchar" name="notified_state" length="20" nullable="true" comment="Notified Outcome"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Started At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Last Activity"/>
+        <column xsi:type="timestamp" name="cleanup_checked_at" on_update="false" nullable="true" comment="Last Cleanup Check"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="attempt_id"/>
+        </constraint>
+        <index referenceId="IMPORTEXPORT_EXPORT_ATTEMPT_RUN_TOKEN" indexType="btree">
+            <column name="run_token"/>
+        </index>
+        <index referenceId="IMPORTEXPORT_EXPORT_ATTEMPT_STATE_UPDATED_AT" indexType="btree">
+            <column name="state"/>
+            <column name="updated_at"/>
+        </index>
+        <index referenceId="IMPORTEXPORT_EXPORT_ATTEMPT_OWNER_STOPPED_CLEANUP_STATE" indexType="btree">
+            <column name="owner_stopped"/>
+            <column name="cleanup_state"/>
+        </index>
+    </table>
 </schema>
