@@ -125,6 +125,9 @@ class ConfigTest extends TestCase
             ]
         );
 
+        $this->coreConfigMock->method('isSetFlag')
+            ->willReturnMap([[Config::XML_PAGECACHE_BFCACHE, ScopeConfigInterface::SCOPE_TYPE_DEFAULT, null, true]]);
+
         $this->moduleReader = $this->createMock(Reader::class);
         $this->serializerMock = $this->createMock(Json::class);
 
@@ -145,7 +148,8 @@ class ConfigTest extends TestCase
             'accessList' =>  explode(',', '127.0.0.1, 192.168.0.1,127.0.0.2'),
             'designExceptions' => [['regexp' => '(?i)pattern', 'value' => 'value_for_pattern']],
             'sslOffloadedHeader' => 'X_Forwarded_Proto: https',
-            'gracePeriod' => 120
+            'gracePeriod' => 120,
+            'bfCacheEnabled' => true
         ];
         $vclGeneratorFactory->expects($this->any())
             ->method('create')

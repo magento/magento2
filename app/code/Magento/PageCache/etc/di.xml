@@ -12,6 +12,9 @@
     <type name="Magento\PageCache\Model\App\Request\Http\IdentifierForSave">
         <plugin name="core-app-area-design-exception-plugin-for-save" type="Magento\PageCache\Model\App\CacheIdentifierForSavePlugin" sortOrder="10"/>
     </type>
+    <type name="Magento\Framework\App\Response\Http">
+        <plugin name="restore-no-store-cache-header" type="Magento\PageCache\Plugin\RestoreNoStoreCacheHeader"/>
+    </type>
     <type name="Magento\Framework\App\PageCache\Cache">
         <plugin name="fpc-type-plugin" type="Magento\PageCache\Model\App\PageCachePlugin"/>
     </type>
