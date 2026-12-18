@@ -130,8 +130,13 @@ class Save extends \Magento\UrlRewrite\Controller\Adminhtml\Url\Rewrite implemen
      */
     private function checkProductCorrelation(\Magento\UrlRewrite\Model\UrlRewrite $model): void
     {
-        if (false === ($this->_getProduct()->canBeShowInCategory($this->_getCategory()->getId())) &&
-            in_array($model->getStoreId(), $this->_getProduct()->getStoreIds())) {
+        $storeId = (int)$model->getStoreId();
+        if (!in_array($storeId, $this->_getProduct()->getStoreIds())) {
+            return;
+        }
+
+        $productInStore = (clone $this->_getProduct())->setStoreId($storeId);
+        if (false === $productInStore->canBeShowInCategory($this->_getCategory()->getId())) {
             throw new LocalizedException(
                 __("The selected product isn't associated with the selected store or category.")
             );
