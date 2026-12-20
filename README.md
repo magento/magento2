@@ -29,7 +29,7 @@ However, for those who need a full-featured eCommerce solution, we recommend [Ad
 Our [Community](https://opensource.magento.com/) is large and diverse, and our project is enormous. As a contributor, you have countless opportunities to impact product development and delivery by introducing new features or improving existing ones, enhancing test coverage, updating documentation for [developers](https://developer.adobe.com/commerce/docs/) and [end-users](https://experienceleague.adobe.com/docs/commerce-admin/user-guides/home.html), catching and fixing code bugs, suggesting points for optimization, and sharing your great ideas.
 
 - [Contribute to the code](https://developer.adobe.com/commerce/contributor/guides/code-contributions/)
-- [Report an issue](https://developer.adobe.com/commerce/contributor/guides/code-contributions/#report)
+- [Report an issue](https://developer.adobe.com/commerce/contributor/guides/code-contributions/#report-an-issue)
 - [Improve the developer documentation](https://github.com/magento/devdocs)
 - [Improve the end-user documentation](https://github.com/magento/merchdocs)
 - [Shape the future of Magento Open Source](https://developer.adobe.com/open/magento)
@@ -53,7 +53,7 @@ Adobe highly appreciates contributions that help us to improve the code, clarify
 
 We use labels in the GitHub issues and pull requests to help the participants retrieve additional information such as progress, component assignments, or release lines.
 
-- [Labels applied by the Community Engineering team](https://developer.adobe.com/commerce/contributor/guides/code-contributions/#labels)
+- [Labels applied by the Community Engineering team](https://developer.adobe.com/commerce/contributor/guides/code-contributions/#labels-applied-by-the-community-engineering-team)
 
 ## Security
 
