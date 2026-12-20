@@ -48,10 +48,38 @@ class AddDataForIndonesia implements DataPatchInterface
         $dataInstaller = $this->dataInstallerFactory->create();
         $dataInstaller->addCountryRegions(
             $this->moduleDataSetup->getConnection(),
-            $this->getDataForIndonesia()
+            $this->getMissingRegions()
         );
 
         return $this;
+    }
+
+    /**
+     * Get provinces that do not exist yet.
+     *
+     * Regions could have been added before by a custom patch, possibly with other codes, so names are compared as well.
+     *
+     * @return array
+     */
+    private function getMissingRegions(): array
+    {
+        $connection = $this->moduleDataSetup->getConnection();
+        $select = $connection->select()
+            ->from($this->moduleDataSetup->getTable('directory_country_region'), ['code', 'default_name'])
+            ->where('country_id = ?', 'ID');
+
+        $existingCodes = [];
+        $existingNames = [];
+        foreach ($connection->fetchAll($select) as $region) {
+            $existingCodes[] = strtolower((string)$region['code']);
+            $existingNames[] = strtolower((string)$region['default_name']);
+        }
+
+        return array_filter(
+            $this->getDataForIndonesia(),
+            static fn (array $region): bool => !in_array(strtolower($region[1]), $existingCodes, true)
+                && !in_array(strtolower($region[2]), $existingNames, true)
+        );
     }
 
     /**
