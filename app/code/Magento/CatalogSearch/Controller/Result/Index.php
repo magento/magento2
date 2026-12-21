@@ -105,11 +105,12 @@ class Index extends \Magento\Framework\App\Action\Action implements HttpGetActio
             return;
         }
 
-        // Negative ?p= value is not supported, redirect to a base version of category page.
-        if ($this->_request->getParam(Toolbar::PAGE_PARM_NAME) < 0) {
-            $this->getResponse()->setRedirect(
-                $this->_url->getUrl('*/*', ['_current' => true, '_query' => [Toolbar::PAGE_PARM_NAME => null]])
-            );
+        // A ?p= value that is not a positive integer is not supported, redirect to the first page.
+        if ($this->isInvalidPageParam($this->_request->getParam(Toolbar::PAGE_PARM_NAME))) {
+            // Route parameters move to the query string, "_current" would keep a "p" from the URL path.
+            $redirectQuery = $this->getRequest()->getUserParams() + $this->getRequest()->getQueryValue();
+            unset($redirectQuery[Toolbar::PAGE_PARM_NAME]);
+            $this->getResponse()->setRedirect($this->_url->getUrl('*/*', ['_query' => $redirectQuery]));
             return;
         }
 
@@ -208,5 +209,20 @@ class Index extends \Magento\Framework\App\Action\Action implements HttpGetActio
                 Toolbar::MODE_PARAM_NAME,
                 Toolbar::LIMIT_PARAM_NAME
             ], array_keys($params))) === false;
+    }
+
+    /**
+     * Check whether a present page parameter is not a positive integer
+     *
+     * @param mixed $page
+     * @return bool
+     */
+    private function isInvalidPageParam($page): bool
+    {
+        if ($page === null) {
+            return false;
+        }
+
+        return !(is_int($page) && $page > 0) && !(is_string($page) && preg_match('/^[1-9][0-9]*$/D', $page));
     }
 }

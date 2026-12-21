@@ -16,7 +16,7 @@ use Magento\Catalog\Model\Design;
 use Magento\Catalog\Model\Product\ProductList\Toolbar;
 use Magento\Catalog\Model\Product\ProductList\ToolbarMemorizer;
 use Magento\Framework\App\Action\Action;
-use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\App\Response\RedirectInterface;
 use Magento\Framework\App\ViewInterface;
@@ -52,7 +52,7 @@ class ViewTest extends TestCase
 {
     use MockCreationTrait;
     /**
-     * @var RequestInterface|MockObject
+     * @var HttpRequest|MockObject
      */
     protected $request;
 
@@ -166,7 +166,7 @@ class ViewTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->request = $this->createMock(RequestInterface::class);
+        $this->request = $this->createMock(HttpRequest::class);
         $this->response = $this->createPartialMockWithReflection(
             ResponseInterface::class,
             ['setRedirect', 'sendResponse', 'setBody', 'isRedirect']
@@ -285,16 +285,57 @@ class ViewTest extends TestCase
     }
 
     /**
-     * Test execute redirects to category first page when page param (p) is negative.
-     *
-     * Covers the fix for negative ?p= value causing Elasticsearch exception; expected 301 redirect to first page.
+     * @return array
+     */
+    public static function invalidPageParamProvider(): array
+    {
+        return [
+            'non numeric' => ['dsds'],
+            'zero' => ['0'],
+            'empty string' => [''],
+            'leading zero' => ['01'],
+            'trailing garbage' => ['2abc'],
+            'trailing newline' => ["2\n"],
+            'negative' => ['-1'],
+            'negative int' => [-1],
+            'array' => [['1']],
+            'other query params are kept' => [
+                '0',
+                ['price' => '10-20', 'utm_source' => 'news letter'],
+                '?price=10-20&utm_source=news+letter',
+            ],
+        ];
+    }
+
+    /**
+     * @return array
+     */
+    public static function validPageParamProvider(): array
+    {
+        return [
+            'string one' => ['1'],
+            'string two' => ['2'],
+            'int two' => [2],
+            'absent' => [null],
+        ];
+    }
+
+    /**
+     * Test execute redirects to category first page when page param (p) is not a positive integer.
      *
      * @covers \Magento\Catalog\Controller\Category\View::execute
      * @covers \Magento\Catalog\Controller\Category\View::handlePageRedirect
+     * @param mixed $page
+     * @param array $query
+     * @param string $expectedQuery
      * @return void
      */
-    public function testExecuteRedirectsToFirstPageWhenPageParamIsNegative(): void
-    {
+    #[DataProvider('invalidPageParamProvider')]
+    public function testExecuteRedirectsToFirstPageWhenPageParamIsInvalid(
+        $page,
+        array $query = [],
+        string $expectedQuery = ''
+    ): void {
         $categoryId = 123;
         $categoryUrl = 'http://example.com/category.html';
 
@@ -302,8 +343,9 @@ class ViewTest extends TestCase
         $this->request->method('getParam')->willReturnMap([
             [Action::PARAM_NAME_URL_ENCODED, null, null],
             ['id', false, $categoryId],
-            [Toolbar::PAGE_PARM_NAME, null, -1],
+            [Toolbar::PAGE_PARM_NAME, null, $page],
         ]);
+        $this->request->method('getQueryValue')->willReturn($query + [Toolbar::PAGE_PARM_NAME => $page]);
 
         $this->store->method('getId')->willReturn(1);
         $this->categoryRepository->expects($this->once())
@@ -317,13 +359,48 @@ class ViewTest extends TestCase
 
         $redirect = $this->createMock(Redirect::class);
         $redirect->expects($this->once())->method('setHttpResponseCode')->with(301)->willReturnSelf();
-        $redirect->expects($this->once())->method('setUrl')->with($categoryUrl)->willReturnSelf();
+        $redirect->expects($this->once())->method('setUrl')->with($categoryUrl . $expectedQuery)->willReturnSelf();
 
         $this->resultRedirectFactory->expects($this->once())->method('create')->willReturn($redirect);
 
         $result = $this->action->execute();
 
         $this->assertSame($redirect, $result);
+    }
+
+    /**
+     * Test execute does not issue the first page redirect when page param (p) is valid or absent.
+     *
+     * @covers \Magento\Catalog\Controller\Category\View::handlePageRedirect
+     * @param mixed $page
+     * @return void
+     */
+    #[DataProvider('validPageParamProvider')]
+    public function testExecuteDoesNotRedirectToFirstPageWhenPageParamIsValid($page): void
+    {
+        $categoryId = 123;
+
+        $this->request->method('getParams')->willReturn([Toolbar::LIMIT_PARAM_NAME => 12]);
+        $this->request->method('getParam')->willReturnMap([
+            [Action::PARAM_NAME_URL_ENCODED, null, null],
+            ['id', false, $categoryId],
+            [Toolbar::PAGE_PARM_NAME, null, $page],
+        ]);
+        $this->store->method('getId')->willReturn(1);
+        $this->categoryRepository->method('get')->willReturn($this->category);
+        $this->categoryHelper->method('canShow')->willReturn(true);
+        $this->toolbarMemorizer->method('isMemorizingAllowed')->willReturn(true);
+        $this->resultRedirectFactory->expects($this->never())->method('create');
+        $this->response->expects($this->once())->method('setRedirect');
+
+        $settings = $this->createPartialMock(DataObject::class, []);
+        $settings->setPageLayout('page_layout');
+        $settings->setLayoutUpdates(['update1', 'update2']);
+        $this->category->method('hasChildren')->willReturn(true);
+        $this->category->method('getDisplayMode')->willReturn('products');
+        $this->catalogDesign->method('getDesignSettings')->willReturn($settings);
+
+        $this->action->execute();
     }
 
     /**

@@ -13,7 +13,7 @@ use Magento\Catalog\Model\Product\ProductList\ToolbarMemorizer;
 use Magento\Catalog\Model\Session;
 use Magento\CatalogSearch\Controller\Result\Index;
 use Magento\Framework\App\Action\Context;
-use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\App\Response\RedirectInterface;
@@ -26,6 +26,7 @@ use Magento\Search\Model\Query;
 use Magento\Search\Model\QueryFactory;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -52,7 +53,7 @@ class IndexTest extends TestCase
     private $context;
 
     /**
-     * @var RequestInterface|MockObject
+     * @var HttpRequest|MockObject
      */
     private $request;
 
@@ -121,7 +122,7 @@ class IndexTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->request = $this->createMock(RequestInterface::class);
+        $this->request = $this->createMock(HttpRequest::class);
         $this->responseStub = new class implements ResponseInterface {
             /** @var string */
             public $redirectUrl;
@@ -200,14 +201,32 @@ class IndexTest extends TestCase
     }
 
     /**
-     * Test execute redirects when page param (p) is negative.
-     *
-     * Covers the fix for negative ?p= value causing Elasticsearch exception; redirects to same URL without p.
+     * @return array
+     */
+    public static function invalidPageParamProvider(): array
+    {
+        return [
+            'non numeric' => ['dsds'],
+            'zero' => ['0'],
+            'empty string' => [''],
+            'leading zero' => ['01'],
+            'trailing garbage' => ['2abc'],
+            'trailing newline' => ["2\n"],
+            'negative' => ['-1'],
+            'negative int' => [-1],
+            'array' => [['1']],
+        ];
+    }
+
+    /**
+     * Test execute redirects when page param (p) is not a positive integer.
      *
      * @covers \Magento\CatalogSearch\Controller\Result\Index::execute
+     * @param mixed $page
      * @return void
      */
-    public function testExecuteRedirectsWhenPageParamIsNegative(): void
+    #[DataProvider('invalidPageParamProvider')]
+    public function testExecuteRedirectsWhenPageParamIsInvalid($page): void
     {
         $redirectUrl = 'http://example.com/catalogsearch/result/';
 
@@ -221,10 +240,17 @@ class IndexTest extends TestCase
 
         $this->request->method('getParam')
             ->with(Toolbar::PAGE_PARM_NAME)
-            ->willReturn(-1);
+            ->willReturn($page);
+        $this->request->method('getUserParams')->willReturn([Toolbar::PAGE_PARM_NAME => $page]);
+        $this->request->method('getQueryValue')->willReturn([
+            'q' => 'search term',
+            Toolbar::PAGE_PARM_NAME => $page,
+            Toolbar::ORDER_PARAM_NAME => 'name',
+        ]);
 
-        $this->url->method('getUrl')
-            ->with('*/*', ['_current' => true, '_query' => [Toolbar::PAGE_PARM_NAME => null]])
+        $this->url->expects($this->once())
+            ->method('getUrl')
+            ->with('*/*', ['_query' => ['q' => 'search term', Toolbar::ORDER_PARAM_NAME => 'name']])
             ->willReturn($redirectUrl);
 
         $this->controller->execute();
@@ -253,6 +279,56 @@ class IndexTest extends TestCase
         $this->redirect->expects($this->once())
             ->method('getRedirectUrl')
             ->willReturn($redirectUrl);
+
+        $this->controller->execute();
+
+        $this->assertSame($redirectUrl, $this->responseStub->redirectUrl);
+    }
+
+    /**
+     * @return array
+     */
+    public static function validPageParamProvider(): array
+    {
+        return [
+            'string one' => ['1'],
+            'string two' => ['2'],
+            'int two' => [2],
+            'absent' => [null],
+        ];
+    }
+
+    /**
+     * Test execute does not strip the page param when it is valid or absent.
+     *
+     * @covers \Magento\CatalogSearch\Controller\Result\Index::execute
+     * @param mixed $page
+     * @return void
+     */
+    #[DataProvider('validPageParamProvider')]
+    public function testExecuteDoesNotRedirectWhenPageParamIsValid($page): void
+    {
+        $redirectUrl = 'http://example.com/catalogsearch/result/?order=name';
+
+        $this->layerResolver->expects($this->once())
+            ->method('create')
+            ->with(Resolver::CATALOG_LAYER_SEARCH);
+
+        $this->store->method('getId')->willReturn(1);
+        $this->query->method('setStoreId')->with(1)->willReturnSelf();
+        $this->query->method('getQueryText')->willReturn('search term');
+
+        $this->request->method('getParam')->with(Toolbar::PAGE_PARM_NAME)->willReturn($page);
+        $this->request->method('getParams')->willReturn([
+            'q' => 'search term',
+            Toolbar::ORDER_PARAM_NAME => 'name',
+        ]);
+
+        $this->toolbarMemorizer->method('isMemorizingAllowed')->willReturn(true);
+        $this->objectManager->method('get')->willReturn($this->createMock(\Magento\CatalogSearch\Helper\Data::class));
+        $this->redirect->method('getRedirectUrl')->willReturn($redirectUrl);
+
+        $this->url->expects($this->never())->method('getUrl');
 
         $this->controller->execute();
 
