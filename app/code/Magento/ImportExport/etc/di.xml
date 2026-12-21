@@ -56,4 +56,10 @@
     <type name="Magento\ImportExport\Model\Import">
         <plugin name="import_defer_cache" type="Magento\ImportExport\Plugin\DeferCacheCleaningUntilImportIsComplete" sortOrder="1"/>
     </type>
+    <type name="Magento\Framework\MessageQueue\MessageController">
+        <plugin name="importexport_capture_export_identity" type="Magento\ImportExport\Plugin\CaptureExportIdentity"/>
+    </type>
+    <type name="Magento\ImportExport\Model\Export\Adapter\Csv">
+        <plugin name="importexport_export_heartbeat" type="Magento\ImportExport\Plugin\ExportHeartbeat"/>
+    </type>
 </config>
