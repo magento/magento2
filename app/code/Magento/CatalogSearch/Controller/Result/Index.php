@@ -107,9 +107,10 @@ class Index extends \Magento\Framework\App\Action\Action implements HttpGetActio
 
         // A ?p= value that is not a positive integer is not supported, redirect to the first page.
         if ($this->isInvalidPageParam($this->_request->getParam(Toolbar::PAGE_PARM_NAME))) {
-            $this->getResponse()->setRedirect(
-                $this->_url->getUrl('*/*', ['_current' => true, '_query' => [Toolbar::PAGE_PARM_NAME => null]])
-            );
+            // Route parameters move to the query string, "_current" would keep a "p" from the URL path.
+            $redirectQuery = $this->getRequest()->getUserParams() + $this->getRequest()->getQueryValue();
+            unset($redirectQuery[Toolbar::PAGE_PARM_NAME]);
+            $this->getResponse()->setRedirect($this->_url->getUrl('*/*', ['_query' => $redirectQuery]));
             return;
         }
 

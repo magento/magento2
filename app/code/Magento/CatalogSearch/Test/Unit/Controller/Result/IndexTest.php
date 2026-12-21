@@ -13,7 +13,7 @@ use Magento\Catalog\Model\Product\ProductList\ToolbarMemorizer;
 use Magento\Catalog\Model\Session;
 use Magento\CatalogSearch\Controller\Result\Index;
 use Magento\Framework\App\Action\Context;
-use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\App\Response\RedirectInterface;
@@ -53,7 +53,7 @@ class IndexTest extends TestCase
     private $context;
 
     /**
-     * @var RequestInterface|MockObject
+     * @var HttpRequest|MockObject
      */
     private $request;
 
@@ -122,7 +122,7 @@ class IndexTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->request = $this->createMock(RequestInterface::class);
+        $this->request = $this->createMock(HttpRequest::class);
         $this->responseStub = new class implements ResponseInterface {
             /** @var string */
             public $redirectUrl;
@@ -241,9 +241,16 @@ class IndexTest extends TestCase
         $this->request->method('getParam')
             ->with(Toolbar::PAGE_PARM_NAME)
             ->willReturn($page);
+        $this->request->method('getUserParams')->willReturn([Toolbar::PAGE_PARM_NAME => $page]);
+        $this->request->method('getQueryValue')->willReturn([
+            'q' => 'search term',
+            Toolbar::PAGE_PARM_NAME => $page,
+            Toolbar::ORDER_PARAM_NAME => 'name',
+        ]);
 
-        $this->url->method('getUrl')
-            ->with('*/*', ['_current' => true, '_query' => [Toolbar::PAGE_PARM_NAME => null]])
+        $this->url->expects($this->once())
+            ->method('getUrl')
+            ->with('*/*', ['_query' => ['q' => 'search term', Toolbar::ORDER_PARAM_NAME => 'name']])
             ->willReturn($redirectUrl);
 
         $this->controller->execute();

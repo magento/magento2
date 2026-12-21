@@ -5,6 +5,8 @@
  */
 namespace Magento\CatalogSearch\Controller;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 /**
  * @magentoDbIsolation enabled
  * @magentoAppIsolation enabled
@@ -68,6 +70,36 @@ class ResultTest extends \Magento\TestFramework\TestCase\AbstractController
         $responseBody = $this->getResponse();
 
         $this->assertFalse($responseBody->isRedirect());
+    }
+
+    /**
+     * @param string $uri
+     * @return void
+     */
+    #[DataProvider('invalidPageParamProvider')]
+    public function testRedirectOnInvalidPageParamKeepsOtherParams(string $uri): void
+    {
+        $this->dispatch($uri);
+
+        $this->assertSame(302, $this->getResponse()->getHttpResponseCode());
+        $location = $this->getResponse()->getHeader('Location')->getFieldValue();
+        $this->assertStringEndsWith('/catalogsearch/result/', strtok($location, '?'));
+        parse_str((string)parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertEquals(['q' => 'query_text', 'price' => '10-20'], $query);
+    }
+
+    /**
+     * @return array
+     */
+    public static function invalidPageParamProvider(): array
+    {
+        return [
+            'query string' => ['/catalogsearch/result/?q=query_text&price=10-20&p=0'],
+            'empty query string value' => ['/catalogsearch/result/?q=query_text&price=10-20&p='],
+            'route parameter' => ['/catalogsearch/result/index/p/0/?q=query_text&price=10-20'],
+            'negative route parameter' => ['/catalogsearch/result/index/p/-1/?q=query_text&price=10-20'],
+            'all route parameters' => ['/catalogsearch/result/index/q/query_text/price/10-20/p/0/'],
+        ];
     }
 
     /**

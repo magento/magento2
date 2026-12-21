@@ -195,11 +195,14 @@ class CategoryTest extends AbstractController
     public function testViewActionRedirectsOnInvalidPageParam(string $page): void
     {
         $category = DataFixtureStorageManager::getStorage()->get('category');
-        $this->getRequest()->setQueryValue('p', $page);
+        $this->getRequest()->setQueryValue(['price' => '10-20', 'p' => $page, 'utm_source' => 'newsletter']);
         $this->dispatch("catalog/category/view/id/{$category->getId()}");
 
         $this->assertSame(301, $this->getResponse()->getHttpResponseCode());
-        $this->assertStringNotContainsString('p=', $this->getResponse()->getHeader('Location')->getFieldValue());
+        $this->assertSame(
+            $category->getUrl() . '?price=10-20&utm_source=newsletter',
+            $this->getResponse()->getHeader('Location')->getFieldValue()
+        );
     }
 
     /**
@@ -209,6 +212,7 @@ class CategoryTest extends AbstractController
     {
         return [
             'non numeric' => ['dsds'],
+            'empty string' => [''],
             'zero' => ['0'],
             'trailing garbage' => ['2abc'],
             'negative' => ['-1'],

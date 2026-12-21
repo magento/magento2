@@ -302,9 +302,12 @@ class View extends Action implements HttpGetActionInterface, HttpPostActionInter
         }
 
         if ($this->isInvalidPageParam($this->_request->getParam(Toolbar::PAGE_PARM_NAME))) {
+            $query = $this->_request->getQueryValue();
+            unset($query[Toolbar::PAGE_PARM_NAME]);
+
             return $this->resultRedirectFactory->create()
                 ->setHttpResponseCode(301)
-                ->setUrl($category->getUrl());
+                ->setUrl($category->getUrl() . ($query ? '?' . http_build_query($query) : ''));
         }
 
         return null;

@@ -16,7 +16,7 @@ use Magento\Catalog\Model\Design;
 use Magento\Catalog\Model\Product\ProductList\Toolbar;
 use Magento\Catalog\Model\Product\ProductList\ToolbarMemorizer;
 use Magento\Framework\App\Action\Action;
-use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\App\Response\RedirectInterface;
 use Magento\Framework\App\ViewInterface;
@@ -52,7 +52,7 @@ class ViewTest extends TestCase
 {
     use MockCreationTrait;
     /**
-     * @var RequestInterface|MockObject
+     * @var HttpRequest|MockObject
      */
     protected $request;
 
@@ -166,7 +166,7 @@ class ViewTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->request = $this->createMock(RequestInterface::class);
+        $this->request = $this->createMock(HttpRequest::class);
         $this->response = $this->createPartialMockWithReflection(
             ResponseInterface::class,
             ['setRedirect', 'sendResponse', 'setBody', 'isRedirect']
@@ -299,6 +299,11 @@ class ViewTest extends TestCase
             'negative' => ['-1'],
             'negative int' => [-1],
             'array' => [['1']],
+            'other query params are kept' => [
+                '0',
+                ['price' => '10-20', 'utm_source' => 'news letter'],
+                '?price=10-20&utm_source=news+letter',
+            ],
         ];
     }
 
@@ -321,11 +326,16 @@ class ViewTest extends TestCase
      * @covers \Magento\Catalog\Controller\Category\View::execute
      * @covers \Magento\Catalog\Controller\Category\View::handlePageRedirect
      * @param mixed $page
+     * @param array $query
+     * @param string $expectedQuery
      * @return void
      */
     #[DataProvider('invalidPageParamProvider')]
-    public function testExecuteRedirectsToFirstPageWhenPageParamIsInvalid($page): void
-    {
+    public function testExecuteRedirectsToFirstPageWhenPageParamIsInvalid(
+        $page,
+        array $query = [],
+        string $expectedQuery = ''
+    ): void {
         $categoryId = 123;
         $categoryUrl = 'http://example.com/category.html';
 
@@ -335,6 +345,7 @@ class ViewTest extends TestCase
             ['id', false, $categoryId],
             [Toolbar::PAGE_PARM_NAME, null, $page],
         ]);
+        $this->request->method('getQueryValue')->willReturn($query + [Toolbar::PAGE_PARM_NAME => $page]);
 
         $this->store->method('getId')->willReturn(1);
         $this->categoryRepository->expects($this->once())
@@ -348,7 +359,7 @@ class ViewTest extends TestCase
 
         $redirect = $this->createMock(Redirect::class);
         $redirect->expects($this->once())->method('setHttpResponseCode')->with(301)->willReturnSelf();
-        $redirect->expects($this->once())->method('setUrl')->with($categoryUrl)->willReturnSelf();
+        $redirect->expects($this->once())->method('setUrl')->with($categoryUrl . $expectedQuery)->willReturnSelf();
 
         $this->resultRedirectFactory->expects($this->once())->method('create')->willReturn($redirect);
 
