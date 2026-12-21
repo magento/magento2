@@ -37,6 +37,7 @@ use Magento\Framework\Validator\UniversalFactory;
 use Magento\Search\Api\SearchInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
@@ -88,6 +89,11 @@ class CollectionTest extends TestCase
      * @var SearchResultApplierFactory|MockObject
      */
     private $searchResultApplierFactory;
+
+    /**
+     * @var SearchCriteriaResolverFactory|MockObject
+     */
+    private $searchCriteriaResolverFactory;
 
     /**
      * @var Collection
@@ -152,11 +158,11 @@ class CollectionTest extends TestCase
             ->willReturn($productLimitationMock);
 
         $searchCriteriaResolver = $this->createMock(SearchCriteriaResolverInterface::class);
-        $searchCriteriaResolverFactory = $this->createPartialMock(
+        $this->searchCriteriaResolverFactory = $this->createPartialMock(
             SearchCriteriaResolverFactory::class,
             ['create']
         );
-        $searchCriteriaResolverFactory->method('create')
+        $this->searchCriteriaResolverFactory->method('create')
             ->willReturn($searchCriteriaResolver);
 
         $this->searchResultApplierFactory = $this->createPartialMock(
@@ -179,7 +185,7 @@ class CollectionTest extends TestCase
                 'universalFactory' => $this->universalFactory,
                 'scopeConfig' => $this->scopeConfig,
                 'productLimitationFactory' => $productLimitationFactoryMock,
-                'searchCriteriaResolverFactory' => $searchCriteriaResolverFactory,
+                'searchCriteriaResolverFactory' => $this->searchCriteriaResolverFactory,
                 'searchResultApplierFactory' => $this->searchResultApplierFactory,
                 'totalRecordsResolverFactory' => $totalRecordsResolverFactory
             ]
@@ -229,12 +235,52 @@ class CollectionTest extends TestCase
                     'searchResult' => $searchResult,
                     'orders' => [],
                     'size' => $pageSize,
-                    'currentPage' => 0,
+                    'currentPage' => 1,
                 ]
             )
             ->willReturn($searchResultApplier);
 
         $this->model->getFacetedData('field');
+    }
+
+    /**
+     * Test that a page number below 1 is passed on as page 1.
+     *
+     * @param int|string $page
+     * @param int $expectedPage
+     * @return void
+     */
+    #[DataProvider('currentPageDataProvider')]
+    public function testCurrentPageIsNotLowerThanOne(int|string $page, int $expectedPage): void
+    {
+        $searchResult = $this->createMock(SearchResultInterface::class);
+        $this->search->method('search')->willReturn($searchResult);
+
+        $this->searchCriteriaResolverFactory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(static fn (array $args): bool => $args['currentPage'] === $expectedPage))
+            ->willReturn($this->createMock(SearchCriteriaResolverInterface::class));
+        $this->searchResultApplierFactory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(static fn (array $args): bool => $args['currentPage'] === $expectedPage))
+            ->willReturn($this->createMock(SearchResultApplierInterface::class));
+
+        $this->model->setPageSize(12);
+        $this->model->setCurPage($page);
+        $this->model->getFacetedData('field');
+    }
+
+    /**
+     * @return array
+     */
+    public static function currentPageDataProvider(): array
+    {
+        return [
+            'negative page' => [-1, 1],
+            'zero page' => [0, 1],
+            'negative page as string' => ['-5', 1],
+            'positive page' => [3, 3],
+        ];
     }
 
     /**
