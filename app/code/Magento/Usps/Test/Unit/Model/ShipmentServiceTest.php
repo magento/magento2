@@ -1467,7 +1467,8 @@ class ShipmentServiceTest extends TestCase
     {
         return array_merge(
             self::parcelServiceIdentityDataProvider(),
-            self::mailServiceIdentityDataProvider()
+            self::mailServiceIdentityDataProvider(),
+            self::getSiblingVariantCases()
         );
     }
 
@@ -1567,11 +1568,7 @@ class ShipmentServiceTest extends TestCase
             ],
         ];
 
-        return array_merge(
-            $cases,
-            self::getNonstandardServiceIdentityCases(),
-            self::getSiblingVariantCases()
-        );
+        return array_merge($cases, self::getNonstandardServiceIdentityCases());
     }
 
     /**
