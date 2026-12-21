@@ -21,6 +21,11 @@ namespace Magento\Usps\Model;
 class ShippingMethodManager
 {
     /**
+     * Mail classes whose sort-level variants may price any selected method of the class
+     */
+    private const INTERCHANGEABLE_VARIANT_MAIL_CLASSES = ['MEDIA_MAIL', 'LIBRARY_MAIL'];
+
+    /**
      * @var array
      */
     private array $shippingMethods = [
@@ -32,10 +37,26 @@ class ShippingMethodManager
             'processing_category' => "MACHINABLE",
             'destination_entry_facility_type' => "NONE"
         ],
+        "LIBRARY_MAIL_MACHINABLE_SINGLE-PIECE" => [
+            'description' => "Library Mail Machinable Single-piece",
+            'title' => "Library Mail Single-piece",
+            'rate_indicator' => "SP",
+            'mail_class' => "LIBRARY_MAIL",
+            'processing_category' => "MACHINABLE",
+            'destination_entry_facility_type' => "NONE"
+        ],
         "MEDIA_MAIL_MACHINABLE_5-DIGIT" => [
             'description' => "Media Mail Machinable 5-digit",
             'title' => "Media Mail",
             'rate_indicator' => "5D",
+            'mail_class' => "MEDIA_MAIL",
+            'processing_category' => "MACHINABLE",
+            'destination_entry_facility_type' => "NONE"
+        ],
+        "MEDIA_MAIL_MACHINABLE_SINGLE-PIECE" => [
+            'description' => "Media Mail Machinable Single-piece",
+            'title' => "Media Mail Single-piece",
+            'rate_indicator' => "SP",
             'mail_class' => "MEDIA_MAIL",
             'processing_category' => "MACHINABLE",
             'destination_entry_facility_type' => "NONE"
@@ -358,6 +379,18 @@ class ShippingMethodManager
     }
 
     /**
+     * Get the canonical description independently of legacy method codes.
+     *
+     * @param string $methodCode
+     * @return string|null
+     */
+    public function getMethodDescription(string $methodCode): ?string
+    {
+        $methodCode = strtoupper($methodCode);
+        return $this->shippingMethods[$methodCode]['description'] ?? null;
+    }
+
+    /**
      * Get the mail class for a specific method code
      *
      * @param string $methodCode
@@ -437,12 +470,10 @@ class ShippingMethodManager
     }
 
     /**
-     * Find the allowed method code a USPS API rate variant is priced for.
+     * Find an allowed method code that a rate from the USPS API can price.
      *
-     * Rates that share a mail class are not interchangeable: flat rate envelopes and boxes, cubic tiers,
-     * destination-entry (PMOD, DDU, SCF) and presort rates carry the mail class of the single-piece rate.
-     * A variant maps to a method only when its rate indicator and destination entry facility type match,
-     * unless the mail class has one method only (e.g. Media Mail), which then takes every variant.
+     * Flat rate, cubic, single-piece and destination-entry rates share a mail class but are different services,
+     * so the rate indicator and the destination entry facility type have to match when the rate provides them.
      *
      * @param array $rate Rate element from the USPS API response
      * @param array $allowedMethodCodes List of allowed method codes from config
@@ -451,44 +482,29 @@ class ShippingMethodManager
     public function findAllowedMethodForRate(array $rate, array $allowedMethodCodes): ?string
     {
         $mailClass = strtoupper((string)($rate['mailClass'] ?? ''));
-        if ($mailClass === '') {
-            return null;
-        }
-        $rateIndicator = strtoupper((string)($rate['rateIndicator'] ?? ''));
-        $facilityType = strtoupper((string)($rate['destinationEntryFacilityType'] ?? 'NONE'));
-
-        $candidates = [];
-        foreach ($allowedMethodCodes as $code) {
-            if ($this->getMethodMailClass($code) !== $mailClass) {
-                continue;
-            }
-            if ($facilityType !== 'NONE' && $facilityType !== $this->getMethodDestinationEntryFacilityType($code)) {
-                continue;
-            }
-            if ($this->getRateIndicator($code) === $rateIndicator) {
-                return $code;
-            }
-            $candidates[] = $code;
+        if (!in_array($mailClass, self::INTERCHANGEABLE_VARIANT_MAIL_CLASSES, true)) {
+            $allowedMethodCodes = array_filter(
+                $allowedMethodCodes,
+                fn (string $code): bool => $this->isSameVariant($rate, $code)
+            );
         }
 
-        if (count($candidates) === 1 && $this->countMethodsByMailClass($mailClass) === 1) {
-            return $candidates[0];
-        }
-
-        return null;
+        return $this->findAllowedMethodByMailClass($mailClass, $allowedMethodCodes);
     }
 
     /**
-     * Count the shipping methods defined for a mail class
+     * Check that the variant metadata provided by the rate does not contradict the method
      *
-     * @param string $mailClass
-     * @return int
+     * @param array $rate
+     * @param string $methodCode
+     * @return bool
      */
-    private function countMethodsByMailClass(string $mailClass): int
+    private function isSameVariant(array $rate, string $methodCode): bool
     {
-        return count(array_filter(
-            $this->shippingMethods,
-            static fn (array $method): bool => $method['mail_class'] === $mailClass
-        ));
+        $rateIndicator = (string)($rate['rateIndicator'] ?? '');
+        $facilityType = (string)($rate['destinationEntryFacilityType'] ?? '');
+
+        return ($rateIndicator === '' || $rateIndicator === $this->getRateIndicator($methodCode))
+            && ($facilityType === '' || $facilityType === $this->getMethodDestinationEntryFacilityType($methodCode));
     }
 }
