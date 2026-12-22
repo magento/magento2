@@ -11,6 +11,7 @@ use Magento\Catalog\Model\Config\Source\OutOfRangePageAction;
 use Magento\Catalog\Model\Product\ProductList\OutOfRangePage;
 use Magento\Catalog\Model\Product\ProductList\Toolbar;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\UrlInterface;
@@ -41,12 +42,18 @@ class OutOfRangePageTest extends TestCase
      */
     private $toolbar;
 
+    /**
+     * @var HttpRequest|Stub
+     */
+    private $request;
+
     protected function setUp(): void
     {
         $this->scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $this->urlBuilder = $this->createStub(UrlInterface::class);
         $this->response = $this->createStub(HttpResponse::class);
         $this->toolbar = $this->createStub(Toolbar::class);
+        $this->request = $this->createStub(HttpRequest::class);
     }
 
     #[DataProvider('lastPageDataProvider')]
@@ -140,6 +147,29 @@ class OutOfRangePageTest extends TestCase
         $this->createModel()->handle($collection);
     }
 
+    public function testHandleRedirectsToInternalPathWhenRouteHoldsPage(): void
+    {
+        $collection = $this->createCollection(true, 3, 12, 0, 2);
+        $this->scopeConfig->method('getValue')->willReturn(OutOfRangePageAction::REDIRECT);
+        $this->request->method('getUserParam')->willReturn('3');
+        $this->urlBuilder = $this->createMock(UrlInterface::class);
+        $this->urlBuilder->expects($this->once())
+            ->method('getUrl')
+            ->with(
+                '*/*/*',
+                [
+                    '_current' => true,
+                    '_escape' => false,
+                    '_use_rewrite' => false,
+                    'p' => null,
+                    '_query' => ['p' => 2],
+                ]
+            )
+            ->willReturn('https://example.com/catalog/category/view/id/7/?p=2');
+
+        $this->createModel()->handle($collection);
+    }
+
     public function testHandleRespondsGoneInGoneMode(): void
     {
         $collection = $this->createCollection(true, 3, 12, 0, 2);
@@ -217,6 +247,12 @@ class OutOfRangePageTest extends TestCase
      */
     private function createModel(): OutOfRangePage
     {
-        return new OutOfRangePage($this->scopeConfig, $this->urlBuilder, $this->response, $this->toolbar);
+        return new OutOfRangePage(
+            $this->scopeConfig,
+            $this->urlBuilder,
+            $this->response,
+            $this->toolbar,
+            $this->request
+        );
     }
 }

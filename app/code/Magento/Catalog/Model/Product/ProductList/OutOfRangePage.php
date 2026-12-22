@@ -9,6 +9,7 @@ namespace Magento\Catalog\Model\Product\ProductList;
 
 use Magento\Catalog\Model\Config\Source\OutOfRangePageAction;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\UrlInterface;
@@ -26,12 +27,14 @@ class OutOfRangePage
      * @param UrlInterface $urlBuilder
      * @param HttpResponse $response
      * @param Toolbar $toolbar
+     * @param HttpRequest $request
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly UrlInterface $urlBuilder,
         private readonly HttpResponse $response,
-        private readonly Toolbar $toolbar
+        private readonly Toolbar $toolbar,
+        private readonly HttpRequest $request
     ) {
     }
 
@@ -91,6 +94,9 @@ class OutOfRangePage
     /**
      * Build the current URL with the page parameter set to the given page, or removed for the first page
      *
+     * A URL rewrite whose target path holds the page number would restore that number on every request to its alias,
+     * so the redirect then goes to the internal path instead.
+     *
      * @param int $page
      * @return string
      */
@@ -101,7 +107,7 @@ class OutOfRangePage
             [
                 '_current' => true,
                 '_escape' => false,
-                '_use_rewrite' => true,
+                '_use_rewrite' => $this->request->getUserParam(Toolbar::PAGE_PARM_NAME) === null,
                 Toolbar::PAGE_PARM_NAME => null,
                 '_query' => [Toolbar::PAGE_PARM_NAME => $page > 1 ? $page : null],
             ]

@@ -22,6 +22,7 @@ use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\TestCase\AbstractController;
+use Magento\UrlRewrite\Test\Fixture\UrlRewrite as UrlRewriteFixture;
 
 /**
  * Checks the response to a category or search results page requested with a page number past the last page
@@ -244,6 +245,127 @@ class OutOfRangePageTest extends AbstractController
         $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
     }
 
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture(UrlRewriteFixture::class, ['request_path' => 'lamp-page-three.html'], 'rewrite'),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testPageInCustomRewriteRedirectsOnceToLastPage(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->pointRewriteTo('catalog/category/view/id/' . $categoryId . '/p/3');
+        $this->dispatch('/lamp-page-three.html');
+
+        $location = $this->getRedirectLocation();
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']]),
+        DataFixture(UrlRewriteFixture::class, ['request_path' => 'lamp-page-three.html'], 'rewrite'),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testPageInCustomRewriteRedirectsOnceToSinglePage(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->pointRewriteTo('catalog/category/view/id/' . $categoryId . '/p/3');
+        $this->dispatch('/lamp-page-three.html');
+
+        $location = $this->getRedirectLocation();
+        $this->assertDoesNotMatchRegularExpression('/[?&]p=/', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(ProductFixture::class, ['name' => 'Pagination Rewrite Lamp %uniqid%'], count: 13),
+        DataFixture(UrlRewriteFixture::class, ['request_path' => 'lamp-search.html'], 'rewrite'),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testSearchPageInCustomRewriteRedirectsOnceToLastPage(): void
+    {
+        $this->pointRewriteTo('catalogsearch/result/index/p/3');
+        $this->getRequest()->setQueryValue(['q' => 'Pagination Rewrite Lamp']);
+        $this->dispatch('/lamp-search.html');
+
+        $location = $this->getRedirectLocation();
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
+        $this->assertStringContainsString('q=Pagination', $location);
+        $this->followRedirect($location);
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture(UrlRewriteFixture::class, ['request_path' => 'lamps.html'], 'rewrite'),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testRewriteWithoutPageIsKeptInRedirect(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->pointRewriteTo('catalog/category/view/id/' . $categoryId);
+        $this->getRequest()->setQueryValue(['p' => 3]);
+        $this->dispatch('/lamps.html');
+
+        $this->assertStringEndsWith('/lamps.html?p=2', $this->getRedirectLocation());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, ['display_mode' => 'PAGE', 'is_anchor' => 1], 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testFilteredStaticBlockAnchorRedirectsToLastPage(): void
+    {
+        $this->dispatchCategory('category', ['price' => '0-1000', 'p' => 3]);
+
+        $location = $this->getRedirectLocation();
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $location);
+        $this->assertStringContainsString('price=0-1000', $location);
+    }
+
+    #[
+        Config('catalog/seo/out_of_range_page_action', 'gone', ScopeInterface::SCOPE_STORE, 'default'),
+        DataFixture(CategoryFixture::class, ['display_mode' => 'PAGE', 'is_anchor' => 1], 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testFilteredStaticBlockAnchorRespondsGoneInGoneMode(): void
+    {
+        $this->dispatchCategory('category', ['price' => '0-1000', 'p' => 3]);
+
+        $this->assertSame(410, $this->getResponse()->getHttpResponseCode());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, ['display_mode' => 'PAGE', 'is_anchor' => 1], 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testUnfilteredStaticBlockAnchorIsNotAffected(): void
+    {
+        $this->dispatchCategory('category', ['p' => 3]);
+
+        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
+        $this->assertFalse($this->getResponse()->isRedirect());
+    }
+
+    /**
+     * Point the fixture URL rewrite to the given internal path
+     *
+     * @param string $targetPath
+     * @return void
+     */
+    private function pointRewriteTo(string $targetPath): void
+    {
+        DataFixtureStorageManager::getStorage()->get('rewrite')->setTargetPath($targetPath)->save();
+    }
+
     /**
      * Render a second product listing of another category, without a toolbar, below the main listing
      *
@@ -278,7 +400,7 @@ class OutOfRangePageTest extends AbstractController
         $this->_request = null;
         $this->_response = null;
         $this->getRequest()->setQueryValue($query);
-        $this->dispatch(preg_replace('#^/(index\.php/)?#', '', $url['path']));
+        $this->dispatch(preg_replace('#^/(index\.php/)?#', '/', $url['path']));
     }
 
     /**

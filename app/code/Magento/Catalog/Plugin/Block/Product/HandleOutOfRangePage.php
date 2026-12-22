@@ -51,14 +51,21 @@ class HandleOutOfRangePage
     /**
      * Check whether the listing belongs to a category that shows its static block only
      *
+     * An anchor category in this mode shows its products once a layer filter is active, see
+     * \Magento\Catalog\Block\Category\View::isContentMode().
+     *
      * @param ListProduct $subject
      * @return bool
      */
     private function isStaticBlockCategory(ListProduct $subject): bool
     {
         $layer = $subject->getLayer();
+        if (!$layer instanceof CategoryLayer) {
+            return false;
+        }
+        $category = $layer->getCurrentCategory();
 
-        return $layer instanceof CategoryLayer
-            && $layer->getCurrentCategory()->getDisplayMode() === Category::DM_PAGE;
+        return $category->getDisplayMode() === Category::DM_PAGE
+            && !($category->getIsAnchor() && $layer->getState()->getFilters());
     }
 }
