@@ -21,4 +21,11 @@
             <argument name="catalogLayer" xsi:type="object">Magento\Catalog\Model\Layer\Search</argument>
         </arguments>
     </virtualType>
+    <type name="Magento\Catalog\Plugin\Block\Product\HandleOutOfRangePage">
+        <arguments>
+            <argument name="mainListings" xsi:type="array">
+                <item name="catalogsearch_result_index" xsi:type="string">search_result_list</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

@@ -11,22 +11,22 @@ use Magento\Catalog\Block\Product\ListProduct;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\Layer\Category as CategoryLayer;
 use Magento\Catalog\Model\Product\ProductList\OutOfRangePage;
+use Magento\Framework\App\Request\Http;
 
 /**
- * Checks the listing marked as the main one in layout for a page number past the last page once it is loaded
+ * Checks the main listing of a page for a page number past the last page once it is loaded
  */
 class HandleOutOfRangePage
 {
     /**
-     * Layout argument that marks the listing whose pagination decides the response of the page
-     */
-    public const HANDLE_OUT_OF_RANGE_PAGE = 'handle_out_of_range_page';
-
-    /**
      * @param OutOfRangePage $outOfRangePage
+     * @param Http $request
+     * @param string[] $mainListings Layout name of the main listing block by lowercase full action name
      */
     public function __construct(
-        private readonly OutOfRangePage $outOfRangePage
+        private readonly OutOfRangePage $outOfRangePage,
+        private readonly Http $request,
+        private readonly array $mainListings = []
     ) {
     }
 
@@ -39,13 +39,26 @@ class HandleOutOfRangePage
      */
     public function afterToHtml(ListProduct $subject, $result)
     {
-        if ($subject->getData(self::HANDLE_OUT_OF_RANGE_PAGE)
-            && !$this->isStaticBlockCategory($subject)
-        ) {
+        if ($this->isMainListing($subject) && !$this->isStaticBlockCategory($subject)) {
             $this->outOfRangePage->handle($subject->getLoadedProductCollection());
         }
 
         return $result;
+    }
+
+    /**
+     * Check whether the pagination of the listing decides the response of the current page
+     *
+     * The request keeps the letter case of the URL in the action name, layout handles are lowercase.
+     *
+     * @param ListProduct $subject
+     * @return bool
+     */
+    private function isMainListing(ListProduct $subject): bool
+    {
+        $mainListing = $this->mainListings[strtolower($this->request->getFullActionName())] ?? null;
+
+        return $mainListing !== null && $subject->getNameInLayout() === $mainListing;
     }
 
     /**

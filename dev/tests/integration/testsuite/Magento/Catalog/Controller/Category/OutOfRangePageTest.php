@@ -213,6 +213,20 @@ class OutOfRangePageTest extends AbstractController
 
     #[
         DataFixture(CategoryFixture::class, as: 'category'),
+        DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']], count: 13),
+        DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
+    ]
+    public function testMixedCaseActionPathRedirectsToLastPage(): void
+    {
+        $categoryId = DataFixtureStorageManager::getStorage()->get('category')->getId();
+        $this->getRequest()->setQueryValue(['p' => 5]);
+        $this->dispatch('catalog/Category/View/id/' . $categoryId);
+
+        $this->assertMatchesRegularExpression('/[?&]p=2(&|$)/', $this->getRedirectLocation());
+    }
+
+    #[
+        DataFixture(CategoryFixture::class, as: 'category'),
         DataFixture(ProductFixture::class, ['category_ids' => ['$category.id$']]),
         DataFixture('Magento/CatalogSearch/_files/full_reindex.php'),
     ]
