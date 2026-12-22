@@ -214,8 +214,9 @@ class SaveTest extends AbstractBackendController
         $this->assertSessionMessages(
             $this->equalTo([
                 (string)__(
-                    'The order form is outdated because another order was opened for editing in a different tab. '
-                    . 'Please reload the page.'
+                    'Your order was not submitted because the order being edited changed in another tab. '
+                    . 'Check the title of this page before you submit again. '
+                    . 'To place a separate order, start a new one from the Orders page.'
                 )
             ]),
             MessageInterface::TYPE_ERROR

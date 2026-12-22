@@ -26,8 +26,9 @@ class Save extends \Magento\Sales\Controller\Adminhtml\Order\Create implements H
         if ($this->isFormOutdated()) {
             $this->messageManager->addErrorMessage(
                 __(
-                    'The order form is outdated because another order was opened for editing in a different tab. '
-                    . 'Please reload the page.'
+                    'Your order was not submitted because the order being edited changed in another tab. '
+                    . 'Check the title of this page before you submit again. '
+                    . 'To place a separate order, start a new one from the Orders page.'
                 )
             );
             return $this->resultRedirectFactory->create()->setPath($path);

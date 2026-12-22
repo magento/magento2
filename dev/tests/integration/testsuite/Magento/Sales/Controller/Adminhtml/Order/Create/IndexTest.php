@@ -72,4 +72,21 @@ class IndexTest extends AbstractBackendController
             $ruleData->getData()
         );
     }
+
+    /**
+     * The save controller relies on this field to detect a form rendered for another order
+     *
+     * @return void
+     */
+    public function testFormContainsEditedOrderId(): void
+    {
+        $this->quoteSession->setOrderId(10);
+        $this->getRequest()->setMethod(Http::METHOD_GET);
+        $this->dispatch('backend/sales/order_create/index');
+
+        $this->assertMatchesRegularExpression(
+            '/<input type="hidden" name="edited_order_id"\s+value="10"/',
+            $this->getResponse()->getBody()
+        );
+    }
 }
