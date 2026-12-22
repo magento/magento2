@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace Magento\CatalogImportExport\Model\Import\ProductTest;
 
+use Magento\Catalog\Test\Fixture\Attribute as AttributeFixture;
+use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\CatalogImportExport\Model\Import\ProductTestBase;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\ObjectManager;
@@ -14,6 +16,7 @@ use Magento\Framework\DataObject;
 use Magento\Framework\Filesystem;
 use Magento\ImportExport\Model\Import;
 use Magento\ImportExport\Model\Import\Source\Csv;
+use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Helper\Bootstrap as BootstrapHelper;
 
 /**
@@ -25,6 +28,24 @@ use Magento\TestFramework\Helper\Bootstrap as BootstrapHelper;
  */
 class ProductImagesTest extends ProductTestBase
 {
+    #[
+        DataFixture('mediaImportImageFixture'),
+        DataFixture(
+            AttributeFixture::class,
+            ['attribute_code' => 'Hover_Image', 'frontend_input' => 'media_image', 'backend_type' => 'varchar']
+        ),
+        DataFixture(ProductFixture::class, ['sku' => 'simple']),
+    ]
+    public function testSaveImageOfAttributeWithUppercaseLettersInCode(): void
+    {
+        $this->importDataForMediaTest('import_media_attribute_with_uppercase_letters.csv');
+
+        $this->assertEquals(
+            '/m/a/magento_image.jpg',
+            $this->getProductBySku('simple')->getData('Hover_Image')
+        );
+    }
+
     /**
      * Test that product import with images works properly
      *

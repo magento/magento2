@@ -577,6 +577,18 @@ class EntityAbstractTest extends AbstractImportTestCase
     }
 
     /**
+     * Test for method validateData()
+     *
+     * @covers \Magento\ImportExport\Model\Import\AbstractEntity::validateData
+     */
+    public function testValidateDataAttributeNameWithUppercaseLetters()
+    {
+        $this->_createSourceAdapterMock(['Test_1', 'testAttribute']);
+        $errorAggregator = $this->_model->validateData();
+        $this->assertEquals(0, $errorAggregator->getErrorsCount());
+    }
+
+    /**
      * Create source adapter mock and set it into model object which tested in this class
      *
      * @param array $columns value which will be returned by method getColNames()

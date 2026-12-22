@@ -872,7 +872,7 @@ abstract class AbstractEntity implements EntityInterface
                 if (!$this->isAttributeParticular($columnName)) {
                     if ($columnName === null || trim($columnName) == '') {
                         $emptyHeaderColumns[] = $columnNumber;
-                    } elseif (!preg_match('/^[a-z][a-z0-9_]*$/', $columnName)) {
+                    } elseif (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/', $columnName)) {
                         $invalidColumns[] = $columnName;
                     } elseif ($this->needColumnCheck && !in_array($columnName, $this->getValidColumnNames())) {
                         $invalidAttributes[] = $columnName;

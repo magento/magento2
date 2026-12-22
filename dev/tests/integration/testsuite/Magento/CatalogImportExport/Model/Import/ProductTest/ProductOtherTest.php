@@ -12,6 +12,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Catalog\Test\Fixture\Attribute as AttributeFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
+use Magento\Catalog\Test\Fixture\SelectAttribute as SelectAttributeFixture;
 use Magento\CatalogImportExport\Model\Import\ProductTestBase;
 use Magento\CatalogInventory\Model\StockRegistry;
 use Magento\Directory\Helper\Data as DirectoryData;
@@ -802,6 +803,132 @@ class ProductOtherTest extends ProductTestBase
         $importModel->importSource();
         $simpleProduct = $this->getProductBySku($p1->getSku());
         $this->assertEquals(Product\Visibility::VISIBILITY_NOT_VISIBLE, (int) $simpleProduct->getVisibility());
+    }
+
+    #[
+        DataFixture(AttributeFixture::class, ['attribute_code' => 'Import_Text'], 'text_attr'),
+        DataFixture(
+            SelectAttributeFixture::class,
+            ['attribute_code' => 'Import_Select', 'options' => ['Red', 'Blue']],
+            'select_attr'
+        ),
+        DataFixture(ProductFixture::class, as: 'product'),
+        DataFixture(
+            CsvFileFixture::class,
+            [
+                'rows' => [
+                    ['sku', 'Import_Text', 'Import_Select'],
+                    ['$product.sku$', 'imported value', 'Blue'],
+                ]
+            ],
+            'file'
+        ),
+    ]
+    public function testImportAttributeColumnsWithUppercaseLettersInCode(): void
+    {
+        $fixtures = DataFixtureStorageManager::getStorage();
+        $importModel = $this->createImport($fixtures->get('file')->getAbsolutePath());
+        $this->assertErrorsCount(0, $importModel->getErrorAggregator());
+        $importModel->importSource();
+        $product = $this->getProductBySku($fixtures->get('product')->getSku());
+        $this->assertEquals('imported value', $product->getData('Import_Text'));
+        $this->assertEquals($fixtures->get('select_attr')->getData('Blue'), $product->getData('Import_Select'));
+    }
+
+    #[
+        DataFixture(AttributeFixture::class, ['attribute_code' => 'Import_Text'], 'text_attr'),
+        DataFixture(ProductFixture::class, ['Import_Text' => 'old value'], 'product'),
+        DataFixture(
+            CsvFileFixture::class,
+            [
+                'rows' => [
+                    ['sku', 'Import_Text'],
+                    ['$product.sku$', Import::DEFAULT_EMPTY_ATTRIBUTE_VALUE_CONSTANT],
+                ]
+            ],
+            'file'
+        ),
+    ]
+    public function testImportClearsAttributeWithUppercaseLettersInCode(): void
+    {
+        $fixtures = DataFixtureStorageManager::getStorage();
+        $sku = $fixtures->get('product')->getSku();
+        $this->assertEquals('old value', $this->getProductBySku($sku)->getData('Import_Text'));
+        $importModel = $this->createImport($fixtures->get('file')->getAbsolutePath());
+        $this->assertErrorsCount(0, $importModel->getErrorAggregator());
+        $importModel->importSource();
+        $this->assertNull($this->getProductBySku($sku)->getData('Import_Text'));
+    }
+
+    #[
+        DataFixture(
+            SelectAttributeFixture::class,
+            ['attribute_code' => 'Import_Select', 'options' => ['Red', 'Blue']],
+            'select_attr'
+        ),
+        DataFixture(ProductFixture::class, as: 'product'),
+        DataFixture(
+            CsvFileFixture::class,
+            ['rows' => [['sku', 'Import_Select'], ['$product.sku$', 'Green']]],
+            'file'
+        ),
+    ]
+    public function testValidateOptionOfAttributeWithUppercaseLettersInCode(): void
+    {
+        $importModel = $this->createImport(
+            DataFixtureStorageManager::getStorage()->get('file')->getAbsolutePath()
+        );
+        $errors = $importModel->getErrorAggregator()->getAllErrors();
+        $this->assertCount(1, $errors);
+        $this->assertEquals('Import_Select', $errors[0]->getColumnName());
+        $this->assertSame(0, $errors[0]->getRowNumber());
+    }
+
+    #[
+        DataFixture(
+            SelectAttributeFixture::class,
+            ['attribute_code' => 'Import_Select', 'options' => ['Red', 'Blue']],
+            'select_attr'
+        ),
+        DataFixture(ProductFixture::class, as: 'product'),
+        DataFixture(
+            CsvFileFixture::class,
+            ['rows' => [['sku', 'Name', 'IMPORT_SELECT'], ['$product.sku$', 'Imported name', 'Green']]],
+            'file'
+        ),
+    ]
+    public function testValidateColumnsWithLetterCaseDifferentFromAttributeCode(): void
+    {
+        $importModel = $this->createImport(
+            DataFixtureStorageManager::getStorage()->get('file')->getAbsolutePath()
+        );
+        $errors = $importModel->getErrorAggregator()->getAllErrors();
+        $this->assertCount(1, $errors);
+        $this->assertEquals('Column names: "Name", "IMPORT_SELECT" are invalid', $errors[0]->getErrorMessage());
+    }
+
+    #[
+        DataFixture(AttributeFixture::class, ['attribute_code' => 'Import_Text'], 'text_attr'),
+        DataFixture(ProductFixture::class, as: 'product'),
+        DataFixture(
+            CsvFileFixture::class,
+            [
+                'rows' => [
+                    ['sku', 'product_type', 'Import_Text', 'additional_attributes'],
+                    ['$product.sku$', 'simple', 'from column', 'Import_Text=from additional attributes'],
+                ]
+            ],
+            'file'
+        ),
+    ]
+    public function testAdditionalAttributesOverrideColumnWithUppercaseLettersInCode(): void
+    {
+        $fixtures = DataFixtureStorageManager::getStorage();
+        $importModel = $this->createImport($fixtures->get('file')->getAbsolutePath());
+        $this->assertErrorsCount(0, $importModel->getErrorAggregator());
+        $importModel->importSource();
+        $product = $this->getProductBySku($fixtures->get('product')->getSku());
+        $this->assertEquals('from additional attributes', $product->getData('Import_Text'));
     }
 
     #[

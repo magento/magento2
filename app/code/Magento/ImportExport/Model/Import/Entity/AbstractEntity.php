@@ -813,7 +813,7 @@ abstract class AbstractEntity implements EntityInterface
                     if (!$this->isAttributeParticular($columnName)) {
                         if (trim($columnName ?? '') == '') {
                             $emptyHeaderColumns[] = $columnNumber;
-                        } elseif (!$columnName || !preg_match('/^[a-z][a-z0-9_]*$/', $columnName)) {
+                        } elseif (!$columnName || !$this->isColumnNameValid($columnName)) {
                             $invalidColumns[] = $columnName;
                         } elseif ($this->needColumnCheck && !in_array($columnName, $this->getValidColumnNames())) {
                             $invalidAttributes[] = $columnName;
@@ -831,6 +831,17 @@ abstract class AbstractEntity implements EntityInterface
             }
         }
         return $this->getErrorAggregator();
+    }
+
+    /**
+     * Check that the column name contains only characters allowed in attribute codes
+     *
+     * @param string $columnName
+     * @return bool
+     */
+    protected function isColumnNameValid(string $columnName): bool
+    {
+        return (bool)preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/', $columnName);
     }
 
     /**
