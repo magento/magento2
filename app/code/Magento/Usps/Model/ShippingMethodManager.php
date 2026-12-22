@@ -21,6 +21,11 @@ namespace Magento\Usps\Model;
 class ShippingMethodManager
 {
     /**
+     * Mail classes whose sort-level variants may price any selected method of the class
+     */
+    private const INTERCHANGEABLE_VARIANT_MAIL_CLASSES = ['MEDIA_MAIL', 'LIBRARY_MAIL'];
+
+    /**
      * @var array
      */
     private array $shippingMethods = [
@@ -462,5 +467,44 @@ class ShippingMethodManager
             }
         }
         return null;
+    }
+
+    /**
+     * Find an allowed method code that a rate from the USPS API can price.
+     *
+     * Flat rate, cubic, single-piece and destination-entry rates share a mail class but are different services,
+     * so the rate indicator and the destination entry facility type have to match when the rate provides them.
+     *
+     * @param array $rate Rate element from the USPS API response
+     * @param array $allowedMethodCodes List of allowed method codes from config
+     * @return string|null
+     */
+    public function findAllowedMethodForRate(array $rate, array $allowedMethodCodes): ?string
+    {
+        $mailClass = strtoupper((string)($rate['mailClass'] ?? ''));
+        if (!in_array($mailClass, self::INTERCHANGEABLE_VARIANT_MAIL_CLASSES, true)) {
+            $allowedMethodCodes = array_filter(
+                $allowedMethodCodes,
+                fn (string $code): bool => $this->isSameVariant($rate, $code)
+            );
+        }
+
+        return $this->findAllowedMethodByMailClass($mailClass, $allowedMethodCodes);
+    }
+
+    /**
+     * Check that the variant metadata provided by the rate does not contradict the method
+     *
+     * @param array $rate
+     * @param string $methodCode
+     * @return bool
+     */
+    private function isSameVariant(array $rate, string $methodCode): bool
+    {
+        $rateIndicator = (string)($rate['rateIndicator'] ?? '');
+        $facilityType = (string)($rate['destinationEntryFacilityType'] ?? '');
+
+        return ($rateIndicator === '' || $rateIndicator === $this->getRateIndicator($methodCode))
+            && ($facilityType === '' || $facilityType === $this->getMethodDestinationEntryFacilityType($methodCode));
     }
 }

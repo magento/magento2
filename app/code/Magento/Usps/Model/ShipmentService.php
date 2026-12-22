@@ -564,8 +564,8 @@ class ShipmentService
             )
         );
         foreach ($fallbackRates as $rateElement) {
-            $methodCode = $this->shippingMethodManager->findAllowedMethodByMailClass(
-                $rateElement['mailClass'],
+            $methodCode = $this->shippingMethodManager->findAllowedMethodForRate(
+                $rateElement,
                 $unmatchedMethodCodes
             );
             if ($methodCode !== null) {

@@ -1467,7 +1467,8 @@ class ShipmentServiceTest extends TestCase
     {
         return array_merge(
             self::parcelServiceIdentityDataProvider(),
-            self::mailServiceIdentityDataProvider()
+            self::mailServiceIdentityDataProvider(),
+            self::getSiblingVariantCases()
         );
     }
 
@@ -1682,6 +1683,80 @@ class ShipmentServiceTest extends TestCase
         }
 
         return $cases;
+    }
+
+    /**
+     * A variant that is not selected must not price another selected service of the same mail class.
+     *
+     * @return array
+     */
+    private static function getSiblingVariantCases(): array
+    {
+        $rate = static fn (
+            string $description,
+            string $mailClass,
+            string $category,
+            string $indicator,
+            float $price,
+            string $facilityType = 'NONE'
+        ): array => [
+            'description' => $description,
+            'mailClass' => $mailClass,
+            'processingCategory' => $category,
+            'rateIndicator' => $indicator,
+            'destinationEntryFacilityType' => $facilityType,
+            'price' => $price,
+        ];
+        $singlePiece = $rate('Priority Mail Machinable Single-piece', 'PRIORITY_MAIL', 'MACHINABLE', 'SP', 73.06);
+        $cubic = $rate('Priority Mail Machinable Cubic Tier 1', 'PRIORITY_MAIL', 'MACHINABLE', 'CP', 9.46);
+        $envelope = $rate('Priority Mail Flat Rate Envelope', 'PRIORITY_MAIL', 'FLATS', 'FE', 11.95);
+        $envelopeCode = 'PRIORITY_MAIL_FLAT_RATE_ENVELOPE';
+        $mediumBoxCode = 'PRIORITY_MAIL_MACHINABLE_MEDIUM_FLAT_RATE_BOX';
+        $groundCubicCode = 'USPS_GROUND_ADVANTAGE_MACHINABLE_CUBIC_NON-SOFT_PACK_TIER_1';
+
+        return [
+            'single-piece rate does not price a flat rate box' => [[$mediumBoxCode], [$singlePiece], []],
+            'cubic rate does not price a flat rate box' => [[$mediumBoxCode], [$cubic], []],
+            'flat rate envelope does not price a flat rate box' => [
+                [$envelopeCode, $mediumBoxCode],
+                [$envelope, $cubic],
+                [$envelopeCode => 11.95],
+            ],
+            'destination entry rate does not price a flat rate box' => [
+                [$mediumBoxCode],
+                [$rate(
+                    'Priority Mail Open and Distribute',
+                    'PRIORITY_MAIL',
+                    'MACHINABLE',
+                    'FB',
+                    5.00,
+                    'AREA_DISTRIBUTION_CENTER'
+                )],
+                [],
+            ],
+            'single-piece rate does not price ground advantage cubic' => [
+                [$groundCubicCode],
+                [$rate(
+                    'USPS Ground Advantage Machinable Single-piece',
+                    'USPS_GROUND_ADVANTAGE',
+                    'MACHINABLE',
+                    'SP',
+                    8.39
+                )],
+                [],
+            ],
+            'other processing category of the selected service is still priced' => [
+                ['PRIORITY_MAIL_EXPRESS_MACHINABLE_SINGLE-PIECE'],
+                [$rate(
+                    'Priority Mail Express Nonstandard Single-piece',
+                    'PRIORITY_MAIL_EXPRESS',
+                    'NONSTANDARD',
+                    'PA',
+                    88.00
+                )],
+                ['PRIORITY_MAIL_EXPRESS_MACHINABLE_SINGLE-PIECE' => 88.00],
+            ],
+        ];
     }
 
     /**
