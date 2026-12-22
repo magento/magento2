@@ -436,4 +436,16 @@ class TableTest extends TestCase
             ]
         ];
     }
+
+    public function testGetAllOptionsWithMissingAttributeIdDoesNotLoadOptions(): void
+    {
+        $this->abstractAttributeMock->method('getStoreId')->willReturn(1);
+        $this->abstractAttributeMock->method('getId')->willReturn(null);
+        $this->collectionFactory->expects($this->never())->method('create');
+
+        $this->assertSame(
+            [['label' => ' ', 'value' => '']],
+            $this->model->getAllOptions()
+        );
+    }
 }
