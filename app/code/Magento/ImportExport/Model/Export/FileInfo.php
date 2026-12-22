@@ -30,13 +30,20 @@ class FileInfo
     private $fileIo;
 
     /**
+     * @var Attempt
+     */
+    private Attempt $attempt;
+
+    /**
      * @param ConfigInterface $exportConfig
      * @param File $fileIo
+     * @param Attempt|null $attempt
      */
-    public function __construct(ConfigInterface $exportConfig, File $fileIo)
+    public function __construct(ConfigInterface $exportConfig, File $fileIo, ?Attempt $attempt = null)
     {
         $this->exportConfig = $exportConfig;
         $this->fileIo = $fileIo;
+        $this->attempt = $attempt ?? \Magento\Framework\App\ObjectManager::getInstance()->get(Attempt::class);
     }
 
     /**
@@ -47,7 +54,19 @@ class FileInfo
      */
     public function getInProgressFilePath(string $fileName): string
     {
-        return 'export/' . $fileName . self::IN_PROGRESS_FILE_SUFFIX;
+        return $this->attempt->temporaryPath($fileName)
+            ?? 'export/' . $fileName . self::IN_PROGRESS_FILE_SUFFIX;
+    }
+
+    /**
+     * Check whether the filename belongs to the current tracked attempt.
+     *
+     * @param string $fileName
+     * @return bool
+     */
+    public function isTrackedExport(string $fileName): bool
+    {
+        return $this->attempt->temporaryPath($fileName) !== null;
     }
 
     /**
