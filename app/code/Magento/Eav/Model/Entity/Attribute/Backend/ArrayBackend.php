@@ -5,6 +5,8 @@
  */
 namespace Magento\Eav\Model\Entity\Attribute\Backend;
 
+use Magento\Framework\Exception\LocalizedException;
+
 /**
  * Backend model for attribute with multiple values
  *
@@ -18,16 +20,14 @@ class ArrayBackend extends \Magento\Eav\Model\Entity\Attribute\Backend\AbstractB
      *
      * @param \Magento\Framework\DataObject $object
      * @return \Magento\Eav\Model\Entity\Attribute\Backend\AbstractBackend
+     * @throws LocalizedException
      */
     public function beforeSave($object)
     {
         $attributeCode = $this->getAttribute()->getAttributeCode();
         $data = $object->getData($attributeCode);
         if (is_array($data)) {
-            $data = array_filter($data, function ($value) {
-                return $value === '0' || !empty($value);
-            });
-            $object->setData($attributeCode, implode(',', $data));
+            $object->setData($attributeCode, $this->prepare($data));
         }
 
         return parent::beforeSave($object);
@@ -38,6 +38,7 @@ class ArrayBackend extends \Magento\Eav\Model\Entity\Attribute\Backend\AbstractB
      *
      * @param \Magento\Catalog\Model\Product $object
      * @return bool
+     * @throws LocalizedException
      */
     public function validate($object)
     {
@@ -46,8 +47,8 @@ class ArrayBackend extends \Magento\Eav\Model\Entity\Attribute\Backend\AbstractB
             $data = $object->getData($attributeCode);
             if (is_array($data)) {
                 $object->setData($attributeCode, $this->prepare($data));
-            } elseif (is_string($data)) {
-                $object->setData($attributeCode, $this->prepare(explode(',', $data)));
+            } elseif (is_scalar($data)) {
+                $object->setData($attributeCode, $this->prepare(explode(',', (string)$data)));
             } elseif (empty($data)) {
                 $object->setData($attributeCode, null);
             }
@@ -61,9 +62,18 @@ class ArrayBackend extends \Magento\Eav\Model\Entity\Attribute\Backend\AbstractB
      *
      * @param array $data
      * @return string
+     * @throws LocalizedException
      */
     private function prepare(array $data): string
     {
+        foreach ($data as $value) {
+            if ($value !== null && !is_scalar($value)) {
+                throw new LocalizedException(
+                    __('The value of attribute "%1" is invalid.', $this->getAttribute()->getAttributeCode())
+                );
+            }
+        }
+
         return implode(
             ',',
             array_filter(

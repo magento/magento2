@@ -97,6 +97,7 @@ class CategoryRepository implements CategoryRepositoryInterface, ResetAfterReque
             ->toNestedArray($category, [], CategoryInterface::class);
         $existingData = array_diff_key($existingData, array_flip(['path', 'level', 'parent_id']));
         $existingData['store_id'] = $storeId;
+        $arrayAttributeCodes = [];
 
         if ($category->getId()) {
             $metadata = $this->getMetadataPool()->getMetadata(
@@ -125,10 +126,12 @@ class CategoryRepository implements CategoryRepositoryInterface, ResetAfterReque
             $existingData['path'] = $parentCategory->getPath();
             $existingData['parent_id'] = $parentId;
             $existingData['level'] = null;
+            $arrayAttributeCodes = $this->getArrayAttributeCodes($category);
         }
         $this->populateWithValues->execute($category, $existingData);
         try {
             $this->validateCategory($category);
+            $this->replaceWithValidatedValues($category, $arrayAttributeCodes);
             $this->categoryResource->save($category);
         } catch (\Exception $e) {
             throw new CouldNotSaveException(
@@ -192,6 +195,41 @@ class CategoryRepository implements CategoryRepositoryInterface, ResetAfterReque
     {
         $category = $this->get($categoryId);
         return  $this->delete($category);
+    }
+
+    /**
+     * Get codes of the custom attributes that hold an array
+     *
+     * @param CategoryInterface $category
+     * @return string[]
+     */
+    private function getArrayAttributeCodes(CategoryInterface $category): array
+    {
+        $codes = [];
+        foreach ($category->getCustomAttributes() ?? [] as $attribute) {
+            if (is_array($attribute->getValue())) {
+                $codes[] = $attribute->getAttributeCode();
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
+     * Replace custom attributes with their validated values
+     *
+     * The model prefers custom attributes over its own data. Pass only the attributes that need it: "path" is a custom
+     * attribute as well and changes during save.
+     *
+     * @param Category $category
+     * @param string[] $attributeCodes
+     * @return void
+     */
+    private function replaceWithValidatedValues(Category $category, array $attributeCodes): void
+    {
+        foreach ($attributeCodes as $code) {
+            $category->setCustomAttribute($code, $category->getData($code));
+        }
     }
 
     /**
