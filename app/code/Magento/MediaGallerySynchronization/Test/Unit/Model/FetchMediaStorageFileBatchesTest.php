@@ -80,7 +80,7 @@ class FetchMediaStorageFileBatchesTest extends TestCase
             '' => ['custom', 'catalog', 'tmp'],
             'catalog' => ['catalog/category', 'catalog/product'],
             'catalog/category' => ['catalog/category/image.JPG'],
-            'catalog/product' => ['catalog/product/image.png'],
+            'catalog/product' => ['catalog/product/product.png'],
             'custom' => [
                 'custom/a', 'custom/a.png', 'custom/a-.png', 'custom/folder.jpg', 'custom/readme.txt', 'custom/z.png'
             ],
