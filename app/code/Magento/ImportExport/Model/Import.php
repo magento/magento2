@@ -216,6 +216,11 @@ class Import extends AbstractModel
     private $localeEmulator;
 
     /**
+     * @var string|null
+     */
+    private ?string $uploadedSourceFile = null;
+
+    /**
      * @param LoggerInterface $logger
      * @param Filesystem $filesystem
      * @param DataHelper $importExportData
@@ -641,7 +646,7 @@ class Import extends AbstractModel
         $result = $this->upload->uploadSource($entity);
         // phpcs:ignore Magento2.Functions.DiscouragedFunction
         $extension = pathinfo($result['file'], PATHINFO_EXTENSION);
-        $sourceFile = $this->getWorkingDir() . $entity . '.' . $extension;
+        $sourceFile = $this->getWorkingDir() . $result['file'];
         $sourceFileRelative = $this->_varDirectory->getRelativePath($sourceFile);
         $this->_removeBom($sourceFile);
         $this->createHistoryReport($sourceFileRelative, $entity, $extension, $result);
@@ -664,6 +669,8 @@ class Import extends AbstractModel
             $this->_varDirectory->delete($this->_varDirectory->getRelativePath($sourceFile));
             throw new LocalizedException(__($e->getMessage()));
         }
+        // The zip adapter replaces the archive with the CSV file extracted from it
+        $this->uploadedSourceFile = preg_replace('/\.zip$/i', '.csv', $sourceFile);
 
         return $source;
     }
@@ -695,10 +702,33 @@ class Import extends AbstractModel
      */
     public function validateSource(AbstractSource $source)
     {
-        return $this->localeEmulator->emulate(
-            fn () => $this->validateSourceCallback($source),
-            $this->getData('locale') ?: null
-        );
+        try {
+            return $this->localeEmulator->emulate(
+                fn () => $this->validateSourceCallback($source),
+                $this->getData('locale') ?: null
+            );
+        } finally {
+            $this->deleteUploadedSourceFile();
+        }
+    }
+
+    /**
+     * Delete the source file uploaded for this import
+     *
+     * @return void
+     */
+    private function deleteUploadedSourceFile(): void
+    {
+        if ($this->uploadedSourceFile === null) {
+            return;
+        }
+
+        try {
+            $this->_varDirectory->delete($this->_varDirectory->getRelativePath($this->uploadedSourceFile));
+        } catch (FileSystemException $e) {
+            $this->_logger->critical($e);
+        }
+        $this->uploadedSourceFile = null;
     }
 
     /**

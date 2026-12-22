@@ -6,6 +6,9 @@
 
 namespace Magento\ImportExport\Controller\Adminhtml\Import;
 
+use Magento\Framework\App\Filesystem\DirectoryList as AppDirectoryList;
+use Magento\Framework\Filesystem;
+use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Filesystem\DirectoryList;
 use Magento\Framework\HTTP\Adapter\FileTransferFactory;
 use Magento\ImportExport\Model\Import;
@@ -45,6 +48,64 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
         $this->getRequest()->setPostValue(Import::FIELD_NAME_ALLOWED_ERROR_COUNT, 0);
         $this->getRequest()->setPostValue('_import_field_separator', $delimiter);
 
+        $this->uploadFile($fileName, $mimeType);
+        $filesBefore = $this->getUploadedSourceFiles();
+
+        $this->dispatch('backend/admin/import/validate');
+
+        $this->assertStringContainsString($message, $this->getResponse()->getBody());
+        $this->assertStringNotContainsString('The file was not uploaded.', $this->getResponse()->getBody());
+        $this->assertDoesNotMatchRegularExpression(
+            '/clear[^\[]*\[[^\]]*(import_file|import_image_archive)[^\]]*\]/m',
+            $this->getResponse()->getBody()
+        );
+        $this->assertSame($filesBefore, $this->getUploadedSourceFiles());
+    }
+
+    /**
+     * @backupGlobals enabled
+     * @magentoDbIsolation enabled
+     */
+    public function testUploadDoesNotOverwriteSourceFileOfAnotherImport(): void
+    {
+        $firstSourceFile = $this->uploadSource('catalog_product.csv');
+        $secondSourceFile = $this->uploadSource('incorrect_catalog_product_comma.csv');
+
+        try {
+            $this->assertFileEquals(__DIR__ . '/_files/catalog_product.csv', $firstSourceFile);
+            $this->assertFileEquals(__DIR__ . '/_files/incorrect_catalog_product_comma.csv', $secondSourceFile);
+        } finally {
+            $directory = $this->getImportExportDirectory();
+            $directory->delete($directory->getRelativePath($firstSourceFile));
+            $directory->delete($directory->getRelativePath($secondSourceFile));
+        }
+    }
+
+    /**
+     * Upload a product import file the way a separate admin request does
+     *
+     * @param string $fileName
+     * @return string
+     */
+    private function uploadSource(string $fileName): string
+    {
+        $this->uploadFile($fileName, 'text/csv');
+
+        return $this->_objectManager->create(Import::class)
+            ->setData('entity', 'catalog_product')
+            ->uploadSource();
+    }
+
+    /**
+     * Put the file into the request as an uploaded import file
+     *
+     * @param string $fileName
+     * @param string $mimeType
+     * @return void
+     * @SuppressWarnings(PHPMD.Superglobals)
+     */
+    private function uploadFile(string $fileName, string $mimeType): void
+    {
         /** @var \Magento\TestFramework\App\Filesystem $filesystem */
         $filesystem = $this->_objectManager->get(\Magento\Framework\Filesystem::class);
         $tmpDir = $filesystem->getDirectoryWrite(DirectoryList::SYS_TMP);
@@ -68,15 +129,25 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
                 'preferences' => [FileTransferFactory::class => HttpFactoryMock::class]
             ]
         );
+    }
 
-        $this->dispatch('backend/admin/import/validate');
+    /**
+     * @return string[]
+     */
+    private function getUploadedSourceFiles(): array
+    {
+        $directory = $this->getImportExportDirectory();
 
-        $this->assertStringContainsString($message, $this->getResponse()->getBody());
-        $this->assertStringNotContainsString('The file was not uploaded.', $this->getResponse()->getBody());
-        $this->assertDoesNotMatchRegularExpression(
-            '/clear[^\[]*\[[^\]]*(import_file|import_image_archive)[^\]]*\]/m',
-            $this->getResponse()->getBody()
-        );
+        return $directory->isExist('importexport') ? $directory->read('importexport') : [];
+    }
+
+    /**
+     * @return WriteInterface
+     */
+    private function getImportExportDirectory(): WriteInterface
+    {
+        return $this->_objectManager->get(Filesystem::class)
+            ->getDirectoryWrite(AppDirectoryList::VAR_IMPORT_EXPORT);
     }
 
     /**

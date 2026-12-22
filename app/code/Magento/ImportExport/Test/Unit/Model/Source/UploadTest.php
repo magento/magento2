@@ -98,8 +98,13 @@ class UploadTest extends TestCase
         $this->uploaderFactoryMock->method('create')
             ->with(['fileId' => $importFileId])
             ->willReturn($this->uploaderMock);
-        $this->randomMock->method('getRandomString')->with($randomStringLength);
-        $this->uploaderMock->method('save')->willReturn(['file' => $savedFileName]);
+        $this->uploaderMock->method('getFileExtension')->willReturn('csv');
+        $this->randomMock->method('getRandomString')->with($randomStringLength)->willReturn('random');
+        $this->uploaderMock->expects($this->once())
+            ->method('save')
+            ->with('importexport/', $savedFileName . '_random.csv')
+            ->willReturn(['file' => $savedFileName]);
+        $this->uploaderMock->expects($this->never())->method('renameFile');
         $result = $this->upload->uploadSource($savedFileName);
         $this->assertIsArray($result);
         $this->assertEquals($savedFileName, $result['file']);

@@ -96,13 +96,12 @@ class Upload
         $uploader = $this->uploaderFactory->create(['fileId' => Import::FIELD_NAME_SOURCE_FILE]);
         $uploader->setAllowedExtensions(['csv', 'zip']);
         $uploader->skipDbProcessing(true);
-        $fileName = $this->random->getRandomString(32) . '.' . $uploader->getFileExtension();
+        $fileName = $entity . '_' . $this->random->getRandomString(32) . '.' . $uploader->getFileExtension();
         try {
             $result = $uploader->save($this->varDirectory->getAbsolutePath('importexport/'), $fileName);
         } catch (\Exception $e) {
             throw new LocalizedException(__('The file cannot be uploaded.'));
         }
-        $uploader->renameFile($entity);
         return $result;
     }
 }
