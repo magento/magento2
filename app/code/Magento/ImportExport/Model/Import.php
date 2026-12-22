@@ -666,7 +666,7 @@ class Import extends AbstractModel
         try {
             $source = $this->_getSourceAdapter($sourceFile);
         } catch (\Exception $e) {
-            $this->_varDirectory->delete($this->_varDirectory->getRelativePath($sourceFile));
+            $this->deleteSourceFile($sourceFile);
             throw new LocalizedException(__($e->getMessage()));
         }
         // The zip adapter replaces the archive with the CSV file extracted from it
@@ -724,11 +724,29 @@ class Import extends AbstractModel
         }
 
         try {
-            $this->_varDirectory->delete($this->_varDirectory->getRelativePath($this->uploadedSourceFile));
+            $this->deleteSourceFile($this->uploadedSourceFile);
         } catch (FileSystemException $e) {
             $this->_logger->critical($e);
         }
         $this->uploadedSourceFile = null;
+    }
+
+    /**
+     * Delete the source file and the directory created for it
+     *
+     * @param string $sourceFile
+     * @return void
+     * @throws FileSystemException
+     */
+    private function deleteSourceFile(string $sourceFile): void
+    {
+        $file = $this->_varDirectory->getRelativePath($sourceFile);
+        $this->_varDirectory->delete($file);
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $directory = dirname($file);
+        if ($this->_varDirectory->read($directory) === []) {
+            $this->_varDirectory->delete($directory);
+        }
     }
 
     /**

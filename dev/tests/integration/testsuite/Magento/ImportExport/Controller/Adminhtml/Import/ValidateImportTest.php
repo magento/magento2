@@ -76,8 +76,8 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
             $this->assertFileEquals(__DIR__ . '/_files/incorrect_catalog_product_comma.csv', $secondSourceFile);
         } finally {
             $directory = $this->getImportExportDirectory();
-            $directory->delete($directory->getRelativePath($firstSourceFile));
-            $directory->delete($directory->getRelativePath($secondSourceFile));
+            $directory->delete($directory->getRelativePath(dirname($firstSourceFile)));
+            $directory->delete($directory->getRelativePath(dirname($secondSourceFile)));
         }
     }
 
@@ -188,6 +188,12 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
             ],
             [
                 'fileName' => 'catalog_product.zip',
+                'mimeType' => 'application/zip',
+                'message' => 'File is valid',
+                'delimiter' => ',',
+            ],
+            [
+                'fileName' => 'catalog_product_after_hidden_file.zip',
                 'mimeType' => 'application/zip',
                 'message' => 'File is valid',
                 'delimiter' => ',',

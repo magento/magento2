@@ -563,7 +563,7 @@ class ImportTest extends AbstractImportTestCase
         $this->setPropertyValue($this->import, '_logger', $logger);
         // The property is private in Import, so it is not visible through the class of the mock
         (new \ReflectionProperty(Import::class, 'uploadedSourceFile'))
-            ->setValue($this->import, 'importexport/catalog_product_random.csv');
+            ->setValue($this->import, 'importexport/random/catalog_product.csv');
         $this->localeEmulator->method('emulate')->willReturn(true);
 
         $this->assertTrue($this->import->validateSource($this->createMock(Csv::class)));
