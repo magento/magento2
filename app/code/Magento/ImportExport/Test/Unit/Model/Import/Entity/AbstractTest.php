@@ -141,6 +141,18 @@ class AbstractTest extends AbstractImportTestCase
     }
 
     /**
+     * Test for method validateData()
+     *
+     * @covers \Magento\ImportExport\Model\Import\Entity\AbstractEntity::validateData
+     */
+    public function testValidateDataAttributeNameWithUppercaseLetters()
+    {
+        $this->_createSourceAdapterMock(['Test_1', 'testAttribute']);
+        $errorAggregator = $this->_model->validateData();
+        $this->assertEquals(0, $errorAggregator->getErrorsCount());
+    }
+
+    /**
      * Test for method isNeedToLogInHistory()
      *
      * @covers \Magento\ImportExport\Model\Import\Entity\AbstractEntity::isNeedToLogInHistory

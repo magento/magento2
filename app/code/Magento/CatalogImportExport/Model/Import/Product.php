@@ -3157,6 +3157,17 @@ class Product extends AbstractEntity
     }
 
     /**
+     * @inheritDoc
+     *
+     * A column with uppercase letters must match an attribute code exactly, otherwise its values would be ignored.
+     */
+    protected function isColumnNameValid(string $columnName): bool
+    {
+        return parent::isColumnNameValid($columnName)
+            && ($columnName === mb_strtolower($columnName) || isset(AbstractType::$attributeCodeToId[$columnName]));
+    }
+
+    /**
      * Validate data rows and save bunches to DB
      *
      * @return $this|AbstractEntity

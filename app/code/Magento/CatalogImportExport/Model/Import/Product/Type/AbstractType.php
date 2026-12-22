@@ -575,7 +575,11 @@ abstract class AbstractType
             if ($attrParams['is_static']) {
                 continue;
             }
+            $columnName = $attrCode;
             $attrCode = mb_strtolower($attrCode);
+            if (!array_key_exists($attrCode, $rowData) && array_key_exists($columnName, $rowData)) {
+                $rowData[$attrCode] = $rowData[$columnName];
+            }
             if (isset($rowData[$attrCode]) && ((is_array($rowData[$attrCode]) && !empty($rowData[$attrCode]))
                     || (!is_array($rowData[$attrCode]) && strlen(trim($rowData[$attrCode]))))) {
                 if (in_array($attrParams['type'], ['select', 'boolean'])) {

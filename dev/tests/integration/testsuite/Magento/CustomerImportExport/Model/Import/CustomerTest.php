@@ -10,6 +10,7 @@ use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Indexer\Processor;
 use Magento\Customer\Model\ResourceModel\Customer\Collection as CustomerCollection;
+use Magento\Customer\Test\Fixture\CustomerAttribute;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Filesystem\Directory\Write as DirectoryWrite;
@@ -19,6 +20,9 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Registry;
 use Magento\ImportExport\Model\Import;
 use Magento\ImportExport\Model\Import\Source\CsvFactory;
+use Magento\ImportExport\Test\Fixture\CsvFile;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Helper\Bootstrap;
 
 /**
@@ -112,6 +116,41 @@ class CustomerTest extends \PHPUnit\Framework\TestCase
             $registry->register('isSecureArea', false);
         }
         parent::tearDown();
+    }
+
+    #[
+        DataFixture(
+            CustomerAttribute::class,
+            [
+                'entity_type_id' => 1,
+                'attribute_set_id' => 1,
+                'attribute_group_id' => 1,
+                'attribute_code' => 'Import_Note',
+            ]
+        ),
+        DataFixture(
+            CsvFile::class,
+            [
+                'rows' => [
+                    ['email', '_website', '_store', 'firstname', 'lastname', 'group_id', 'Import_Note'],
+                    ['uppercase@example.com', 'base', 'default', 'John', 'Doe', '1', 'imported note'],
+                ]
+            ],
+            'file'
+        ),
+    ]
+    public function testImportAttributeWithUppercaseLettersInCode(): void
+    {
+        $source = $this->csvFactory->create([
+            'file' => DataFixtureStorageManager::getStorage()->get('file')->getAbsolutePath(),
+            'directory' => $this->directoryWrite,
+        ]);
+        $errors = $this->_model->setSource($source)->validateData();
+        $this->assertEquals(0, $errors->getErrorsCount());
+        $this->_model->importData();
+
+        $customer = $this->getCustomer('uppercase@example.com', 1);
+        $this->assertEquals('imported note', $customer->getCustomAttribute('Import_Note')?->getValue());
     }
 
     /**
