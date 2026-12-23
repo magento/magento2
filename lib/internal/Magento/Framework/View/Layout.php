@@ -810,7 +810,7 @@ class Layout extends \Magento\Framework\Simplexml\Config implements \Magento\Fra
     /**
      * Save block in blocks registry
      *
-     * @param string $name
+     * @param string|null $name
      * @param \Magento\Framework\View\Element\AbstractBlock $block
      * @return $this
      */
