@@ -10,6 +10,7 @@ namespace Magento\Eav\Test\Unit\Model\Entity\Attribute\Backend;
 use Magento\Eav\Model\Entity\Attribute;
 use Magento\Eav\Model\Entity\Attribute\Backend\ArrayBackend;
 use Magento\Framework\DataObject;
+use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -50,7 +51,7 @@ class ArrayBackendTest extends TestCase
         $product = new DataObject($productData);
         $this->_model->validate($product);
         $this->assertEquals($hasData, $product->hasData('attr'));
-        $this->assertEquals($expectedValue, $product->getAttr());
+        $this->assertSame($expectedValue, $product->getAttr());
     }
 
     /**
@@ -108,6 +109,26 @@ class ArrayBackendTest extends TestCase
                 ['sku' => 'test1', 'attr' => ['foo','bar','',null,123]],
                 true,
                 'foo,bar,123'
+            ],
+            'keeps integer zero' => [
+                ['sku' => 'test1', 'attr' => 0],
+                true,
+                '0'
+            ],
+            'keeps integer zero in array' => [
+                ['sku' => 'test1', 'attr' => [0, 1]],
+                true,
+                '0,1'
+            ],
+            'casts integer to string' => [
+                ['sku' => 'test1', 'attr' => 5],
+                true,
+                '5'
+            ],
+            'uses default value for false' => [
+                ['sku' => 'test1', 'attr' => false],
+                true,
+                null
             ]
         ];
     }
@@ -132,7 +153,7 @@ class ArrayBackendTest extends TestCase
 
         $product = new DataObject($productData);
         $this->_model->beforeSave($product);
-        $this->assertEquals($expectedValue, $product->getAttr());
+        $this->assertSame($expectedValue, $product->getAttr());
     }
 
     /**
@@ -151,6 +172,38 @@ class ArrayBackendTest extends TestCase
                 'Default value 1',
                 'Default value 1',
             ],
+            'keeps integer zero in array' => [
+                ['sku' => 'test1', 'attr' => [0, 1, '', null]],
+                'Default value 1',
+                '0,1',
+            ],
+        ];
+    }
+
+    /**
+     * @param string $method
+     */
+    #[DataProvider('nestedValueDataProvider')]
+    public function testNestedValuesAreRejected(string $method)
+    {
+        $this->_attribute->expects($this->atLeastOnce())
+            ->method('getAttributeCode')
+            ->willReturn('attr');
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('The value of attribute "attr" is invalid.');
+
+        $this->_model->$method(new DataObject(['attr' => [['4', '5']]]));
+    }
+
+    /**
+     * @return array
+     */
+    public static function nestedValueDataProvider(): array
+    {
+        return [
+            'validate' => ['validate'],
+            'beforeSave' => ['beforeSave'],
         ];
     }
 }
