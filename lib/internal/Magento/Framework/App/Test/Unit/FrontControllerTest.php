@@ -9,6 +9,7 @@ namespace Magento\Framework\App\Test\Unit;
 
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\ActionFlag;
+use Magento\Framework\App\ActionInterface;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\AreaInterface;
 use Magento\Framework\App\AreaList;
@@ -354,5 +355,53 @@ class FrontControllerTest extends TestCase
             ->method('initForward');
 
         $this->assertEquals($response, $this->model->dispatch($this->request));
+    }
+
+    /**
+     * A plugin can replace the result of an action regardless of the return type declared by the action.
+     *
+     * @return void
+     */
+    public function testExecutionOfActionIsReplacedByResultOfInvalidRequestException(): void
+    {
+        $response = $this->createMock(Http::class);
+        $this->prepareActionThrowingException(new InvalidRequestException($response, [new Phrase('Error message')]));
+        $this->messages->expects($this->once())->method('addErrorMessage')->with('Error message');
+
+        $this->assertSame($response, $this->model->dispatch($this->request));
+    }
+
+    /**
+     * NotFoundException as a replacement of the result should trigger the default 404 mechanism.
+     *
+     * @return void
+     */
+    public function testNotFoundExceptionAsReplacedResultOfActionTriggersNoRoute(): void
+    {
+        $this->prepareActionThrowingException(
+            new InvalidRequestException(new NotFoundException(new Phrase('Page not found.')))
+        );
+        $this->request->expects($this->once())->method('initForward');
+        $this->request->expects($this->once())->method('setActionName')->with('noroute');
+
+        $this->model->dispatch($this->request);
+    }
+
+    /**
+     * Set up routing of a single request to an action which does not extend AbstractAction and throws an exception
+     *
+     * @param InvalidRequestException $exception
+     * @return void
+     */
+    private function prepareActionThrowingException(InvalidRequestException $exception): void
+    {
+        $action = $this->createMock(ActionInterface::class);
+        $action->expects($this->once())->method('execute')->willThrowException($exception);
+        $this->router->method('match')->willReturn($action);
+        $this->routerList->method('valid')->willReturn(true);
+        $this->routerList->method('current')->willReturn($this->router);
+        $this->appStateMock->method('getAreaCode')->willReturn('frontend');
+        $this->areaListMock->method('getArea')->willReturn($this->areaMock);
+        $this->request->method('isDispatched')->willReturnOnConsecutiveCalls(false, true);
     }
 }
