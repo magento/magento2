@@ -14,10 +14,14 @@ use Magento\Catalog\Model\Category\Attribute;
 use Magento\Catalog\Model\Product;
 use Magento\Eav\Model\Config;
 use Magento\Eav\Model\Entity\Attribute\Backend\ArrayBackend;
+use Magento\Eav\Model\Entity\Attribute\ScopedAttributeInterface;
 use Magento\Eav\Model\Entity\Attribute\Set as AttributeSet;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute as AttributeResource;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Registry;
 use Magento\Framework\Webapi\ServiceInputProcessor;
+use Magento\Store\Model\Store;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -70,6 +74,60 @@ class MultiselectAttributeInputTest extends TestCase
         $saved = Bootstrap::getObjectManager()->get(ProductRepositoryInterface::class)
             ->get('multiselect-input-zero', false, null, true);
         self::assertSame('0', $saved->getCustomAttribute('multiselect_attribute')->getValue());
+    }
+
+    /**
+     * @return void
+     */
+    #[DbIsolation(false)]
+    #[DataFixture('Magento/Catalog/_files/multiselect_attribute.php')]
+    #[DataFixture('Magento/Store/_files/store.php')]
+    public function testFalseRestoresDefaultProductValueInStoreView(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $eavConfig = $objectManager->get(Config::class);
+        $attribute = $eavConfig->getAttribute(Product::ENTITY, 'multiselect_attribute');
+        $attribute->setIsGlobal(ScopedAttributeInterface::SCOPE_STORE);
+        $objectManager->get(AttributeResource::class)->save($attribute);
+        $values = array_filter(array_column($attribute->getSource()->getAllOptions(false), 'value'));
+        $optionIds = array_slice(array_map('strval', array_values($values)), 0, 3);
+        self::assertCount(3, $optionIds);
+        $defaultValue = implode(',', array_slice($optionIds, 0, 2));
+        $storeValue = $optionIds[2];
+        $eavConfig->clear();
+
+        $productRepository = $objectManager->get(ProductRepositoryInterface::class);
+        $storeManager = $objectManager->get(StoreManagerInterface::class);
+        $currentStore = $storeManager->getStore();
+        $storeId = (int)$storeManager->getStore('test')->getId();
+        $sku = 'multiselect-input-use-default';
+
+        try {
+            $storeManager->setCurrentStore(Store::DEFAULT_STORE_ID);
+            $this->saveProduct($sku, $defaultValue);
+
+            $storeManager->setCurrentStore($storeId);
+            $product = $productRepository->get($sku, true, $storeId, true);
+            $product->setData('multiselect_attribute', $storeValue);
+            $productRepository->save($product);
+
+            $product = $productRepository->get($sku, true, $storeId, true);
+            self::assertSame($storeValue, $product->getData('multiselect_attribute'));
+            $product->setData('multiselect_attribute', false);
+            $productRepository->save($product);
+
+            $saved = $productRepository->get($sku, true, $storeId, true);
+            self::assertSame($defaultValue, $saved->getData('multiselect_attribute'));
+        } finally {
+            $storeManager->setCurrentStore($currentStore);
+            $registry = $objectManager->get(Registry::class);
+            $registry->register('isSecureArea', true);
+            try {
+                $productRepository->deleteById($sku);
+            } finally {
+                $registry->unregister('isSecureArea');
+            }
+        }
     }
 
     /**

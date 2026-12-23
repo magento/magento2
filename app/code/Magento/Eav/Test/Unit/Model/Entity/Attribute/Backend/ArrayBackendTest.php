@@ -125,10 +125,10 @@ class ArrayBackendTest extends TestCase
                 true,
                 '5'
             ],
-            'clears value for false' => [
+            'uses default value for false' => [
                 ['sku' => 'test1', 'attr' => false],
                 true,
-                ''
+                null
             ]
         ];
     }

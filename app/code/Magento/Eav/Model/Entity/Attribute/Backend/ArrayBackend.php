@@ -47,7 +47,7 @@ class ArrayBackend extends \Magento\Eav\Model\Entity\Attribute\Backend\AbstractB
             $data = $object->getData($attributeCode);
             if (is_array($data)) {
                 $object->setData($attributeCode, $this->prepare($data));
-            } elseif (is_scalar($data)) {
+            } elseif (is_scalar($data) && $data !== false) {
                 $object->setData($attributeCode, $this->prepare(explode(',', (string)$data)));
             } elseif (empty($data)) {
                 $object->setData($attributeCode, null);
