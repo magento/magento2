@@ -183,6 +183,8 @@ class Item extends \Magento\Quote\Model\Quote\Item\AbstractItem
             $quoteItem->getDescription()
         )->setWeight(
             $quoteItem->getWeight()
+        )->setIsVirtual(
+            $quoteItem->getIsVirtual()
         )->setPrice(
             $quoteItem->getPrice()
         )->setCost(
