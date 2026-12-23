@@ -196,12 +196,7 @@ class FrontController implements FrontControllerInterface
                     sprintf('Request validation failed for action "%s"', get_class($actionInstance)),
                     ["exception" => $exception]
                 );
-                $result = $exception->getReplaceResult();
-                if ($messages = $exception->getMessages()) {
-                    foreach ($messages as $message) {
-                        $this->messages->addErrorMessage($message);
-                    }
-                }
+                $result = $this->processInvalidRequest($exception);
             }
             $this->validatedRequest = true;
         }
@@ -228,11 +223,12 @@ class FrontController implements FrontControllerInterface
      * There are 3 ways of handling requests:
      * - Result without dispatching event when FLAG_NO_DISPATCH is set, just return ResponseInterface
      * - Backwards-compatible way using `AbstractAction::dispatch` which is deprecated
-     * - Correct way for handling requests with `ActionInterface::execute`
+     * - Correct way for handling requests with `ActionInterface::execute`,
+     *   a plugin can prevent the execution by throwing InvalidRequestException with a result to use instead
      *
      * @param ActionInterface $actionInstance
      * @param RequestInterface $request
-     * @return ResponseInterface|ResultInterface
+     * @return ResponseInterface|ResultInterface|NotFoundException
      * @throws NotFoundException
      */
     private function getActionResponse(ActionInterface $actionInstance, RequestInterface $request)
@@ -245,7 +241,26 @@ class FrontController implements FrontControllerInterface
             return $actionInstance->dispatch($request);
         }
 
-        return $actionInstance->execute();
+        try {
+            return $actionInstance->execute();
+        } catch (InvalidRequestException $exception) {
+            return $this->processInvalidRequest($exception);
+        }
+    }
+
+    /**
+     * Add messages of the exception to the message manager and return the result to use instead of the action's
+     *
+     * @param InvalidRequestException $exception
+     * @return ResponseInterface|ResultInterface|NotFoundException
+     */
+    private function processInvalidRequest(InvalidRequestException $exception)
+    {
+        foreach ($exception->getMessages() ?? [] as $message) {
+            $this->messages->addErrorMessage($message);
+        }
+
+        return $exception->getReplaceResult();
     }
 
     /**

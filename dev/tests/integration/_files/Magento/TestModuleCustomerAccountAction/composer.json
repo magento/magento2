@@ -1,0 +1,21 @@
+{
+    "name": "magento/module-test-module-customer-account-action",
+    "description": "test module with customer account controllers built using composition",
+    "config": {
+        "sort-packages": true
+    },
+    "require": {
+        "php": "~8.3.0||~8.4.0||~8.5.0",
+        "magento/framework": "*",
+        "magento/module-customer": "*"
+    },
+    "type": "magento2-module",
+    "extra": {
+        "map": [
+            [
+                "*",
+                "Magento/TestModuleCustomerAccountAction"
+            ]
+        ]
+    }
+}
