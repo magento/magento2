@@ -13,11 +13,16 @@ use Magento\Framework\DB\Select;
 use Magento\Framework\FlagManager;
 use Magento\Sales\Model\ResourceModel\Provider\Query\IdListBuilder;
 use Magento\Sales\Model\ResourceModel\Provider\UpdatedIdListProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class UpdatedIdListProviderTest extends TestCase
 {
+    private const CURSOR_FLAG = 'sales_grid_async_last_entity_id_sales_order_grid';
+
+    private const RECOVERY_FLAG = 'sales_grid_async_recovery_entity_id_sales_order_grid';
+
     /**
      * @var ResourceConnection&MockObject
      */
@@ -89,103 +94,124 @@ class UpdatedIdListProviderTest extends TestCase
         self::assertSame([11001, 11002], $actual);
     }
 
-    public function testGetIdsStartsFromTailAndAdvancesOnEmptyRange(): void
-    {
-        $maxEntitySelect = $this->createMock(Select::class);
-        $idSelect = $this->createStub(Select::class);
-
-        $this->connection->expects($this->once())
-            ->method('select')
-            ->willReturn($maxEntitySelect);
-        $maxEntitySelect->expects($this->once())
-            ->method('from')
-            ->with(['main_table' => 'sales_order'], $this->anything())
-            ->willReturnSelf();
-        $this->connection->expects($this->once())
-            ->method('fetchOne')
-            ->with($maxEntitySelect)
-            ->willReturn(25000);
-
-        $this->flagManager->expects($this->once())
-            ->method('getFlagData')
-            ->with('sales_grid_async_last_entity_id_sales_order_grid')
-            ->willReturn(null);
-        $this->idListBuilder->expects($this->once())
-            ->method('build')
-            ->with('sales_order', 'sales_order_grid', 15000, 25000)
-            ->willReturn($idSelect);
-        $this->connection->expects($this->once())
-            ->method('fetchAll')
-            ->with($idSelect, [], \Zend_Db::FETCH_COLUMN)
-            ->willReturn([]);
-        $this->flagManager->expects($this->once())
-            ->method('saveFlag')
-            ->with('sales_grid_async_last_entity_id_sales_order_grid', 25000);
+    /**
+     * @param int $maxEntityId
+     * @param array $storedFlags
+     * @param array $expectedRanges
+     * @param array $expectedFlags
+     */
+    #[DataProvider('emptyRangeDataProvider')]
+    public function testGetIdsScansOneRangeBehindCursorPerInstance(
+        int $maxEntityId,
+        array $storedFlags,
+        array $expectedRanges,
+        array $expectedFlags
+    ): void {
+        $ranges = [];
+        $flags = $storedFlags;
+        $this->mockStorage($maxEntityId, $flags, $ranges, []);
 
         $provider = new UpdatedIdListProvider($this->resourceConnection, $this->idListBuilder, $this->flagManager);
-        $actual = $provider->getIds('sales_order', 'sales_order_grid');
 
-        self::assertSame([], $actual);
+        self::assertSame([], $provider->getIds('sales_order', 'sales_order_grid'));
+        self::assertSame($expectedRanges, $ranges);
+        self::assertSame($expectedFlags, $flags);
+
+        self::assertSame([], $provider->getIds('sales_order', 'sales_order_grid'));
+        self::assertSame($expectedRanges, $ranges, 'A run must not scan a second range behind the cursor');
     }
 
-    public function testGetIdsKeepsCursorAtMaxWhenAlreadyCaughtUp(): void
+    /**
+     * @return array
+     */
+    public static function emptyRangeDataProvider(): array
     {
-        $maxEntitySelect = $this->createMock(Select::class);
-
-        $this->connection->expects($this->once())
-            ->method('select')
-            ->willReturn($maxEntitySelect);
-        $maxEntitySelect->expects($this->once())
-            ->method('from')
-            ->with(['main_table' => 'sales_order'], $this->anything())
-            ->willReturnSelf();
-        $this->connection->expects($this->once())
-            ->method('fetchOne')
-            ->with($maxEntitySelect)
-            ->willReturn(50000);
-
-        $this->flagManager->expects($this->once())
-            ->method('getFlagData')
-            ->with('sales_grid_async_last_entity_id_sales_order_grid')
-            ->willReturn(50000);
-        $this->idListBuilder->expects($this->never())->method('build');
-        $this->connection->expects($this->never())->method('fetchAll');
-        $this->flagManager->expects($this->never())->method('saveFlag');
-
-        $provider = new UpdatedIdListProvider($this->resourceConnection, $this->idListBuilder, $this->flagManager);
-        $actual = $provider->getIds('sales_order', 'sales_order_grid');
-
-        self::assertSame([], $actual);
+        return [
+            'new cursor starts from tail' => [
+                25000,
+                [],
+                [[15000, 25000], [0, 10000]],
+                [self::CURSOR_FLAG => 25000, self::RECOVERY_FLAG => 10000],
+            ],
+            'caught-up cursor is kept' => [
+                50000,
+                [self::CURSOR_FLAG => 50000],
+                [[0, 10000]],
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 10000],
+            ],
+            'stale cursor above max is clamped' => [
+                50000,
+                [self::CURSOR_FLAG => 60000, self::RECOVERY_FLAG => 45000],
+                [[45000, 50000]],
+                [self::CURSOR_FLAG => 60000, self::RECOVERY_FLAG => 50000],
+            ],
+            'recovery resumes from its own position' => [
+                50000,
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 10000],
+                [[10000, 20000]],
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 20000],
+            ],
+            'recovery starts over at the cursor' => [
+                50000,
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 50000],
+                [[0, 10000]],
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 10000],
+            ],
+        ];
     }
 
-    public function testGetIdsClampsStaleCursorAboveMaxToMax(): void
+    public function testGetIdsReturnsNewEntitiesBeforeMissingOnesBehindCursor(): void
     {
-        $maxEntitySelect = $this->createMock(Select::class);
-
-        $this->connection->expects($this->once())
-            ->method('select')
-            ->willReturn($maxEntitySelect);
-        $maxEntitySelect->expects($this->once())
-            ->method('from')
-            ->with(['main_table' => 'sales_order'], $this->anything())
-            ->willReturnSelf();
-        $this->connection->expects($this->once())
-            ->method('fetchOne')
-            ->with($maxEntitySelect)
-            ->willReturn(50000);
-
-        $this->flagManager->expects($this->once())
-            ->method('getFlagData')
-            ->with('sales_grid_async_last_entity_id_sales_order_grid')
-            ->willReturn(60000);
-        $this->idListBuilder->expects($this->never())->method('build');
-        $this->connection->expects($this->never())->method('fetchAll');
-        $this->flagManager->expects($this->never())->method('saveFlag');
+        $ranges = [];
+        $flags = [self::CURSOR_FLAG => 50000];
+        $this->mockStorage(50001, $flags, $ranges, [[50001], [], [5, 42]]);
 
         $provider = new UpdatedIdListProvider($this->resourceConnection, $this->idListBuilder, $this->flagManager);
-        $actual = $provider->getIds('sales_order', 'sales_order_grid');
 
-        self::assertSame([], $actual);
+        self::assertSame([50001], $provider->getIds('sales_order', 'sales_order_grid'));
+        self::assertSame([5, 42], $provider->getIds('sales_order', 'sales_order_grid'));
+        self::assertSame([], $provider->getIds('sales_order', 'sales_order_grid'));
+        self::assertSame([[50000, 50001], [50000, 50001], [0, 10000]], $ranges);
+        self::assertSame([self::CURSOR_FLAG => 50001, self::RECOVERY_FLAG => 10000], $flags);
+    }
+
+    /**
+     * Backs the mocks with in-memory flags and records each scanned entity ID range.
+     *
+     * @param int $maxEntityId
+     * @param array $flags
+     * @param array $ranges
+     * @param array $results
+     * @return void
+     */
+    private function mockStorage(int $maxEntityId, array &$flags, array &$ranges, array $results): void
+    {
+        $select = $this->createStub(Select::class);
+        $select->method('from')->willReturnSelf();
+        $this->connection->method('select')->willReturn($select);
+        $this->connection->method('fetchOne')->willReturn($maxEntityId);
+        $this->connection->method('fetchAll')->willReturnCallback(
+            static function () use (&$results): array {
+                return array_shift($results) ?? [];
+            }
+        );
+        $this->idListBuilder->method('build')->willReturnCallback(
+            static function (string $main, string $grid, int $from, int $to) use (&$ranges, $select): Select {
+                $ranges[] = [$from, $to];
+                return $select;
+            }
+        );
+        $this->flagManager->method('getFlagData')->willReturnCallback(
+            static function (string $code) use (&$flags): ?int {
+                return $flags[$code] ?? null;
+            }
+        );
+        $this->flagManager->method('saveFlag')->willReturnCallback(
+            static function (string $code, int $value) use (&$flags): bool {
+                $flags[$code] = $value;
+                return true;
+            }
+        );
     }
 
     public function testGetIdsAdvancesOneStepWhenNewEntityArrives(): void
