@@ -178,6 +178,46 @@ class CollectionTest extends TestCase
     }
 
     /**
+     * Views without an indexer must follow the indexer views, whatever position they are declared at
+     */
+    public function testLoadDataKeepsViewsWithoutIndexer(): void
+    {
+        $viewIds = ['standalone_first', 'view_1', 'view_2', 'standalone_last'];
+        $indexers = ['indexer_2' => 'view_2', 'indexer_1' => 'view_1'];
+
+        $this->indexerConfigMock->method('getIndexers')->willReturn($indexers);
+        $this->mviewConfigMock->method('getViews')->willReturn(array_flip($viewIds));
+        $this->mviewConfigMock->method('getView')
+            ->willReturnCallback(fn ($viewId) => ['view_id' => $viewId]);
+
+        $indexer = $this->getIndexerMock();
+        $indexer->method('load')
+            ->willReturnCallback(fn ($id) => $this->getIndexerMock([], ['view_id' => $indexers[$id]]));
+
+        $loadedViewIds = [];
+        $view = $this->getViewMock();
+        $view->method('load')
+            ->willReturnCallback(function ($viewId) use (&$loadedViewIds) {
+                $loadedViewIds[] = $viewId;
+                return $this->getViewMock();
+            });
+
+        $this->entityFactoryMock->method('create')
+            ->willReturnMap([
+                [IndexerInterface::class, [], $indexer],
+                [ViewInterface::class, [], $view]
+            ]);
+
+        $states = $this->createMock(StateCollectionInterface::class);
+        $states->method('getItems')->willReturn([]);
+        $this->statesFactoryMock->method('create')->willReturn($states);
+
+        $this->collection->loadData();
+
+        $this->assertSame(['view_2', 'view_1', 'standalone_first', 'standalone_last'], $loadedViewIds);
+    }
+
+    /**
      * @param array $methods
      * @param array $data
      * @return StateInterface|MockObject
