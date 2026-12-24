@@ -22,6 +22,7 @@ use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -237,9 +238,11 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
     ]
     public function testGetIdsWithStaleCursorAboveMaxReturnsEmptyWithoutError(): void
     {
+        $firstOrder = $this->loadOrder(self::FIRST_ORDER_INCREMENT_ID);
         $secondOrder = $this->loadOrder(self::SECOND_ORDER_INCREMENT_ID);
         $maxEntityId = (int)$secondOrder->getEntityId();
 
+        $this->grid->refresh($firstOrder->getEntityId());
         $this->grid->refresh($secondOrder->getEntityId());
         $this->flagManager->saveFlag($this->cursorFlagCode, $maxEntityId + 10000);
 
@@ -250,6 +253,132 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
             $ids,
             'Stale cursor above max entity_id must short-circuit without SQL errors'
         );
+    }
+
+    /**
+     * Rows missing behind the persisted cursor must be restored by regular scheduled runs, including gaps that
+     * appear after an earlier repair, and without touching the source order.
+     *
+     * @return void
+     */
+    #[
+        Config('dev/grid/async_indexing', '1'),
+        DataFixture(ProductFixture::class, ['sku' => 'simple', 'name' => 'Simple Product'], as: 'product'),
+        DataFixture(
+            TwoOrdersWithOrderItemsFixture::class,
+            ['product_sku' => '$product.sku$'],
+            as: 'twoOrders'
+        ),
+    ]
+    public function testScheduledRunsRestoreOrdersMissingBehindCursor(): void
+    {
+        $firstOrder = $this->loadOrder(self::FIRST_ORDER_INCREMENT_ID);
+        $firstOrderId = (int)$firstOrder->getEntityId();
+        $secondOrderId = (int)$this->loadOrder(self::SECOND_ORDER_INCREMENT_ID)->getEntityId();
+        $this->grid->refresh($firstOrderId);
+        $this->grid->refresh($secondOrderId);
+        $this->flagManager->saveFlag($this->cursorFlagCode, $secondOrderId);
+        $expectedRow = $this->getGridRow($firstOrderId);
+
+        foreach (['first gap', 'gap after an earlier repair'] as $gap) {
+            $this->grid->purge($firstOrderId);
+            self::assertEmpty($this->getGridRow($firstOrderId), 'precondition: ' . $gap);
+
+            $this->runScheduledJob();
+
+            self::assertSame($expectedRow, $this->getGridRow($firstOrderId), $gap);
+            self::assertSame($secondOrderId, (int)$this->flagManager->getFlagData($this->cursorFlagCode));
+        }
+        self::assertSame(
+            $firstOrder->getUpdatedAt(),
+            $this->loadOrder(self::FIRST_ORDER_INCREMENT_ID)->getUpdatedAt()
+        );
+    }
+
+    /**
+     * A new order must be indexed by the same run that restores an older missing row.
+     *
+     * @return void
+     */
+    #[
+        Config('dev/grid/async_indexing', '1'),
+        DataFixture(ProductFixture::class, ['sku' => 'simple', 'name' => 'Simple Product'], as: 'product'),
+        DataFixture(
+            TwoOrdersWithOrderItemsFixture::class,
+            ['product_sku' => '$product.sku$'],
+            as: 'twoOrders'
+        ),
+    ]
+    public function testScheduledRunIndexesNewOrderAndRestoresOlderMissingOrder(): void
+    {
+        $firstOrderId = (int)$this->loadOrder(self::FIRST_ORDER_INCREMENT_ID)->getEntityId();
+        $secondOrderId = (int)$this->loadOrder(self::SECOND_ORDER_INCREMENT_ID)->getEntityId();
+        $this->seedCaughtUpStateWithPendingTailOrder($firstOrderId, $secondOrderId);
+        $this->grid->purge($firstOrderId);
+
+        $this->runScheduledJob();
+
+        self::assertNotEmpty($this->getGridRow($secondOrderId), 'New order must be indexed by the next run');
+        self::assertNotEmpty($this->getGridRow($firstOrderId), 'Older missing order must be restored');
+    }
+
+    /**
+     * Every sales grid that uses the shared asynchronous refresh must restore its own missing rows.
+     *
+     * @param string $gridType
+     * @return void
+     */
+    #[
+        DataProvider('gridTypeDataProvider'),
+        Config('dev/grid/async_indexing', '1'),
+        DataFixture('Magento/Sales/_files/order_with_invoice_shipment_creditmemo.php'),
+    ]
+    public function testScheduledRunRestoresMissingRowInEachGrid(string $gridType): void
+    {
+        /** @var Grid $grid */
+        $grid = $this->objectManager->create($gridType);
+        $entityId = (int)$this->connection->fetchOne(
+            $this->connection->select()->from($grid->getTable($grid->getMainTable()), 'MAX(entity_id)')
+        );
+        $grid->refresh($entityId);
+        $this->cursorFlagCode = self::CURSOR_FLAG_PREFIX . $grid->getGridTable();
+        $this->flagManager->saveFlag($this->cursorFlagCode, $entityId);
+        $select = $this->connection->select()->from($grid->getGridTable())->where('entity_id = ?', $entityId);
+        $expectedRows = $this->connection->fetchAll($select);
+        self::assertCount(1, $expectedRows);
+        $grid->purge($entityId);
+
+        $this->runScheduledJob($gridType);
+
+        self::assertSame($expectedRows, $this->connection->fetchAll($select));
+    }
+
+    /**
+     * @return array
+     */
+    public static function gridTypeDataProvider(): array
+    {
+        return [
+            'orders' => ['Magento\Sales\Model\ResourceModel\Order\Grid'],
+            'invoices' => ['Magento\Sales\Model\ResourceModel\Order\Invoice\Grid'],
+            'shipments' => ['ShipmentGridAggregator'],
+            'credit memos' => ['CreditmemoGridAggregator'],
+        ];
+    }
+
+    /**
+     * Runs the asynchronous grid refresh with new instances, as each scheduled cron process does.
+     *
+     * @param string $gridType
+     * @return void
+     */
+    private function runScheduledJob(string $gridType = 'Magento\Sales\Model\ResourceModel\Order\Grid'): void
+    {
+        $grid = $this->objectManager->create(
+            $gridType,
+            ['notSyncedDataProvider' => $this->objectManager->create(NotSyncedDataProvider::class)]
+        );
+        $this->objectManager->create(GridAsyncInsert::class, ['entityGrid' => $grid])->asyncInsert();
     }
 
     /**
