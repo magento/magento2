@@ -357,7 +357,7 @@ class Layout extends \Magento\Framework\Simplexml\Config implements \Magento\Fra
     {
         \Magento\Framework\Profiler::start(__CLASS__ . '::' . __METHOD__);
         $this->isCacheableCache = null;
-        $cacheId = 'structure_' . $this->getUpdate()->getCacheId();
+        $cacheId = $this->getStructureCacheId();
         $result = $this->cache->load($cacheId);
         if ($result) {
             $data = $this->serializer->unserialize($result);
@@ -392,6 +392,24 @@ class Layout extends \Magento\Framework\Simplexml\Config implements \Magento\Fra
 
         $this->addToOutputRootContainers();
         \Magento\Framework\Profiler::stop(__CLASS__ . '::' . __METHOD__);
+    }
+
+    /**
+     * Get cache ID for the structure of elements
+     *
+     * The page layout (e.g. 1column) is not a handle, so the cache ID of the layout update does not contain it.
+     * Its containers have already been added to the scheduled structure at this point.
+     *
+     * @return string
+     */
+    private function getStructureCacheId(): string
+    {
+        $scheduledStructure = $this->getReaderContext()->getScheduledStructure()->__toArray();
+
+        // phpcs:ignore Magento2.Security.InsecureFunction
+        $scheduledStructureHash = md5($this->serializer->serialize($scheduledStructure));
+
+        return 'structure_' . $this->getUpdate()->getCacheId() . '_' . $scheduledStructureHash;
     }
 
     /**
@@ -792,7 +810,7 @@ class Layout extends \Magento\Framework\Simplexml\Config implements \Magento\Fra
     /**
      * Save block in blocks registry
      *
-     * @param string $name
+     * @param string|null $name
      * @param \Magento\Framework\View\Element\AbstractBlock $block
      * @return $this
      */

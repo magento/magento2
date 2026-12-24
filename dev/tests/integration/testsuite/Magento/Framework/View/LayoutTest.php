@@ -22,6 +22,8 @@ use Magento\Framework\View\Element\Text\ListText;
 use Magento\Framework\View\Layout\Data\Structure;
 use Magento\Framework\View\Layout\Element;
 use Magento\Framework\View\Layout\ProcessorInterface;
+use Magento\Framework\View\Page\Layout\Reader as PageLayoutReader;
+use Magento\Framework\View\Result\Page;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -622,5 +624,66 @@ class LayoutTest extends TestCase
         );
         $this->layout->generateElements();
         $this->assertFalse($this->layout->isCacheable());
+    }
+
+    /**
+     * Pages which differ only in their page layout must not share the cached structure of elements
+     *
+     * @magentoAppArea frontend
+     * @magentoAppIsolation enabled
+     * @magentoCache layout enabled
+     *
+     * @param string[] $pageLayouts
+     * @return void
+     */
+    #[DataProvider('pageLayoutsDataProvider')]
+    public function testSidebarFollowsPageLayout(array $pageLayouts): void
+    {
+        foreach ($pageLayouts as $entityId => $pageLayout) {
+            $layout = $this->createPageLayout($pageLayout, (string)$entityId);
+
+            $this->assertSame(
+                $pageLayout !== '1column',
+                $layout->hasElement('div.sidebar.main'),
+                "Page $entityId with the page layout '$pageLayout' has a wrong structure"
+            );
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function pageLayoutsDataProvider(): array
+    {
+        return [
+            'one column first' => [['1column', '2columns-left', '1column', '2columns-left']],
+            'two columns first' => [['2columns-left', '1column', '2columns-left', '1column']],
+        ];
+    }
+
+    /**
+     * Create the layout of a page the way CMS pages, products and categories do
+     *
+     * The page layout reader keeps the page layouts it has read, so every page needs its own, like in a new request.
+     *
+     * @param string $pageLayout
+     * @param string $entityId
+     * @return LayoutInterface
+     */
+    private function createPageLayout(string $pageLayout, string $entityId): LayoutInterface
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $page = $objectManager->create(
+            Page::class,
+            [
+                'isIsolated' => true,
+                'pageLayoutReader' => $objectManager->create(PageLayoutReader::class),
+            ]
+        );
+        $page->getConfig()->setPageLayout($pageLayout);
+        $page->addHandle('default');
+        $page->addPageLayoutHandles(['id' => $entityId], 'cms_page_view');
+
+        return $page->getLayout();
     }
 }

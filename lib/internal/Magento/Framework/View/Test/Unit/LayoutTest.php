@@ -910,9 +910,15 @@ class LayoutTest extends TestCase
             ->method('getHandles')
             ->willReturn($handles);
 
+        $layoutScheduledStructureData = [
+            'field_1' => 1283,
+            'field_2' => 'text_qwertyuiop[]asdfghjkl;'
+        ];
+        // phpcs:ignore Magento2.Security.InsecureFunction
+        $structureCacheId = 'structure_' . $layoutCacheId . '_' . md5(json_encode($layoutScheduledStructureData));
         $this->cacheMock->expects($this->once())
             ->method('load')
-            ->with('structure_' . $layoutCacheId)
+            ->with($structureCacheId)
             ->willReturn(false);
 
         $this->readerPoolMock->expects($this->once())
@@ -933,10 +939,6 @@ class LayoutTest extends TestCase
             ->method('__toArray')
             ->willReturn($pageConfigStructureData);
 
-        $layoutScheduledStructureData = [
-            'field_1' => 1283,
-            'field_2' => 'text_qwertyuiop[]asdfghjkl;'
-        ];
         $this->layoutScheduledSructure->expects($this->any())
             ->method('__toArray')
             ->willReturn($layoutScheduledStructureData);
@@ -952,7 +954,7 @@ class LayoutTest extends TestCase
 
         $this->cacheMock->expects($this->once())
             ->method('save')
-            ->with(json_encode($data), 'structure_' . $layoutCacheId, $handles, 31536000)
+            ->with(json_encode($data), $structureCacheId, $handles, 31536000)
             ->willReturn(true);
 
         $generatorContextMock = $this->getMockBuilder(Context::class)
@@ -1041,9 +1043,11 @@ class LayoutTest extends TestCase
             'scheduledStructure' => $layoutScheduledStructureData,
         ];
 
+        // phpcs:ignore Magento2.Security.InsecureFunction
+        $structureCacheId = 'structure_' . $layoutCacheId . '_' . md5(json_encode($layoutScheduledStructureData));
         $this->cacheMock->expects($this->once())
             ->method('load')
-            ->with('structure_' . $layoutCacheId)
+            ->with($structureCacheId)
             ->willReturn(json_encode($data));
 
         $this->readerPoolMock->expects($this->never())
