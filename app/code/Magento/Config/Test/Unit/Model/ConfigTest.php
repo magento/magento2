@@ -331,7 +331,6 @@ class ConfigTest extends TestCase
             ->willReturn('websites');
         $website = $this->createMock(Website::class);
         $this->storeManager->expects($this->any())->method('getWebsites')->willReturn([$website]);
-        $this->storeManager->expects($this->any())->method('getStores')->willReturn([]);
         $this->storeManager->expects($this->any())->method('isSingleStoreMode')->willReturn(true);
 
         $this->model->setWebsite('1');
@@ -365,21 +364,31 @@ class ConfigTest extends TestCase
     }
 
     /**
-     * A save in single store mode deletes the values of the scopes that the admin does not show.
+     * A save in single store mode deletes the values of the scopes that the admin does not show,
+     * for the fields whose value the save has changed.
      *
      * @param bool $showInDefault
+     * @param string $valueAfterSave
      * @param int[] $expectedDeletedIds
+     * @param string[] $expectedChangedPaths
      * @return void
+     * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
     #[DataProvider('saveInSingleStoreModeDataProvider')]
     public function testSaveInSingleStoreModeDeletesHiddenScopeValues(
         bool $showInDefault,
-        array $expectedDeletedIds
+        string $valueAfterSave,
+        array $expectedDeletedIds,
+        array $expectedChangedPaths
     ): void {
         $deleteTransaction = $this->createMock(Transaction::class);
         $saveTransaction = $this->createMock(Transaction::class);
+        $hiddenDeleteTransaction = $this->createMock(Transaction::class);
         $this->transFactoryMock->method('create')
-            ->willReturnOnConsecutiveCalls($deleteTransaction, $saveTransaction);
+            ->willReturnOnConsecutiveCalls($deleteTransaction, $saveTransaction, $hiddenDeleteTransaction);
+        $this->appConfigMock->method('getValue')
+            ->with('section/1/key', $showInDefault ? 'default' : 'websites', $showInDefault ? '' : 'base')
+            ->willReturnOnConsecutiveCalls('old', $valueAfterSave);
 
         $this->configLoaderMock->method('getConfigByPath')
             ->willReturnCallback(
@@ -429,14 +438,24 @@ class ConfigTest extends TestCase
             );
 
         $deletedIds = [];
-        $deleteTransaction->method('addObject')
+        $deleteTransaction->expects($this->never())->method('addObject');
+        $hiddenDeleteTransaction->method('addObject')
             ->willReturnCallback(
-                function ($value) use (&$deletedIds, $deleteTransaction) {
+                function ($value) use (&$deletedIds, $hiddenDeleteTransaction) {
                     $deletedIds[] = $value->getConfigId();
-                    return $deleteTransaction;
+                    return $hiddenDeleteTransaction;
                 }
             );
+        $hiddenDeleteTransaction->expects($expectedDeletedIds ? $this->once() : $this->never())->method('delete');
         $saveTransaction->expects($this->once())->method('addObject');
+        $this->eventManagerMock->expects($this->once())
+            ->method('dispatch')
+            ->with(
+                'admin_system_config_changed_section_section',
+                $this->callback(
+                    fn (array $data) => $data['changed_paths'] === $expectedChangedPaths
+                )
+            );
 
         $this->model->setSection('section');
         $this->model->setGroups(['1' => ['fields' => ['key' => ['value' => 'new']]]]);
@@ -451,8 +470,24 @@ class ConfigTest extends TestCase
     public static function saveInSingleStoreModeDataProvider(): array
     {
         return [
-            'field saved in the default scope: website and store view values are deleted' => [true, [10, 20]],
-            'field saved for the website: only the store view value is deleted' => [false, [20]],
+            'field changed in the default scope: website and store view values are deleted' => [
+                true,
+                'new',
+                [10, 20],
+                ['section/1/key']
+            ],
+            'field changed for the website: only the store view value is deleted' => [
+                false,
+                'new',
+                [20],
+                ['section/1/key']
+            ],
+            'field sent with the value it already has: nothing is deleted' => [
+                true,
+                'old',
+                [],
+                ['section/1/key']
+            ],
         ];
     }
 

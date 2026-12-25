@@ -175,46 +175,90 @@ class ConfigTest extends TestCase
     }
 
     /**
-     * A save in single store mode removes the website and store view values that would override the saved field.
+     * A save in single store mode removes the website and store view values that would override a changed field.
+     *
+     * The section is saved the way the form sends it: with all of its fields, changed or not. The values of the
+     * fields that are only sent along stay as they are.
      *
      * Single store mode is switched on in the database, because the save reloads the configuration from it.
      *
      * @magentoDbIsolation enabled
      * @return void
      */
-    public function testSaveWithSingleStoreModeRemovesHiddenScopeValues(): void
+    public function testSaveWithSingleStoreModeRemovesHiddenScopeValuesOfChangedFields(): void
     {
         $objectManager = Bootstrap::getObjectManager();
         $storeManager = $objectManager->get(StoreManagerInterface::class);
+        $scopeConfig = $objectManager->get(ScopeConfigInterface::class);
         $websiteId = (int)$storeManager->getWebsite()->getId();
         $storeId = (int)$storeManager->getStore()->getId();
         $resource = $objectManager->get(ConfigResource::class);
-        $saved = 'general/country/allow';
-        $notSaved = 'general/country/default';
-        $resource->saveConfig($saved, 'ES', 'websites', $websiteId);
-        $resource->saveConfig($saved, 'FR', 'stores', $storeId);
-        $resource->saveConfig($notSaved, 'ES', 'websites', $websiteId);
+        $changed = 'general/country/allow';
+        $sameValue = 'general/country/default';
+        $systemValue = 'general/country/destinations';
+        $paths = [$changed, $sameValue, $systemValue];
+        $resource->saveConfig($changed, 'ES', 'websites', $websiteId);
+        $resource->saveConfig($changed, 'FR', 'stores', $storeId);
+        $resource->saveConfig($sameValue, 'ES', 'websites', $websiteId);
+        $resource->saveConfig($systemValue, 'ES', 'websites', $websiteId);
         $resource->saveConfig('general/single_store_mode/enabled', '1');
         $objectManager->get(ReinitableConfigInterface::class)->reinit();
         $this->assertTrue($storeManager->isSingleStoreMode());
 
         $objectManager->create(Config::class)
             ->setSection('general')
+            ->setGroups(
+                [
+                    'country' => [
+                        'fields' => [
+                            'allow' => ['value' => ['PT']],
+                            'default' => ['value' => $scopeConfig->getValue($sameValue)],
+                            'destinations' => ['inherit' => '1'],
+                        ],
+                    ],
+                ]
+            )
+            ->save();
+
+        $this->assertSame('PT', $this->getConfigValues('default', 0, $paths)[$changed]);
+        $this->assertSame(
+            [$sameValue => 'ES', $systemValue => 'ES'],
+            $this->getConfigValues('websites', $websiteId, $paths),
+            'The website value of the changed field is still there, or the value of another field was removed.'
+        );
+        $this->assertSame([], $this->getConfigValues('stores', $storeId, $paths));
+        $this->assertSame('PT', $scopeConfig->getValue($changed, StoreScopeInterface::SCOPE_STORE));
+        $this->assertSame('ES', $scopeConfig->getValue($sameValue, StoreScopeInterface::SCOPE_STORE));
+        $this->assertSame('ES', $scopeConfig->getValue($systemValue, StoreScopeInterface::SCOPE_STORE));
+    }
+
+    /**
+     * A save for the store view in single store mode, which only code can do, leaves the website value alone.
+     *
+     * @magentoDbIsolation enabled
+     * @return void
+     */
+    public function testSaveForStoreWithSingleStoreModeKeepsWebsiteValue(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $storeManager = $objectManager->get(StoreManagerInterface::class);
+        $websiteId = (int)$storeManager->getWebsite()->getId();
+        $storeId = (int)$storeManager->getStore()->getId();
+        $resource = $objectManager->get(ConfigResource::class);
+        $path = 'general/country/allow';
+        $resource->saveConfig($path, 'ES', 'websites', $websiteId);
+        $resource->saveConfig('general/single_store_mode/enabled', '1');
+        $objectManager->get(ReinitableConfigInterface::class)->reinit();
+        $this->assertTrue($storeManager->isSingleStoreMode());
+
+        $objectManager->create(Config::class)
+            ->setSection('general')
+            ->setStore($storeId)
             ->setGroups(['country' => ['fields' => ['allow' => ['value' => ['PT']]]]])
             ->save();
 
-        $this->assertSame([$saved => 'PT'], $this->getConfigValues('default', 0, [$saved, $notSaved]));
-        $this->assertSame(
-            [$notSaved => 'ES'],
-            $this->getConfigValues('websites', $websiteId, [$saved, $notSaved]),
-            'The website value of the saved field is still there, or the value of another field was removed.'
-        );
-        $this->assertSame([], $this->getConfigValues('stores', $storeId, [$saved, $notSaved]));
-        $this->assertSame(
-            'PT',
-            $objectManager->get(ScopeConfigInterface::class)->getValue($saved, StoreScopeInterface::SCOPE_STORE),
-            'The store does not get the saved value.'
-        );
+        $this->assertSame([$path => 'PT'], $this->getConfigValues('stores', $storeId, [$path]));
+        $this->assertSame([$path => 'ES'], $this->getConfigValues('websites', $websiteId, [$path]));
     }
 
     /**
