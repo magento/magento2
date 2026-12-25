@@ -232,6 +232,7 @@ class ReindexRuleProduct
     ): array {
         foreach ($websiteIds as $websiteId) {
             $websiteTimeData = $this->getWebsiteTimeData($rule, (int)$websiteId, $ruleData);
+            $applicableCustomerGroupIds = $this->getApplicableCustomerGroupIds($ruleData, (int)$websiteId);
 
             foreach ($productBatch as $productId => $validationByWebsite) {
                 if (empty($validationByWebsite[$websiteId])) {
@@ -246,7 +247,7 @@ class ReindexRuleProduct
                     (int)$ruleData['rule_id'],
                     $ruleData['sort_order'],
                     (int)$websiteId,
-                    $ruleData['customer_group_ids']
+                    $applicableCustomerGroupIds
                 );
 
                 $rows = $this->addCustomerGroupRows(
@@ -309,25 +310,44 @@ class ReindexRuleProduct
         int $websiteId,
         array $customerGroupIds
     ): void {
-        if (!isset($validationByWebsite['has_antecedent_rule'])) {
+        if (!isset($validationByWebsite['has_antecedent_rule']) || empty($customerGroupIds)) {
             return;
         }
 
-        $antecedentRuleIds = $validationByWebsite['antecedent_rule_ids'][$websiteId] ?? [];
-        if (isset($validationByWebsite['antecedent_rule_ids']) && (!$antecedentRuleIds || !$customerGroupIds)) {
-            return;
-        }
-        $select = $connection->select()->from($indexTable)
-            ->where('product_id = ?', $productId)
-            ->where('rule_id NOT IN (?)', $ruleId)
-            ->where('sort_order = ?', $sortOrder);
+        $conditions = [
+            'product_id = ?' => $productId,
+            'rule_id NOT IN (?)' => $ruleId,
+            'sort_order = ?' => $sortOrder,
+            'website_id = ?' => $websiteId,
+            'customer_group_id IN (?)' => $customerGroupIds,
+        ];
         if (isset($validationByWebsite['antecedent_rule_ids'])) {
-            $select->where('rule_id IN (?)', $antecedentRuleIds)
-                ->where('website_id = ?', $websiteId)
-                ->where('customer_group_id IN (?)', $customerGroupIds);
+            $antecedentRuleIds = $validationByWebsite['antecedent_rule_ids'][$websiteId] ?? [];
+            if (!$antecedentRuleIds) {
+                return;
+            }
+            $conditions['rule_id IN (?)'] = $antecedentRuleIds;
         }
-        $antecedentRuleProductList = array_keys($connection->fetchAssoc($select));
-        $connection->delete($indexTable, ['rule_product_id IN (?)' => $antecedentRuleProductList]);
+        $connection->delete($indexTable, $conditions);
+    }
+
+    /**
+     * Get customer group ids the rule applies to for the given website
+     *
+     * @param array $ruleData
+     * @param int $websiteId
+     * @return int[]
+     */
+    private function getApplicableCustomerGroupIds(array $ruleData, int $websiteId): array
+    {
+        $customerGroupIds = [];
+        foreach ($ruleData['customer_group_ids'] as $customerGroupId) {
+            $customerGroupId = (int)$customerGroupId;
+            if (!$this->isWebsiteExcluded($customerGroupId, $websiteId, $ruleData['excluded_websites'])) {
+                $customerGroupIds[] = $customerGroupId;
+            }
+        }
+        return $customerGroupIds;
     }
 
     /**
