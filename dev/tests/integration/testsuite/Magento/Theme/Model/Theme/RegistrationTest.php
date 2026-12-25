@@ -131,4 +131,22 @@ class RegistrationTest extends \PHPUnit\Framework\TestCase
         $theme = $this->_model->getThemeFromDb($themePath);
         $this->assertEquals($themePath, $theme->getFullPath());
     }
+
+    /**
+     * A theme that became virtual while its files were missing is physical again once the files are back
+     *
+     * @magentoDbIsolation enabled
+     */
+    public function testVirtualThemeFoundInFilesystemBecomesPhysical()
+    {
+        $this->registerThemes();
+        $theme = $this->_getTestTheme();
+
+        // What register() does to a physical theme when its files are missing.
+        $theme->setType(\Magento\Framework\View\Design\ThemeInterface::TYPE_VIRTUAL)->save();
+
+        $this->registerThemes();
+        $theme = $this->_getTestTheme();
+        $this->assertSame(\Magento\Framework\View\Design\ThemeInterface::TYPE_PHYSICAL, (int)$theme->getType());
+    }
 }
