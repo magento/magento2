@@ -41,6 +41,7 @@ define([
         showWindowCallback:         {},
         beforeSubmitCallback:       {},
         iFrameJSVarname:            null,
+        isSubmitted:                false,
         _listTypeId:                1,
 
         /**
@@ -367,6 +368,7 @@ define([
             if (Object.isFunction(this.beforeSubmitCallback[this.current.listType])) {
                 this.beforeSubmitCallback[this.current.listType]();
             }
+            this.isSubmitted = true;
             this.blockForm.submit();
 
             // Show loader
@@ -392,6 +394,12 @@ define([
          * Triggered when form was submitted and iFrame was loaded. Get response from iFrame and handle it
          */
         onLoadIFrame: function () {
+            // The browser also loads the iframe on its own, e.g. when Back replays an earlier submission
+            if (!this.isSubmitted) {
+                return;
+            }
+            this.isSubmitted = false;
+
             this.blockFormConfirmed.select('[configure_disabled=1]').each(function (element) {
                 element.disabled = element.getAttribute('configure_prev_disabled') == '1';
             });
