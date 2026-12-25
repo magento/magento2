@@ -13,6 +13,7 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\CatalogInventory\Api\StockItemRepositoryInterface;
+use Magento\Checkout\Model\Cart;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\ResourceModel\CustomerRepository;
 use Magento\Framework\Data\Form\FormKey;
@@ -26,6 +27,7 @@ use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\QuoteRepository;
 use Magento\Quote\Test\Fixture\AddProductToCart;
 use Magento\Quote\Test\Fixture\GuestCart;
+use Magento\TestFramework\Fixture\Cache;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorage;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
@@ -110,6 +112,41 @@ class CartTest extends \Magento\TestFramework\TestCase\AbstractController
             ),
             'Response for simple product doesn\'t contain "Update Cart" button'
         );
+    }
+
+    /**
+     * The edit page of a cart item must not be served from the full page cache after the item is removed
+     *
+     * @return void
+     */
+    #[
+        Cache('full_page', true),
+        DataFixture(ProductFixture::class, as: 'product'),
+        DataFixture(GuestCart::class, as: 'cart'),
+        DataFixture(AddProductToCart::class, ['cart_id' => '$cart.id$', 'product_id' => '$product.id$'], 'item')
+    ]
+    public function testConfigureActionRedirectsToCartAfterItemIsRemoved(): void
+    {
+        $cartId = (int)$this->fixtures->get('cart')->getId();
+        $itemId = (int)$this->fixtures->get('item')->getId();
+        $url = 'checkout/cart/configure/id/' . $itemId
+            . '/product_id/' . $this->fixtures->get('product')->getId();
+
+        $this->checkoutSession->setQuoteId($cartId);
+        $this->dispatch($url);
+        $this->assertStringContainsString('id="product-updatecart-button"', $this->getResponse()->getBody());
+
+        $quoteRepository = $this->_objectManager->get(CartRepositoryInterface::class);
+        $quote = $quoteRepository->get($cartId);
+        $quote->removeItem($itemId);
+        $quoteRepository->save($quote);
+
+        $this->_objectManager->removeSharedInstance(Cart::class);
+        $this->checkoutSession->clearQuote();
+        $this->checkoutSession->setQuoteId($cartId);
+        $this->dispatch($url);
+
+        $this->assertRedirect($this->stringEndsWith('checkout/cart/'));
     }
 
     /**
