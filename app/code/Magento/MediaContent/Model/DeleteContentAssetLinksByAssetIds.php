@@ -48,12 +48,11 @@ class DeleteContentAssetLinksByAssetIds implements DeleteContentAssetLinksByAsse
      */
     public function execute(array $assetIds): void
     {
-        $commaSeparatedAssetIds = implode(', ', $assetIds);
         try {
             $this->resourceConnection->getConnection()->delete(
                 $this->resourceConnection->getTableName(self::MEDIA_CONTENT_ASSET_TABLE_NAME),
                 [
-                    self::ASSET_ID . ' IN (?)' => $commaSeparatedAssetIds
+                    self::ASSET_ID . ' IN (?)' => $assetIds
                  ]
             );
         } catch (\Exception $exception) {
@@ -61,7 +60,7 @@ class DeleteContentAssetLinksByAssetIds implements DeleteContentAssetLinksByAsse
             $message = __(
                 'Could not remove media content relations for assets ids: %ids',
                 [
-                    'ids' => $commaSeparatedAssetIds
+                    'ids' => implode(', ', $assetIds)
                 ]
             );
             throw new CouldNotDeleteException($message, $exception);

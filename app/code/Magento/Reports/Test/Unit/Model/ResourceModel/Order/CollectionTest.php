@@ -419,6 +419,28 @@ class CollectionTest extends TestCase
     }
 
     /**
+     * The label of a status can be different from its code, and orders are saved with the code
+     *
+     * @param int $isFilter
+     * @param int $useAggregatedData
+     * @param string $mainTable
+     * @return void
+     */
+    #[DataProvider('salesDataProvider')]
+    public function testCanceledOrdersAreExcludedByStatusCode($isFilter, $useAggregatedData, $mainTable): void
+    {
+        $this->resourceMock->method('getTable')->with($mainTable);
+        $this->scopeConfigMock->method('getValue')->willReturn($useAggregatedData);
+        $this->storeManagerMock->method('getStore')->willReturn($this->createStub(Store::class));
+        $this->configMock->expects($this->once())
+            ->method('getStateStatuses')
+            ->with(\Magento\Sales\Model\Order::STATE_CANCELED, false)
+            ->willReturn(['canceled', 'canceled_by_customer']);
+
+        $this->collection->calculateSales($isFilter);
+    }
+
+    /**
      * @return void
      */
     public function testSetDateRange(): void
