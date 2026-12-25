@@ -41,6 +41,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      */
     public const XML_PATH_DEFAULT_EMAIL_DOMAIN = 'customer/create_account/email_domain';
 
+    /**
+     * Quote data key for applied rule IDs from the order being edited in admin.
+     */
+    public const ORIGINAL_ORDER_APPLIED_RULE_IDS = 'original_order_applied_rule_ids';
+
     private const XML_PATH_EMAIL_REQUIRED_CREATE_ORDER = 'customer/create_account/email_required_create_order';
     /**
      * Quote session object
@@ -626,6 +631,10 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
         $this->setShippingMethod($order->getShippingMethod());
         $quote->getShippingAddress()->setShippingDescription($order->getShippingDescription());
 
+        if ($order->getAppliedRuleIds() && !$order->getReordered()) {
+            $quote->setData(self::ORIGINAL_ORDER_APPLIED_RULE_IDS, $order->getAppliedRuleIds());
+        }
+
         $orderCouponCode = $order->getCouponCode();
         if ($orderCouponCode) {
             $quote->setCouponCode($orderCouponCode);
@@ -1175,6 +1184,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                     __('We could not add a product to cart by the ID "%1".', $productId)
                 );
             }
+        }
+
+        if ($product->isDisabled()) {
+            $this->messageManager->addErrorMessage(__('This product is out of stock.'));
+            throw new LocalizedException(__('This product is disabled.'));
         }
 
         $item = $this->quoteInitializer->init($this->getQuote(), $product, $config);
@@ -2095,8 +2109,9 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      *
      * @param Quote $quote
      * @return array
+     * @throws \Magento\Framework\Exception\NoSuchEntityException
      */
-    private function beforeSubmit(Quote $quote)
+    private function beforeSubmit(Quote $quote): array
     {
         $orderData = [];
         if ($this->getSession()->getOrder()->getId()) {
@@ -2113,6 +2128,12 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                 'increment_id' => $originalId . '-' . ($oldOrder->getEditIncrement() + 1)
             ];
             $quote->setReservedOrderId($orderData['increment_id']);
+        } elseif ($this->getSession()->getReordered()) {
+            $oldOrder = $this->orderRepositoryInterface->get($this->getSession()->getReordered());
+            $orderData = [
+                'relation_parent_id' => $oldOrder->getEntityId(),
+                'relation_parent_real_id' => $oldOrder->getIncrementId()
+            ];
         }
 
         return $orderData;
@@ -2125,14 +2146,18 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      * @return void
      * @throws \Exception
      */
-    private function afterSubmit(Order $order)
+    private function afterSubmit(Order $order): void
     {
-        if ($this->getSession()->getOrder()->getId()) {
+        if ($this->getSession()->getReordered() || $this->getSession()->getOrder()->getId()) {
             $oldOrder = $this->getSession()->getOrder();
+            $oldOrder = $oldOrder->getId() ?
+                $oldOrder : $this->orderRepositoryInterface->get($this->getSession()->getReordered());
             $oldOrder->setRelationChildId($order->getId());
             $oldOrder->setRelationChildRealId($order->getIncrementId());
             $oldOrder->save();
-            $this->orderManagement->cancel($oldOrder->getEntityId());
+            if ($this->getSession()->getOrder()->getId()) {
+                $this->orderManagement->cancel($oldOrder->getEntityId());
+            }
             $order->save();
         }
     }

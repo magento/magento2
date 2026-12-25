@@ -360,6 +360,7 @@ class CreatePostTest extends AbstractController
             ->setParam('city', 'Austin')
             ->setParam('postcode', '78701')
             ->setParam('country_id', 'US')
+            ->setParam('region_id', 57)
             ->setParam('default_billing', '1')
             ->setParam('default_shipping', '1')
             ->setParam('is_subscribed', '0')

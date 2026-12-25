@@ -18,8 +18,10 @@ use Magento\Framework\HTTP\AsyncClient\Response;
 use Magento\Framework\HTTP\AsyncClientInterface;
 use Magento\Framework\Measure\Length;
 use Magento\Framework\Measure\Weight;
+use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Quote\Model\Quote\Address\RateResult\Error;
 use Magento\Quote\Model\Quote\Address\RateResult\ErrorFactory;
+use Magento\Quote\Model\Quote\Address\RateResult\Method;
 use Magento\Quote\Model\Quote\Address\RateResult\MethodFactory;
 use Magento\Shipping\Helper\Carrier as CarrierHelper;
 use Magento\Shipping\Model\Rate\Result;
@@ -29,6 +31,7 @@ use Magento\Usps\Model\Carrier;
 use Magento\Usps\Model\ShipmentService;
 use Magento\Usps\Model\ShippingMethodManager;
 use Magento\Usps\Model\UspsPaymentAuthToken;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -1352,5 +1355,450 @@ class ShipmentServiceTest extends TestCase
         $this->shipmentService->getJsonQuotes();
         $this->assertNotNull($capturedRequestParam);
         return $capturedRequestParam;
+    }
+
+    /**
+     * Multiple packages must produce separate REST payloads with distinct weights.
+     */
+    public function testBuildJsonQuotesRequestParamsListProducesOneRequestPerPackage(): void
+    {
+        $requestMock = new DataObject();
+        $requestMock->setPackages([
+            ['weight' => 1.0],
+            ['weight' => 0.25],
+        ]);
+        $requestMock->setOrigPostal('90034');
+        $requestMock->setDestCountryId('US');
+        $requestMock->setDestPostal('94545');
+        $requestMock->setLength(1);
+        $requestMock->setHeight(1);
+        $requestMock->setWidth(1);
+        $requestMock->setContainer('VARIABLE');
+        $requestMock->setGirth(1);
+
+        $this->carrierModelMock->method('getConfigData')
+            ->willReturnCallback(static function (string $key) {
+                return $key === 'price_type' ? 'COMMERCIAL' : null;
+            });
+        $this->carrierModelMock->method('_isUSCountry')->willReturn(true);
+
+        $method = new \ReflectionMethod(ShipmentService::class, 'buildJsonQuotesRequestParamsList');
+        /** @var array<int, array<string, mixed>> $list */
+        $list = $method->invoke($this->shipmentService, $requestMock);
+
+        $this->assertCount(2, $list);
+        $this->assertSame(1.0, $list[0]['packageDescription']['weight']);
+        $this->assertSame(0.25, $list[1]['packageDescription']['weight']);
+        $this->assertSame('90034', $list[0]['originZIPCode']);
+        $this->assertSame('94545', $list[0]['destinationZIPCode']);
+    }
+
+    #[DataProvider('serviceIdentityDataProvider')]
+    public function testQuoteParsingPreservesServiceIdentity(
+        array $allowedMethods,
+        array $rates,
+        array $expectedCosts,
+        bool $multiplePackages = false
+    ): void {
+        $carrier = $this->getMockBuilder(Carrier::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getConfigData', 'getCode'])
+            ->getMock();
+        $methodFactory = $this->createStub(MethodFactory::class);
+        $this->shipmentService = new ShipmentService(
+            $this->rateFactoryMock,
+            $methodFactory,
+            $this->rateErrorFactoryMock,
+            $this->productCollectionFactoryMock,
+            $this->carrierHelperMock,
+            $this->loggerMock,
+            $this->uspsPaymentAuthTokenMock,
+            new ShippingMethodManager(),
+            $this->httpClientMock,
+            $this->proxyDeferredFactoryMock
+        );
+        $this->shipmentService->setCarrierModel($carrier);
+        $carrier->method('getConfigData')->willReturnMap([
+            ['rest_allowed_methods', implode(',', $allowedMethods)],
+            ['title', 'USPS'],
+            ['specificerrmsg', 'Unavailable'],
+            ['handling_type', Carrier::HANDLING_TYPE_FIXED],
+            ['handling_action', Carrier::HANDLING_ACTION_PERORDER],
+            ['handling_fee', 0.30],
+        ]);
+        $priceCurrency = $this->createStub(PriceCurrencyInterface::class);
+        $priceCurrency->method('round')->willReturnArgument(0);
+        $methodFactory->method('create')
+            ->willReturnCallback(static fn () => new Method($priceCurrency));
+        $this->rateErrorFactoryMock->expects($expectedCosts === [] ? $this->once() : $this->never())
+            ->method('create')
+            ->willReturn($this->createMock(Error::class));
+        $result = $this->createMock(Result::class);
+        $this->rateFactoryMock->expects($this->once())->method('create')->willReturn($result);
+        $actualCosts = [];
+        $actualPrices = [];
+        $result->expects($this->exactly(max(1, count($expectedCosts))))
+            ->method('append')
+            ->willReturnCallback(static function ($rate) use (&$actualCosts, &$actualPrices, $result) {
+                if ($rate instanceof Method) {
+                    $actualCosts[$rate->getMethod()] = $rate->getCost();
+                    $actualPrices[$rate->getMethod()] = $rate->getPrice();
+                }
+                return $result;
+            });
+
+        $response = ['rates' => $rates];
+        if ($multiplePackages) {
+            $method = new \ReflectionMethod(ShipmentService::class, 'parseMergedJsonResponsesIntoResult');
+            $method->invoke($this->shipmentService, [$response, $response]);
+        } else {
+            $this->shipmentService->_parseJsonResponse($response);
+        }
+
+        ksort($expectedCosts);
+        ksort($actualCosts);
+        $this->assertSame($expectedCosts, $actualCosts);
+        foreach ($expectedCosts as $code => $cost) {
+            $this->assertEqualsWithDelta($cost + 0.30, $actualPrices[$code], 0.00001);
+        }
+    }
+
+    public static function serviceIdentityDataProvider(): array
+    {
+        return array_merge(
+            self::parcelServiceIdentityDataProvider(),
+            self::mailServiceIdentityDataProvider()
+        );
+    }
+
+    public static function parcelServiceIdentityDataProvider(): array
+    {
+        $groundCode = 'USPS_GROUND_ADVANTAGE_MACHINABLE_SINGLE-PIECE';
+        $priorityCode = 'PRIORITY_MAIL_MACHINABLE_SINGLE-PIECE';
+        $holidayCode = 'PRIORITY_MAIL_EXPRESS_LEGAL_FLAT_RATE_ENVELOPE_HOLIDAY_DELIVERY';
+        $groundRate = [
+            'description' => 'USPS Ground Advantage Machinable Single-piece',
+            'mailClass' => 'USPS_GROUND_ADVANTAGE',
+            'processingCategory' => 'MACHINABLE',
+            'rateIndicator' => 'SP',
+            'destinationEntryFacilityType' => 'NONE',
+            'price' => 8.39,
+        ];
+        $priorityRate = array_replace($groundRate, [
+            'description' => 'Priority Mail Machinable Single-piece',
+            'mailClass' => 'PRIORITY_MAIL',
+            'price' => 9.50,
+        ]);
+        $groundCubic = array_replace($groundRate, [
+            'description' => 'USPS Ground Advantage Cubic',
+            'rateIndicator' => 'CP',
+            'price' => 7.85,
+        ]);
+        $cases = [
+            'single-piece prices exclude cheaper cubic and destination-entry services' => [
+                [$groundCode, $priorityCode],
+                [
+                    $groundRate,
+                    $priorityRate,
+                    $groundCubic,
+                    array_replace($groundCubic, ['rateIndicator' => 'P5']),
+                    array_replace($priorityRate, [
+                        'description' => 'Priority Mail Cubic',
+                        'rateIndicator' => 'CP',
+                        'price' => 9.46,
+                    ]),
+                    array_replace($priorityRate, [
+                        'description' => 'Priority Mail Open and Distribute',
+                        'destinationEntryFacilityType' => 'DDU',
+                        'price' => 9.10,
+                    ]),
+                ],
+                [$groundCode => 8.39, $priorityCode => 9.50],
+            ],
+            'complete metadata identifies a renamed service' => [
+                [$groundCode],
+                [array_replace($groundRate, ['description' => 'Renamed Ground Advantage service'])],
+                [$groundCode => 8.39],
+            ],
+            'canonical description without optional metadata' => [
+                [$groundCode],
+                [['description' => $groundRate['description'], 'price' => 8.39]],
+                [$groundCode => 8.39],
+            ],
+            'canonical description with partial metadata' => [
+                [$groundCode],
+                [[
+                    'description' => $groundRate['description'],
+                    'mailClass' => $groundRate['mailClass'],
+                    'price' => 8.39,
+                ]],
+                [$groundCode => 8.39],
+            ],
+            'unidentified variant cannot replace a selected single-piece service' => [
+                [$groundCode, $priorityCode],
+                [
+                    $groundRate,
+                    $groundCubic,
+                    array_replace($priorityRate, [
+                        'description' => 'Priority Mail Cubic',
+                        'rateIndicator' => 'CP',
+                        'price' => 9.46,
+                    ]),
+                ],
+                [$groundCode => 8.39],
+            ],
+            'multi-package totals exclude cheaper cubic quotes' => [
+                [$groundCode],
+                [$groundRate, $groundCubic],
+                [$groundCode => 16.78],
+                true,
+            ],
+            'description matching an unregistered selected method code' => [
+                [$holidayCode],
+                [[
+                    'description' => 'Priority Mail Express Legal Flat Rate Envelope Holiday Delivery',
+                    'mailClass' => 'PRIORITY_MAIL_EXPRESS',
+                    'processingCategory' => 'FLATS',
+                    'rateIndicator' => 'E7',
+                    'destinationEntryFacilityType' => 'NONE',
+                    'price' => 27.50,
+                ]],
+                [$holidayCode => 27.50],
+            ],
+        ];
+
+        return array_merge($cases, self::getNonstandardServiceIdentityCases());
+    }
+
+    /**
+     * Build domestic single-piece cases with NONSTANDARD response metadata.
+     *
+     * @return array
+     */
+    private static function getNonstandardServiceIdentityCases(): array
+    {
+        $cases = [];
+        foreach (['PRIORITY_MAIL' => 73.06, 'USPS_GROUND_ADVANTAGE' => 58.16] as $mailClass => $price) {
+            $code = $mailClass . '_MACHINABLE_SINGLE-PIECE';
+            $singlePiece = [
+                'description' => 'Nonstandard Single-piece',
+                'mailClass' => $mailClass,
+                'processingCategory' => 'NONSTANDARD',
+                'rateIndicator' => 'SP',
+                'destinationEntryFacilityType' => 'NONE',
+                'price' => $price,
+            ];
+            $ineligibleRates = [
+                array_replace($singlePiece, [
+                    'description' => 'PMOD Half Tray',
+                    'processingCategory' => 'OPEN_AND_DISTRIBUTE',
+                    'rateIndicator' => 'O2',
+                    'destinationEntryFacilityType' => 'AREA_DISTRIBUTION_CENTER',
+                    'price' => 27.49,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'PMOD Single-piece',
+                    'processingCategory' => 'OPEN_AND_DISTRIBUTE',
+                    'destinationEntryFacilityType' => 'DESTINATION_DELIVERY_UNIT',
+                    'price' => 28.00,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'Cubic',
+                    'processingCategory' => 'MACHINABLE',
+                    'rateIndicator' => 'CP',
+                    'price' => 20.00,
+                ]),
+                array_replace($singlePiece, [
+                    'description' => 'Flat Rate Box',
+                    'processingCategory' => 'MACHINABLE',
+                    'rateIndicator' => 'FB',
+                    'price' => 25.00,
+                ]),
+            ];
+            $rates = [$singlePiece, ...$ineligibleRates];
+            $cases[$mailClass . ' nonstandard single-piece excludes cheaper variants'] = [
+                [$code], $rates, [$code => $price],
+            ];
+            $cases[$mailClass . ' nonstandard selection is independent of response order'] = [
+                [$code], array_reverse($rates), [$code => $price],
+            ];
+            $cases[$mailClass . ' nonstandard multi-package totals exclude cheaper variants'] = [
+                [$code], $rates, [$code => $price * 2], true,
+            ];
+            $cases[$mailClass . ' without an eligible single-piece quote is unavailable'] = [
+                [$code], $ineligibleRates, [],
+            ];
+            $cases[$mailClass . ' canonical description cannot override incompatible metadata'] = [
+                [$code],
+                [array_replace($ineligibleRates[1], ['description' => str_replace('_', ' ', $code)])],
+                [],
+            ];
+            $cases[$mailClass . ' nonstandard quote requires complete identity'] = [
+                [$code],
+                [array_diff_key($singlePiece, ['destinationEntryFacilityType' => true])],
+                [],
+            ];
+        }
+
+        return $cases;
+    }
+
+    public static function mailServiceIdentityDataProvider(): array
+    {
+        $cases = [];
+        foreach (['LIBRARY_MAIL' => 4.87, 'MEDIA_MAIL' => 5.13] as $mailClass => $price) {
+            $title = $mailClass === 'LIBRARY_MAIL' ? 'Library Mail' : 'Media Mail';
+            $legacyCode = $mailClass . '_MACHINABLE_5-DIGIT';
+            $singlePieceCode = $mailClass . '_MACHINABLE_SINGLE-PIECE';
+            $singlePieceRate = [
+                'description' => $title . ' Machinable Single-piece',
+                'mailClass' => $mailClass,
+                'processingCategory' => 'MACHINABLE',
+                'rateIndicator' => 'SP',
+                'destinationEntryFacilityType' => 'NONE',
+                'price' => $price,
+            ];
+            $legacyDescription = $mailClass === 'LIBRARY_MAIL' ? $title : $title . ' Machinable 5-digit';
+            $legacyRate = array_replace($singlePieceRate, [
+                'description' => $legacyDescription,
+                'rateIndicator' => '5D',
+                'price' => 10.00,
+            ]);
+            $cases[$mailClass . ' five-digit and single-piece prices remain separate'] = [
+                [$legacyCode, $singlePieceCode],
+                [$singlePieceRate, $legacyRate],
+                [$legacyCode => 10.00, $singlePieceCode => $price],
+            ];
+            $cases[$mailClass . ' five-digit selection keeps single-piece rate when five-digit is not returned'] = [
+                [$legacyCode],
+                [$singlePieceRate],
+                [$legacyCode => $price],
+            ];
+            $cases[$mailClass . ' legacy description without optional metadata'] = [
+                [$legacyCode],
+                [['description' => $legacyDescription, 'price' => 10.00]],
+                [$legacyCode => 10.00],
+            ];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * Merged JSON quote parsing must sum the same carrier method across packages (ACP2E-4813).
+     */
+    public function testParseMergedJsonResponsesIntoResultSumsPricesPerMethod(): void
+    {
+        $rateRow = [
+            'description' => 'Priority Mail',
+            'price' => 3.5,
+        ];
+        $responseChunk = ['rates' => [$rateRow]];
+
+        $this->carrierModelMock->method('getConfigData')->willReturnCallback(
+            function (string $key) {
+                if ($key === 'rest_allowed_methods') {
+                    return 'PRIORITY_MAIL';
+                }
+                if ($key === 'title') {
+                    return 'USPS';
+                }
+                if ($key === 'specificerrmsg') {
+                    return 'Unavailable';
+                }
+                return null;
+            }
+        );
+        $this->carrierModelMock->method('getCode')->willReturnCallback(
+            function (string $type, string $code) {
+                if ($type === 'rest_method' && $code === 'PRIORITY_MAIL') {
+                    return 'Priority Mail';
+                }
+
+                return null;
+            }
+        );
+        $this->shippingMethodManagerMock->method('getMethodTitle')
+            ->with('PRIORITY_MAIL')
+            ->willReturn('Priority Mail Title');
+        $this->carrierModelMock->method('getMethodPrice')
+            ->willReturnCallback(static fn($cost) => (float) $cost);
+
+        $resultMock = $this->createMock(Result::class);
+        $this->rateFactoryMock->expects($this->once())->method('create')->willReturn($resultMock);
+
+        $methodEntity = $this->createMock(\Magento\Quote\Model\Quote\Address\RateResult\Method::class);
+        $methodEntity->expects($this->once())->method('setPrice')->with(7.0)->willReturnSelf();
+
+        $this->rateMethodFactoryMock->expects($this->once())
+            ->method('create')
+            ->willReturn($methodEntity);
+
+        $resultMock->expects($this->once())->method('append')->with($methodEntity);
+
+        $reflect = new \ReflectionMethod(ShipmentService::class, 'parseMergedJsonResponsesIntoResult');
+        $reflect->invoke($this->shipmentService, [$responseChunk, $responseChunk]);
+    }
+
+    /**
+     * Multi-package cached quotes envelope restores summed totals.
+     */
+    public function testCreateResultFromCachedJsonQuotesReadsMultiPackageEnvelope(): void
+    {
+        $rateRow = [
+            'description' => 'Priority Mail',
+            'price' => 2.0,
+        ];
+        $body = json_encode(['rates' => [$rateRow]]);
+
+        $multiFlag = (new \ReflectionClassConstant(
+            ShipmentService::class,
+            'MULTI_PACKAGE_CACHE_FLAG'
+        ))->getValue();
+        $cached = json_encode([
+            $multiFlag => true,
+            'bodies' => [$body, $body],
+        ]);
+
+        $this->carrierModelMock->method('getConfigData')->willReturnCallback(
+            function (string $key) {
+                if ($key === 'rest_allowed_methods') {
+                    return 'PRIORITY_MAIL';
+                }
+                if ($key === 'title') {
+                    return 'USPS';
+                }
+                if ($key === 'specificerrmsg') {
+                    return 'Unavailable';
+                }
+                return null;
+            }
+        );
+        $this->carrierModelMock->method('getCode')->willReturnCallback(
+            function (string $type, string $code) {
+                if ($type === 'rest_method' && $code === 'PRIORITY_MAIL') {
+                    return 'Priority Mail';
+                }
+
+                return null;
+            }
+        );
+        $this->shippingMethodManagerMock->method('getMethodTitle')
+            ->with('PRIORITY_MAIL')
+            ->willReturn('Priority Mail Title');
+        $this->carrierModelMock->method('getMethodPrice')
+            ->willReturnCallback(static fn($cost) => (float) $cost);
+
+        $resultMock = $this->createMock(Result::class);
+        $this->rateFactoryMock->expects($this->once())->method('create')->willReturn($resultMock);
+
+        $methodEntity = $this->createMock(\Magento\Quote\Model\Quote\Address\RateResult\Method::class);
+        $methodEntity->expects($this->once())->method('setPrice')->with(4.0)->willReturnSelf();
+
+        $this->rateMethodFactoryMock->expects($this->once())->method('create')->willReturn($methodEntity);
+        $resultMock->expects($this->once())->method('append')->with($methodEntity);
+
+        $reflect = new \ReflectionMethod(ShipmentService::class, 'createResultFromCachedJsonQuotes');
+        $reflect->invoke($this->shipmentService, $cached);
     }
 }
