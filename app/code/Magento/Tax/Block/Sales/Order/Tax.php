@@ -9,7 +9,9 @@
  */
 namespace Magento\Tax\Block\Sales\Order;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Sales\Model\Order;
+use Magento\Tax\ViewModel\PercentFormatter;
 
 /**
  *  Tax totals modification block.
@@ -40,13 +42,17 @@ class Tax extends \Magento\Framework\View\Element\Template
      * @param \Magento\Framework\View\Element\Template\Context $context
      * @param \Magento\Tax\Model\Config $taxConfig
      * @param array $data
+     * @param PercentFormatter|null $percentFormatter
      */
     public function __construct(
         \Magento\Framework\View\Element\Template\Context $context,
         \Magento\Tax\Model\Config $taxConfig,
-        array $data = []
+        array $data = [],
+        ?PercentFormatter $percentFormatter = null
     ) {
         $this->_config = $taxConfig;
+        $data['taxPercentFormatter'] = $percentFormatter
+            ?? ObjectManager::getInstance()->get(PercentFormatter::class);
         parent::__construct($context, $data);
     }
 

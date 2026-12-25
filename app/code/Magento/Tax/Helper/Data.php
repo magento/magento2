@@ -562,21 +562,6 @@ class Data extends \Magento\Framework\App\Helper\AbstractHelper
     }
 
     /**
-     * Format a tax rate percent in the number format of the current locale, without trailing zeros
-     *
-     * @param float|string|null $percent
-     * @return string
-     */
-    public function formatPercent($percent): string
-    {
-        $formatter = new \NumberFormatter($this->_localeResolver->getLocale(), \NumberFormatter::DECIMAL);
-        $formatter->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 0);
-        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 4);
-
-        return (string)$formatter->format((float)$percent);
-    }
-
-    /**
      * Get calculated taxes for each tax class
      *
      * This method returns array with format:
