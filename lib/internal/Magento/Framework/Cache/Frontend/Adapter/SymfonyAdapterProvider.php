@@ -33,6 +33,7 @@ use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
  * Symfony cache adapter factory
  *
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
+ * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
  */
 class SymfonyAdapterProvider implements ResetAfterRequestInterface
 {
