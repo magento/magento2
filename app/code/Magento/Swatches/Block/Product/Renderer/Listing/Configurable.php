@@ -5,14 +5,20 @@
  */
 namespace Magento\Swatches\Block\Product\Renderer\Listing;
 
+use Magento\Catalog\Api\Data\ProductAttributeInterface;
 use Magento\Catalog\Block\Product\Context;
 use Magento\Catalog\Helper\Product as CatalogProduct;
-use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Layer\Resolver;
+use Magento\Catalog\Model\Product;
+use Magento\Catalog\Model\Product\ProductList\Toolbar;
+use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
+use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 use Magento\ConfigurableProduct\Helper\Data;
 use Magento\ConfigurableProduct\Model\ConfigurableAttributeData;
 use Magento\Customer\Helper\Session\CurrentCustomer;
+use Magento\Eav\Model\Entity\Attribute\ScopedAttributeInterface;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\PageCache\Identifier;
 use Magento\Framework\Json\EncoderInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Stdlib\ArrayUtils;
@@ -45,6 +51,21 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
     private $layerResolver;
 
     /**
+     * @var CollectionFactory
+     */
+    private $attributeCollectionFactory;
+
+    /**
+     * @var Identifier
+     */
+    private $pageIdentifier;
+
+    /**
+     * @var bool|null
+     */
+    private $hasConfigurableParams;
+
+    /**
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      * @param Context $context
      * @param ArrayUtils $arrayUtils
@@ -61,6 +82,8 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
      * @param \Magento\Framework\Locale\Format|null $localeFormat
      * @param \Magento\ConfigurableProduct\Model\Product\Type\Configurable\Variations\Prices|null $variationPrices
      * @param Resolver $layerResolver
+     * @param CollectionFactory|null $attributeCollectionFactory
+     * @param Identifier|null $pageIdentifier
      */
     public function __construct(
         Context $context,
@@ -77,7 +100,9 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
         ?SwatchAttributesProvider $swatchAttributesProvider = null,
         ?\Magento\Framework\Locale\Format $localeFormat = null,
         ?\Magento\ConfigurableProduct\Model\Product\Type\Configurable\Variations\Prices $variationPrices = null,
-        ?Resolver $layerResolver = null
+        ?Resolver $layerResolver = null,
+        ?CollectionFactory $attributeCollectionFactory = null,
+        ?Identifier $pageIdentifier = null
     ) {
         parent::__construct(
             $context,
@@ -100,6 +125,10 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
             \Magento\ConfigurableProduct\Model\Product\Type\Configurable\Variations\Prices::class
         );
         $this->layerResolver = $layerResolver ?: ObjectManager::getInstance()->get(Resolver::class);
+        $this->attributeCollectionFactory = $attributeCollectionFactory ?: ObjectManager::getInstance()->get(
+            CollectionFactory::class
+        );
+        $this->pageIdentifier = $pageIdentifier ?: ObjectManager::getInstance()->get(Identifier::class);
     }
 
     /**
@@ -256,6 +285,27 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
      */
     private function getLayeredAttributesIfExists(Product $configurableProduct, array $additionalAttributes)
     {
+        if (!$additionalAttributes) {
+            return [];
+        }
+
+        // Skip loading product attributes if no param is a configurable attribute
+        if ($this->hasConfigurableParams === null) {
+            $this->hasConfigurableParams = false;
+            $params = $this->filterAdditionalAttributes($additionalAttributes);
+            if ($params) {
+                $this->hasConfigurableParams = (bool)$this->attributeCollectionFactory->create()
+                    ->setCodeFilter(array_map('strval', array_keys($params)))
+                    ->addFieldToFilter(ProductAttributeInterface::IS_USER_DEFINED, 1)
+                    ->addFieldToFilter(Attribute::KEY_IS_GLOBAL, ScopedAttributeInterface::SCOPE_GLOBAL)
+                    ->addFieldToFilter(ProductAttributeInterface::FRONTEND_INPUT, ['neq' => 'multiselect'])
+                    ->getSize();
+            }
+        }
+        if (!$this->hasConfigurableParams) {
+            return [];
+        }
+
         $configurableAttributes = $this->swatchHelper->getAttributesFromConfigurable($configurableProduct);
 
         $layeredAttributes = [];
@@ -277,5 +327,24 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
         }
 
         return $layeredAttributes;
+    }
+
+    /**
+     * Remove toolbar and marketing params
+     *
+     * @param array $additionalAttributes
+     * @return array
+     */
+    public function filterAdditionalAttributes(array $additionalAttributes): array
+    {
+        $params = $this->pageIdentifier->removeMarketingParameters($additionalAttributes);
+
+        return array_diff_key($params, array_flip([
+            Toolbar::PAGE_PARM_NAME,
+            Toolbar::LIMIT_PARAM_NAME,
+            Toolbar::ORDER_PARAM_NAME,
+            Toolbar::DIRECTION_PARAM_NAME,
+            Toolbar::MODE_PARAM_NAME,
+        ]));
     }
 }
