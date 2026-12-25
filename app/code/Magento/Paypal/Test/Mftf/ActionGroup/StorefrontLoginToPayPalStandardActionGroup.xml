@@ -13,5 +13,6 @@
             <description>Remove click next btn in the action group StorefrontLoginToPayPalPaymentAccountTwoStepActionGroup</description>
         </annotations>
         <remove keyForRemoval="clickNext"/>
+        <conditionalClick selector="{{PayPalPaymentSection.nextButton}}" dependentSelector="{{PayPalPaymentSection.nextButton}}" visible="true" after="fillEmail" stepKey="clickNextIfVisible"/>
     </actionGroup>
 </actionGroups>
