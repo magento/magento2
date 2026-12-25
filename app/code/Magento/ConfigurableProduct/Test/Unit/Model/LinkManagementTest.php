@@ -27,6 +27,7 @@ use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Eav\Model\Entity\Attribute\Option;
 use Magento\Framework\Api\DataObjectHelper;
 use Magento\Framework\Api\ExtensionAttributesInterface;
+use Magento\Framework\Exception\State\InvalidTransitionException;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -233,7 +234,7 @@ class LinkManagementTest extends TestCase
      */
     public function testAddChildStateException(): void
     {
-        $this->expectException('Magento\Framework\Exception\StateException');
+        $this->expectException(InvalidTransitionException::class);
         $this->expectExceptionMessage('The product is already attached.');
         $productSku = 'configurable-sku';
         $childSku = 'simple-sku';

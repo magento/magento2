@@ -17,6 +17,7 @@ use Magento\Framework\DB\Adapter\DeadlockException;
 use Magento\Framework\DB\Adapter\LockWaitException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Exception\State\InvalidTransitionException;
 use Magento\Framework\MessageQueue\ConsumerConfigurationInterface;
 use Magento\Framework\MessageQueue\MessageEncoder;
 use Magento\Framework\MessageQueue\MessageValidator;
@@ -207,8 +208,8 @@ class OperationProcessor
                 $result['messages'][] =
                     __('Sorry, something went wrong during product prices update. Please see log for details.');
             }
-        } catch (NoSuchEntityException $e) {
-            $this->logger->error($e->getMessage());
+        } catch (NoSuchEntityException|InvalidTransitionException $e) {
+            $this->logger->warning($e->getMessage());
             $result['status'] = OperationInterface::STATUS_TYPE_NOT_RETRIABLY_FAILED;
             $result['error_code'] = $e->getCode();
             $result['messages'][] = $e->getMessage();
