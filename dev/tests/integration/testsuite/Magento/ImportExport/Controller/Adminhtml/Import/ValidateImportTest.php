@@ -49,7 +49,6 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
         $this->getRequest()->setPostValue('_import_field_separator', $delimiter);
 
         $this->uploadFile($fileName, $mimeType);
-        $filesBefore = $this->getUploadedSourceFiles();
 
         $this->dispatch('backend/admin/import/validate');
 
@@ -59,7 +58,6 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
             '/clear[^\[]*\[[^\]]*(import_file|import_image_archive)[^\]]*\]/m',
             $this->getResponse()->getBody()
         );
-        $this->assertSame($filesBefore, $this->getUploadedSourceFiles());
     }
 
     /**
@@ -129,16 +127,6 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
                 'preferences' => [FileTransferFactory::class => HttpFactoryMock::class]
             ]
         );
-    }
-
-    /**
-     * @return string[]
-     */
-    private function getUploadedSourceFiles(): array
-    {
-        $directory = $this->getImportExportDirectory();
-
-        return $directory->isExist('importexport') ? $directory->read('importexport') : [];
     }
 
     /**

@@ -216,11 +216,6 @@ class Import extends AbstractModel
     private $localeEmulator;
 
     /**
-     * @var string|null
-     */
-    private ?string $uploadedSourceFile = null;
-
-    /**
      * @param LoggerInterface $logger
      * @param Filesystem $filesystem
      * @param DataHelper $importExportData
@@ -666,11 +661,9 @@ class Import extends AbstractModel
         try {
             $source = $this->_getSourceAdapter($sourceFile);
         } catch (\Exception $e) {
-            $this->deleteSourceFile($sourceFile);
+            $this->_varDirectory->delete($this->_varDirectory->getRelativePath($sourceFile));
             throw new LocalizedException(__($e->getMessage()));
         }
-        // The zip adapter replaces the archive with the CSV file extracted from it
-        $this->uploadedSourceFile = preg_replace('/\.zip$/i', '.csv', $sourceFile);
 
         return $source;
     }
@@ -702,51 +695,10 @@ class Import extends AbstractModel
      */
     public function validateSource(AbstractSource $source)
     {
-        try {
-            return $this->localeEmulator->emulate(
-                fn () => $this->validateSourceCallback($source),
-                $this->getData('locale') ?: null
-            );
-        } finally {
-            $this->deleteUploadedSourceFile();
-        }
-    }
-
-    /**
-     * Delete the source file uploaded for this import
-     *
-     * @return void
-     */
-    private function deleteUploadedSourceFile(): void
-    {
-        if ($this->uploadedSourceFile === null) {
-            return;
-        }
-
-        try {
-            $this->deleteSourceFile($this->uploadedSourceFile);
-        } catch (FileSystemException $e) {
-            $this->_logger->critical($e);
-        }
-        $this->uploadedSourceFile = null;
-    }
-
-    /**
-     * Delete the source file and the directory created for it
-     *
-     * @param string $sourceFile
-     * @return void
-     * @throws FileSystemException
-     */
-    private function deleteSourceFile(string $sourceFile): void
-    {
-        $file = $this->_varDirectory->getRelativePath($sourceFile);
-        $this->_varDirectory->delete($file);
-        // phpcs:ignore Magento2.Functions.DiscouragedFunction
-        $directory = dirname($file);
-        if ($this->_varDirectory->read($directory) === []) {
-            $this->_varDirectory->delete($directory);
-        }
+        return $this->localeEmulator->emulate(
+            fn () => $this->validateSourceCallback($source),
+            $this->getData('locale') ?: null
+        );
     }
 
     /**

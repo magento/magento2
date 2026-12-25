@@ -550,25 +550,6 @@ class ImportTest extends AbstractImportTestCase
         $this->assertStringContainsString('There are no valid rows to import', $logTrace);
     }
 
-    public function testValidateSourceKeepsResultWhenUploadedFileCannotBeDeleted(): void
-    {
-        $exception = new FileSystemException(__('The file cannot be deleted.'));
-        $this->_varDirectory->expects($this->once())
-            ->method('delete')
-            ->willThrowException($exception);
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())
-            ->method('critical')
-            ->with($exception);
-        $this->setPropertyValue($this->import, '_logger', $logger);
-        // The property is private in Import, so it is not visible through the class of the mock
-        (new \ReflectionProperty(Import::class, 'uploadedSourceFile'))
-            ->setValue($this->import, 'importexport/random/catalog_product.csv');
-        $this->localeEmulator->method('emulate')->willReturn(true);
-
-        $this->assertTrue($this->import->validateSource($this->createMock(Csv::class)));
-    }
-
     public function testInvalidateIndex()
     {
         $indexers = [
