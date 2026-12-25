@@ -24,7 +24,6 @@ use Magento\Eav\Api\Data\AttributeInterface;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\DeploymentConfig;
-use Magento\Framework\App\PageCache\Identifier;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Config\ConfigOptionsListConstants;
@@ -124,6 +123,7 @@ class ConfigurableTest extends TestCase
         $this->jsonEncoder = $this->createMock(EncoderInterface::class);
         $this->helper = $this->createMock(Data::class);
         $this->swatchHelper = $this->createMock(\Magento\Swatches\Helper\Data::class);
+        $this->swatchHelper->method('filterAdditionalAttributes')->willReturnArgument(0);
         $this->swatchMediaHelper = $this->createMock(Media::class);
         $this->catalogProduct = $this->createMock(Product::class);
         $this->currentCustomer = $this->createMock(CurrentCustomer::class);
@@ -184,8 +184,7 @@ class ConfigurableTest extends TestCase
                 'data' => [],
                 'variationPrices' => $this->variationPricesMock,
                 'customerSession' => $customerSession,
-                'attributeCollectionFactory' => $attributeCollectionFactory,
-                'pageIdentifier' => $this->createPartialMock(Identifier::class, [])
+                'attributeCollectionFactory' => $attributeCollectionFactory
             ]
         );
     }
