@@ -314,16 +314,21 @@ class ReindexRuleProduct
             return;
         }
 
-        $connection->delete(
-            $indexTable,
-            [
-                'product_id = ?' => $productId,
-                'rule_id NOT IN (?)' => $ruleId,
-                'sort_order = ?' => $sortOrder,
-                'website_id = ?' => $websiteId,
-                'customer_group_id IN (?)' => $customerGroupIds,
-            ]
-        );
+        $conditions = [
+            'product_id = ?' => $productId,
+            'rule_id NOT IN (?)' => $ruleId,
+            'sort_order = ?' => $sortOrder,
+            'website_id = ?' => $websiteId,
+            'customer_group_id IN (?)' => $customerGroupIds,
+        ];
+        if (isset($validationByWebsite['antecedent_rule_ids'])) {
+            $antecedentRuleIds = $validationByWebsite['antecedent_rule_ids'][$websiteId] ?? [];
+            if (!$antecedentRuleIds) {
+                return;
+            }
+            $conditions['rule_id IN (?)'] = $antecedentRuleIds;
+        }
+        $connection->delete($indexTable, $conditions);
     }
 
     /**

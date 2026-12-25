@@ -15,6 +15,7 @@ use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Filesystem\DriverInterface;
 use Magento\Framework\Filesystem\Io\File;
+use Magento\ImportExport\Model\Export\Attempt;
 use Magento\ImportExport\Model\Export\ConfigInterface;
 use Magento\ImportExport\Model\Export\FileInfo;
 use Magento\ImportExport\Ui\DataProvider\ExportFileDataProvider;
@@ -76,7 +77,8 @@ class ExportFileDataProviderTest extends TestCase
             $this->fileIOMock,
             new FileInfo(
                 $this->createConfiguredMock(ConfigInterface::class, ['getFileFormats' => ['csv' => []]]),
-                $fileInfoIoMock
+                $fileInfoIoMock,
+                $this->createMock(Attempt::class)
             )
         );
     }

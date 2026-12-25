@@ -13,5 +13,6 @@
             <description>remove click btn which is not coming when we login with paypal standard payment enabled</description>
         </annotations>
         <remove keyForRemoval="clickNext"/>
+        <conditionalClick selector="{{PayPalPaymentSection.nextButton}}" dependentSelector="{{PayPalPaymentSection.nextButton}}" visible="true" after="fillEmail" stepKey="clickNextIfVisible"/>
     </actionGroup>
 </actionGroups>
