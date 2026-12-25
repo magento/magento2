@@ -9,6 +9,7 @@ namespace Magento\Framework\Data\Form\Filter;
 use Exception;
 use Magento\Framework\Filter\LocalizedToNormalized;
 use Magento\Framework\Filter\NormalizedToLocalized;
+use Magento\Framework\Locale\Resolver;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Stdlib\DateTime;
 
@@ -57,8 +58,10 @@ class Date implements FilterInterface
         $filterInput = new LocalizedToNormalized(
             ['date_format' => $this->_dateFormat, 'locale' => $this->localeResolver->getLocale()]
         );
+        // The internal format is not localized: it is written with the digits of the default locale,
+        // whatever numbering system the current locale has.
         $filterInternal = new NormalizedToLocalized(
-            ['date_format' => DateTime::DATE_INTERNAL_FORMAT, 'locale' => $this->localeResolver->getLocale()]
+            ['date_format' => DateTime::DATE_INTERNAL_FORMAT, 'locale' => Resolver::DEFAULT_LOCALE]
         );
 
         $value = $filterInput->filter($value);
