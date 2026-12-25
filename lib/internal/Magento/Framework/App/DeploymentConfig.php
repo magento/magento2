@@ -32,16 +32,16 @@ class DeploymentConfig
     /**
      * Configuration data
      *
-     * @var array
+     * @var array|null
      */
-    private $data = [];
+    private ?array $data = null;
 
     /**
      * Flattened data
      *
-     * @var array
+     * @var array|null
      */
-    private $flatData = [];
+    private ?array $flatData = null;
 
     /**
      * Injected configuration data
@@ -51,18 +51,6 @@ class DeploymentConfig
     private $overrideData;
 
     /**
-     * @var array
-     */
-    private $envOverrides = [];
-
-    /**
-     * @var array
-     */
-    private $readerLoad = [];
-
-    /**
-     * Constructor
-     *
      * Data can be optionally injected in the constructor. This object's public interface is intentionally immutable
      *
      * @param DeploymentConfig\Reader $reader
@@ -85,19 +73,11 @@ class DeploymentConfig
      */
     public function get($key = null, $defaultValue = null)
     {
+        $this->loadFlatData();
         if ($key === null) {
-            if (empty($this->flatData)) {
-                $this->reloadData();
-            }
             return $this->flatData;
         }
-        $result = $this->getByKey($key);
-        if ($result === null) {
-            if (empty($this->flatData) || count($this->getAllEnvOverrides())) {
-                $this->reloadData();
-            }
-            $result = $this->getByKey($key);
-        }
+        $result = $this->getByKey($key) ?? $this->getEnvVar($key);
         return $result ?? $defaultValue;
     }
 
@@ -123,17 +103,11 @@ class DeploymentConfig
      */
     public function getConfigData($key = null)
     {
+        $this->loadData();
         if ($key === null) {
-            if (empty($this->data)) {
-                $this->reloadInitialData();
-            }
             return $this->data;
         }
         $result = $this->getConfigDataByKey($key);
-        if ($result === null) {
-            $this->reloadInitialData();
-            $result = $this->getConfigDataByKey($key);
-        }
         return $result;
     }
 
@@ -144,8 +118,8 @@ class DeploymentConfig
      */
     public function resetData()
     {
-        $this->data = [];
-        $this->flatData = [];
+        $this->data = null;
+        $this->flatData = null;
     }
 
     /**
@@ -181,16 +155,19 @@ class DeploymentConfig
      * @throws FileSystemException
      * @throws RuntimeException
      */
-    private function reloadInitialData(): void
+    private function loadData(): void
     {
-        if (empty($this->readerLoad) || empty($this->data) || empty($this->flatData)) {
-            $this->readerLoad = $this->reader->load();
+        if (null !== $this->data) {
+            return;
         }
+
+        $data = $this->reader->load();
         $this->data = array_replace(
-            $this->readerLoad,
+            $data,
             $this->overrideData ?? [],
             $this->getEnvOverride()
         );
+        $this->flatData = null;
     }
 
     /**
@@ -200,40 +177,258 @@ class DeploymentConfig
      * @throws FileSystemException
      * @throws RuntimeException
      */
-    private function reloadData(): void
+    private function loadFlatData(): void
     {
-        $this->reloadInitialData();
+        $this->loadData();
+        if (null !== $this->flatData) {
+            return;
+        }
+
         // flatten data for config retrieval using get()
-        $this->flatData = $this->flattenParams($this->data);
-        $this->flatData = $this->getAllEnvOverrides() + $this->flatData;
+        // conventional MAGENTO_DC_* env vars are applied to get() only; getConfigData() keeps returning
+        // deployment file data merged with constructor and MAGENTO_DC__OVERRIDE data
+        $flatData = $this->flattenParams($this->data);
+        $envVars = $this->resolveEnvVarPaths($this->getEnvVars());
+        foreach ($this->flattenParams($this->getNestedEnvVars($envVars)) as $path => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if (!array_key_exists($path, $flatData)) {
+                $flatData[$path] = $value;
+            } elseif (is_array($flatData[$path])) {
+                $flatData[$path] = $this->mergeNestedEnvVars($flatData[$path], $value);
+            }
+        }
+        $this->flatData = $envVars + $flatData;
     }
 
     /**
-     * Load all getenv() configs once
+     * Normalize environment variable
+     *
+     * @param string $value
+     * @return string|bool
+     */
+    private function normalizeEnvVar(string $value): string|bool
+    {
+        return match ($value) {
+            'true', 'TRUE' => true,
+            'false', 'FALSE' => false,
+            default => $value,
+        };
+    }
+
+    /**
+     * Load conventional MAGENTO_DC_* environment variables as flat config paths
+     *
+     * MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST is returned as db/connection/default/host. Names that do not start
+     * with MAGENTO_DC_, MAGENTO_DC__OVERRIDE, and names with an empty path segment (e.g. MAGENTO_DC___DB) or a
+     * segment containing "/" are ignored. Values are normalized booleans or raw strings; #env(...) placeholders
+     * in them are not substituted.
      *
      * @return array
      */
-    private function getAllEnvOverrides(): array
+    private function getEnvVars(): array
     {
-        if (empty($this->envOverrides)) {
-            // allow reading values from env variables by convention
-            // MAGENTO_DC_{path}, like db/connection/default/host =>
-            // can be overwritten by MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST
-            foreach (getenv() as $key => $value) {
-                if (false !== \strpos($key, self::MAGENTO_ENV_PREFIX)
-                    && $key !== self::OVERRIDE_KEY
-                ) {
-                    // convert MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST into db/connection/default/host
-                    $flatKey = strtolower(str_replace([self::MAGENTO_ENV_PREFIX, '__'], ['', '/'], $key));
-                    $this->envOverrides[$flatKey] = match ($value) {
-                        'true', 'TRUE' => true,
-                        'false', 'FALSE' => false,
-                        default => $value,
-                    };
+        $envVars = [];
+        // allow reading values from env variables by convention
+        // MAGENTO_DC_{path}, like db/connection/default/host =>
+        // can be overwritten by MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST
+        foreach (getenv() as $key => $value) {
+            if (!str_starts_with($key, self::MAGENTO_ENV_PREFIX) || $key === self::OVERRIDE_KEY) {
+                continue;
+            }
+            $segments = explode('__', substr($key, strlen(self::MAGENTO_ENV_PREFIX)));
+            foreach ($segments as $segment) {
+                if ($segment === '' || str_contains($segment, '/')) {
+                    continue 2;
                 }
             }
+            $envVars[strtolower(implode('/', $segments))] = $this->normalizeEnvVar($value);
         }
-        return $this->envOverrides;
+
+        return $envVars;
+    }
+
+    /**
+     * Convert flat conventional env var paths into a nested array
+     *
+     * Paths are applied shallow-first, so a deeper path replaces a conflicting scalar parent in the nested result;
+     * the scalar parent itself is still returned for its exact path by the flat env overlay.
+     *
+     * @param array $envVars
+     * @return array
+     */
+    private function getNestedEnvVars(array $envVars): array
+    {
+        uksort(
+            $envVars,
+            static function (string $firstPath, string $secondPath): int {
+                $depthComparison = substr_count($firstPath, '/') <=> substr_count($secondPath, '/');
+                return $depthComparison ?: strcmp($firstPath, $secondPath);
+            }
+        );
+
+        $nestedEnvVars = [];
+        foreach ($envVars as $path => $value) {
+            $this->setNestedValue($nestedEnvVars, explode('/', (string)$path), $value);
+        }
+
+        return $nestedEnvVars;
+    }
+
+    /**
+     * Map lowercased conventional env var paths to the key spelling used in the deployment config
+     *
+     * Each path segment is matched against the configuration exactly first, then case-insensitively, so
+     * MAGENTO_DC_MODULES__MAGENTO_CATALOG addresses modules/Magento_Catalog. Segments without a match keep the
+     * lowercase name, except an env-only db/connection/<name>/initstatements, which uses the initStatements key
+     * read by the database adapter.
+     *
+     * @param array $envVars
+     * @return array
+     */
+    private function resolveEnvVarPaths(array $envVars): array
+    {
+        $resolvedEnvVars = [];
+        foreach ($envVars as $path => $value) {
+            $resolvedEnvVars[$this->resolveEnvVarPath(explode('/', (string)$path))] = $value;
+        }
+
+        return $resolvedEnvVars;
+    }
+
+    /**
+     * Map one lowercased env var path to the deployment config key spelling
+     *
+     * A segment that matches a key exactly or case-insensitively takes that key's spelling. Only an unmatched
+     * initstatements segment of a db/connection/<name> path is mapped to the initStatements key.
+     *
+     * @param string[] $segments
+     * @return string
+     */
+    private function resolveEnvVarPath(array $segments): string
+    {
+        $config = $this->data;
+        $matchedSegments = 0;
+        foreach ($segments as $index => $segment) {
+            $key = is_array($config) ? $this->findConfigKey($config, $segment) : null;
+            if ($key === null) {
+                break;
+            }
+            $segments[$index] = (string)$key;
+            $config = $config[$key];
+            $matchedSegments++;
+        }
+        $dbConnectionsPath = strtolower(implode('/', array_slice($segments, 0, 2)));
+        if (count($segments) === 4
+            && $matchedSegments < 4
+            && $dbConnectionsPath === ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTIONS
+            && $segments[3] === strtolower(ConfigOptionsListConstants::KEY_INIT_STATEMENTS)
+        ) {
+            $segments[3] = ConfigOptionsListConstants::KEY_INIT_STATEMENTS;
+        }
+
+        return implode('/', $segments);
+    }
+
+    /**
+     * Find a config key by exact name, or case-insensitively when there is no exact match
+     *
+     * @param array $config
+     * @param string $segment
+     * @return int|string|null
+     */
+    private function findConfigKey(array $config, string $segment): int|string|null
+    {
+        if (array_key_exists($segment, $config)) {
+            return $segment;
+        }
+        foreach (array_keys($config) as $key) {
+            if (strtolower((string)$key) === $segment) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Merge nested conventional env vars into a parent config array returned by get()
+     *
+     * Missing keys are added, arrays are merged recursively and scalars replace scalars. A value whose type
+     * differs (array vs scalar) keeps the deployment config value, so file-backed paths stay readable; the env
+     * value is still returned for its own exact path by the flat env overlay in loadFlatData().
+     *
+     * @param array $config
+     * @param array $envVars
+     * @return array
+     */
+    private function mergeNestedEnvVars(array $config, array $envVars): array
+    {
+        foreach ($envVars as $key => $value) {
+            if (!array_key_exists($key, $config)) {
+                $config[$key] = $value;
+            } elseif (is_array($config[$key]) && is_array($value)) {
+                $config[$key] = $this->mergeNestedEnvVars($config[$key], $value);
+            } elseif (!is_array($config[$key]) && !is_array($value)) {
+                $config[$key] = $value;
+            }
+        }
+
+        return $config;
+    }
+
+    /**
+     * Set value in a nested array using path segments
+     *
+     * Deeper paths replace conflicting scalar parent values.
+     *
+     * @param array $data
+     * @param array $path
+     * @param mixed $value
+     * @return void
+     */
+    private function setNestedValue(array &$data, array $path, $value): void
+    {
+        $current = &$data;
+        $lastKey = array_pop($path);
+
+        foreach ($path as $key) {
+            if (!isset($current[$key]) || !is_array($current[$key])) {
+                $current[$key] = [];
+            }
+            $current = &$current[$key];
+        }
+
+        $current[$lastKey] = $value;
+    }
+
+    /**
+     * Get environment variable
+     *
+     * @param string $key
+     * @return string|bool|null
+     */
+    private function getEnvVar(string $key): string|bool|null
+    {
+        $envVar = self::MAGENTO_ENV_PREFIX . str_replace('/', '__', strtoupper($key));
+        $value = getenv($envVar);
+
+        return $value !== false ? $this->normalizeEnvVar($value) : null;
+    }
+
+    /**
+     * Build the flat path of a config key
+     *
+     * A null or empty parent path means the key is at the root. A "0" parent path is a valid root key.
+     *
+     * @param string|null $path
+     * @param int|string $key
+     * @return int|string
+     */
+    private function getFlatPath(?string $path, int|string $key): int|string
+    {
+        return (string)$path !== '' ? $path . '/' . $key : $key;
     }
 
     /**
@@ -255,11 +450,7 @@ class DeploymentConfig
         }
 
         foreach ($params as $key => $param) {
-            if ($path) {
-                $newPath = $path . '/' . $key;
-            } else {
-                $newPath = $key;
-            }
+            $newPath = $this->getFlatPath($path, $key);
             if (isset($flattenResult[$newPath])) {
                 //phpcs:ignore Magento2.Exceptions.DirectThrow
                 throw new RuntimeException(new Phrase("Key collision '%1' is already defined.", [$newPath]));
@@ -286,10 +477,10 @@ class DeploymentConfig
     /**
      * Returns flat data by key
      *
-     * @param string|null $key
+     * @param string $key
      * @return mixed|null
      */
-    private function getByKey(?string $key)
+    private function getByKey(string $key)
     {
         if (array_key_exists($key, $this->flatData) && $this->flatData[$key] === null) {
             return '';
