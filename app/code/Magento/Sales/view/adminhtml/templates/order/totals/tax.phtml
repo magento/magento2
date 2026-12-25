@@ -7,6 +7,7 @@
 /**
  * @var $block \Magento\Sales\Block\Adminhtml\Order\Totals\Tax
  * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magento\Framework\Escaper $escaper
  */
 
 /** @var $_source \Magento\Sales\Model\Order\Invoice */
@@ -64,7 +65,9 @@ $randomHelper = $block->getData('randomHelper');
                     class="summary-details<?= ($isTop ? ' summary-details-first' : '') ?>">
                     <?php if ($rate['percent'] !== null): ?>
                         <td class="admin__total-mark">
-                            <?= $block->escapeHtml($rate['title']) ?> (<?= (float)$rate['percent'] ?>%)<br />
+                            <?= $block->escapeHtml($rate['title']) ?> (<?=
+                                $escaper->escapeHtml($taxHelper->formatPercent($rate['percent']))
+                            ?>%)<br />
                         </td>
                     <?php else: ?>
                         <td class="admin__total-mark"><?= $block->escapeHtml($rate['title']) ?><br /></td>
@@ -96,7 +99,9 @@ $randomHelper = $block->getData('randomHelper');
                 class="summary-details<?= ($isTop ? ' summary-details-first' : '') ?>">
                 <?php if ($info['percent'] !== null): ?>
                     <td class="admin__total-mark">
-                        <?= $block->escapeHtml($info['title']) ?> (<?= (float)$info['percent'] ?>%)<br />
+                        <?= $block->escapeHtml($info['title']) ?> (<?=
+                            $escaper->escapeHtml($taxHelper->formatPercent($info['percent']))
+                        ?>%)<br />
                     </td>
                 <?php else: ?>
                     <td class="admin__total-mark"><?= $block->escapeHtml($info['title']) ?><br /></td>

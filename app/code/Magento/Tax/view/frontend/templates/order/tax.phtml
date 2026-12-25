@@ -6,11 +6,15 @@
 
 // phpcs:disable Magento2.Templates.ThisInTemplate
 // phpcs:disable Squiz.PHP.GlobalKeyword.NotAllowed
+
+/** @var \Magento\Framework\Escaper $escaper */
 ?>
 <?php
     $_order  = $block->getOrder();
     $_source = $block->getSource();
-    $_fullInfo = $this->helper(\Magento\Tax\Helper\Data::class)->getCalculatedTaxes($_source);
+    /** @var \Magento\Tax\Helper\Data $taxHelper */
+    $taxHelper = $this->helper(\Magento\Tax\Helper\Data::class);
+    $_fullInfo = $taxHelper->getCalculatedTaxes($_source);
     global $taxIter;
     $taxIter++;
 ?>
@@ -27,7 +31,7 @@
                 <td <?= /* @noEscape */ $block->getLabelProperties() ?>>
                     <?= $block->escapeHtml($title) ?>
                     <?php if ($percent !== null) : ?>
-                        (<?= (float) $percent ?>%)
+                        (<?= $escaper->escapeHtml($taxHelper->formatPercent($percent)) ?>%)
                     <?php endif; ?>
                     <br />
                 </td>

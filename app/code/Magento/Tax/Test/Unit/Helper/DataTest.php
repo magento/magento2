@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Tax\Test\Unit\Helper;
 
 use Magento\Framework\DataObject as MagentoObject;
+use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -551,6 +552,37 @@ class DataTest extends TestCase
             [false , false, true, true, true],
             [true , false, false, true, true],
             [false , false, false, true, false]
+        ];
+    }
+
+    /**
+     * @param string $locale
+     * @param float|string|null $percent
+     * @param string $expected
+     * @return void
+     */
+    #[DataProvider('formatPercentDataProvider')]
+    public function testFormatPercent(string $locale, $percent, string $expected): void
+    {
+        $localeResolver = $this->createMock(ResolverInterface::class);
+        $localeResolver->method('getLocale')->willReturn($locale);
+        $helper = (new ObjectManager($this))->getObject(Data::class, ['localeResolver' => $localeResolver]);
+
+        $this->assertSame($expected, $helper->formatPercent($percent));
+    }
+
+    /**
+     * @return array
+     */
+    public static function formatPercentDataProvider(): array
+    {
+        return [
+            'decimal comma' => ['de_DE', '50.1000', '50,1'],
+            'decimal comma, float' => ['de_DE', 50.1, '50,1'],
+            'decimal point' => ['en_US', '8.2500', '8.25'],
+            'four decimals' => ['de_DE', '7.1234', '7,1234'],
+            'whole number' => ['de_DE', '19.0000', '19'],
+            'zero' => ['de_DE', 0, '0'],
         ];
     }
 }

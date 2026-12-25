@@ -8,6 +8,7 @@
  * @var $block \Magento\Tax\Block\Checkout\Tax
  * @see \Magento\Tax\Block\Checkout\Tax
  * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magento\Framework\Escaper $escaper
  */
 ?>
 <?php
@@ -55,13 +56,15 @@ if ($taxHelper->displayFullSummary() && $_value != 0) {
                 <th class="mark" colspan="<?= (int) $block->getColspan() ?>" scope="row">
                     <?= $block->escapeHtml($rate['title']) ?>
                     <?php if ($rate['percent'] !== null): ?>
-                        (<?= (float) $rate['percent'] ?>%)
+                        (<?= $escaper->escapeHtml($taxHelper->formatPercent($rate['percent'])) ?>%)
                     <?php endif; ?>
                 </th>
                 <?php if ($isFirst): ?>
                     <td class="amount" rowspan="<?= count($rates) ?>"
                        data-th="<?= $block->escapeHtmlAttr($rate['title']) ?>
-                        <?php if ($rate['percent'] !== null): ?>(<?= (float) $rate['percent'] ?>%)<?php endif; ?>">
+                        <?php if ($rate['percent'] !== null): ?>(<?=
+                            $escaper->escapeHtmlAttr($taxHelper->formatPercent($rate['percent']))
+                        ?>%)<?php endif; ?>">
                         <?= /* @noEscape */ $checkoutHelper->formatPrice($amount) ?>
                     </td>
                 <?php endif; ?>

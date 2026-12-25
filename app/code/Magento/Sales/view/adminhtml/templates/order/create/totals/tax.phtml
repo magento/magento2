@@ -8,6 +8,7 @@
 /**
  * @var \Magento\Sales\Block\Adminhtml\Order\Create\Totals\Tax $block
  * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ * @var \Magento\Framework\Escaper $escaper
  */
 
 /** @var \Magento\Tax\Helper\Data $taxHelper */
@@ -67,7 +68,7 @@ $taxAmount = $block->getTotal()->getValue();
                     <td class="admin__total-mark" colspan="<?= (int) $block->getColspan() ?>">
                         <?= $block->escapeHtml($rate['title']) ?>
                         <?php if ($rate['percent'] !== null): ?>
-                            (<?= (float) $rate['percent'] ?>%)
+                            (<?= $escaper->escapeHtml($taxHelper->formatPercent($rate['percent'])) ?>%)
                         <?php endif; ?>
                         <br />
                     </td>
