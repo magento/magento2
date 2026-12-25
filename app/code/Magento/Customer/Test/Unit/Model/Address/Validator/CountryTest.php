@@ -164,6 +164,24 @@ class CountryTest extends TestCase
                 [1],
                 ['"regionId" is required. Enter and try again.'],
             ],
+            'region_id_zero_int' => [
+                array_merge($data, ['country_id' => $countryId, 'regionRequired' => true, 'region_id' => 0]),
+                [$countryId++],
+                [1],
+                ['"regionId" is required. Enter and try again.'],
+            ],
+            'region_id_zero_string' => [
+                array_merge($data, ['country_id' => $countryId, 'regionRequired' => true, 'region_id' => '0']),
+                [$countryId++],
+                [1],
+                ['"regionId" is required. Enter and try again.'],
+            ],
+            'region_id_zero_not_required' => [
+                array_merge($data, ['country_id' => $countryId, 'region_id' => 0]),
+                [$countryId++],
+                [1],
+                [],
+            ],
             'region_id2' => [
                 array_merge($data, ['country_id' => $countryId, 'region_id' => 2]),
                 [$countryId++],
