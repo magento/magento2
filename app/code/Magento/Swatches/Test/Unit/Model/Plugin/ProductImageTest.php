@@ -16,9 +16,9 @@ use Magento\Framework\App\Request\Http;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Swatches\Helper\Data;
 use Magento\Swatches\Model\Plugin\ProductImage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use PHPUnit\Framework\Attributes\DataProvider;
 
 class ProductImageTest extends TestCase
 {
@@ -47,7 +47,7 @@ class ProductImageTest extends TestCase
     {
         $this->swatchesHelperMock = $this->createPartialMock(
             Data::class,
-            ['loadVariationByFallback', 'isSwatchAttribute', 'isProductHasSwatch']
+            ['loadVariationByFallback', 'isSwatchAttribute', 'isProductHasSwatch', 'filterAdditionalAttributes']
         );
 
         $this->attributeFactoryMock = $this->createPartialMock(
@@ -94,6 +94,7 @@ class ProductImageTest extends TestCase
             ->willReturn(['color' => $this->attributeMock]);
 
         $this->canReplaceImageWithSwatch($expected);
+        $this->swatchesHelperMock->method('filterAdditionalAttributes')->willReturnArgument(0);
         $this->swatchesHelperMock
             ->expects($this->exactly($expected['loadVariationByFallback_count']))
             ->method('loadVariationByFallback')
@@ -107,6 +108,32 @@ class ProductImageTest extends TestCase
 
         $result = $this->pluginModel->beforeGetImage($productImageMock, $this->productMock, $expected['page_handle']);
         $this->assertEquals([$this->productMock, $expected['page_handle'], []], $result);
+    }
+
+    /**
+     * Test without filters
+     *
+     * @return void
+     */
+    public function testBeforeGetImageWithoutFilters(): void
+    {
+        $this->productMock->method('getTypeId')->willReturn('configurable');
+        $this->requestMock->method('getParams')->willReturn(['id' => '21', 'color' => '']);
+        $this->swatchesHelperMock->expects($this->once())
+            ->method('filterAdditionalAttributes')
+            ->with(['id' => '21', 'color' => ''])
+            ->willReturn([]);
+        $this->eavConfigMock->expects($this->never())->method('getEntityAttributes');
+        $this->swatchesHelperMock->expects($this->never())->method('loadVariationByFallback');
+
+        $this->assertSame(
+            [$this->productMock, 'category_page_grid', []],
+            $this->pluginModel->beforeGetImage(
+                $this->createMock(AbstractProduct::class),
+                $this->productMock,
+                'category_page_grid'
+            )
+        );
     }
 
     /**

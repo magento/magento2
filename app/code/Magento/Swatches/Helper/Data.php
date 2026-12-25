@@ -10,11 +10,13 @@ use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Image\UrlBuilder;
+use Magento\Catalog\Model\Product\ProductList\Toolbar;
 use Magento\Catalog\Model\ResourceModel\Eav\Attribute;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\PageCache\Identifier;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Swatches\Model\ResourceModel\Swatch\CollectionFactory as SwatchCollectionFactory;
@@ -101,6 +103,11 @@ class Data
     private $imageUrlBuilder;
 
     /**
+     * @var Identifier
+     */
+    private $pageIdentifier;
+
+    /**
      * @param CollectionFactory $productCollectionFactory
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
@@ -109,6 +116,7 @@ class Data
      * @param Json|null $serializer
      * @param SwatchAttributesProvider|null $swatchAttributesProvider
      * @param SwatchAttributeType|null $swatchTypeChecker
+     * @param Identifier|null $pageIdentifier
      */
     public function __construct(
         CollectionFactory $productCollectionFactory,
@@ -118,7 +126,8 @@ class Data
         UrlBuilder $urlBuilder,
         ?Json $serializer = null,
         ?SwatchAttributesProvider $swatchAttributesProvider = null,
-        ?SwatchAttributeType $swatchTypeChecker = null
+        ?SwatchAttributeType $swatchTypeChecker = null,
+        ?Identifier $pageIdentifier = null
     ) {
         $this->productCollectionFactory = $productCollectionFactory;
         $this->productRepository = $productRepository;
@@ -130,6 +139,7 @@ class Data
             ?: ObjectManager::getInstance()->get(SwatchAttributesProvider::class);
         $this->swatchTypeChecker = $swatchTypeChecker
             ?: ObjectManager::getInstance()->create(SwatchAttributeType::class);
+        $this->pageIdentifier = $pageIdentifier ?: ObjectManager::getInstance()->get(Identifier::class);
     }
 
     /**
@@ -577,6 +587,27 @@ class Data
     public function isTextSwatch(Attribute $attribute)
     {
         return $this->swatchTypeChecker->isTextSwatch($attribute);
+    }
+
+    /**
+     * Remove non-attribute params
+     *
+     * @param array $additionalAttributes
+     * @return array
+     */
+    public function filterAdditionalAttributes(array $additionalAttributes): array
+    {
+        $params = array_filter($additionalAttributes, fn ($value) => $value !== '');
+        $params = $this->pageIdentifier->removeMarketingParameters($params);
+
+        return array_diff_key($params, array_flip([
+            'id',
+            Toolbar::PAGE_PARM_NAME,
+            Toolbar::LIMIT_PARAM_NAME,
+            Toolbar::ORDER_PARAM_NAME,
+            Toolbar::DIRECTION_PARAM_NAME,
+            Toolbar::MODE_PARAM_NAME,
+        ]));
     }
 
     /**

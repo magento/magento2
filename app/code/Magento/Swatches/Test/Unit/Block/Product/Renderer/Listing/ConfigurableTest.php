@@ -13,6 +13,8 @@ use Magento\Catalog\Helper\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Image\UrlBuilder;
 use Magento\Catalog\Model\Product\Type\AbstractType;
+use Magento\Catalog\Model\ResourceModel\Product\Attribute\Collection;
+use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 use Magento\ConfigurableProduct\Helper\Data;
 use Magento\ConfigurableProduct\Model\ConfigurableAttributeData;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable\Attribute;
@@ -21,9 +23,9 @@ use Magento\Customer\Helper\Session\CurrentCustomer;
 use Magento\Eav\Api\Data\AttributeInterface;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\RequestInterface;
-use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\Json\EncoderInterface;
 use Magento\Framework\Model\AbstractModel;
@@ -33,11 +35,11 @@ use Magento\Framework\Pricing\PriceInfo\Base;
 use Magento\Framework\Stdlib\ArrayUtils;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Swatches\Block\Product\Renderer\Configurable;
 use Magento\Swatches\Block\Product\Renderer\Listing\Configurable as ConfigurableRenderer;
 use Magento\Swatches\Helper\Media;
-use Magento\Framework\UrlInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -121,6 +123,7 @@ class ConfigurableTest extends TestCase
         $this->jsonEncoder = $this->createMock(EncoderInterface::class);
         $this->helper = $this->createMock(Data::class);
         $this->swatchHelper = $this->createMock(\Magento\Swatches\Helper\Data::class);
+        $this->swatchHelper->method('filterAdditionalAttributes')->willReturnArgument(0);
         $this->swatchMediaHelper = $this->createMock(Media::class);
         $this->catalogProduct = $this->createMock(Product::class);
         $this->currentCustomer = $this->createMock(CurrentCustomer::class);
@@ -154,6 +157,13 @@ class ConfigurableTest extends TestCase
             ->with(ConfigOptionsListConstants::CONFIG_PATH_CRYPT_KEY)
             ->willReturn('448198e08af35844a42d3c93c1ef4e03');
 
+        $attributeCollection = $this->createMock(Collection::class);
+        $attributeCollection->method('setCodeFilter')->willReturnSelf();
+        $attributeCollection->method('addFieldToFilter')->willReturnSelf();
+        $attributeCollection->method('getSize')->willReturn(2);
+        $attributeCollectionFactory = $this->createMock(CollectionFactory::class);
+        $attributeCollectionFactory->method('create')->willReturn($attributeCollection);
+
         $objectManagerHelper = new ObjectManager($this);
         $this->configurable = $objectManagerHelper->getObject(
             ConfigurableRenderer::class,
@@ -173,7 +183,8 @@ class ConfigurableTest extends TestCase
                 'configurableAttributeData' => $this->configurableAttributeData,
                 'data' => [],
                 'variationPrices' => $this->variationPricesMock,
-                'customerSession' => $customerSession
+                'customerSession' => $customerSession,
+                'attributeCollectionFactory' => $attributeCollectionFactory
             ]
         );
     }

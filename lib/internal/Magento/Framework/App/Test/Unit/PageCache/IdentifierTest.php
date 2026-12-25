@@ -14,8 +14,8 @@ use Magento\Framework\App\PageCache\Identifier;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class IdentifierTest extends TestCase
@@ -464,6 +464,21 @@ class IdentifierTest extends TestCase
                 )
             ),
             $this->model->getValue()
+        );
+    }
+
+    /**
+     * Test that only params with the whole name matched are removed
+     *
+     * @return void
+     */
+    public function testRemoveMarketingParameters(): void
+    {
+        $this->assertSame(
+            ['color' => '50', 'mycx' => '1', 7 => 'x'],
+            $this->model->removeMarketingParameters(
+                ['gclid' => 'abc', 'color' => '50', 'utm_source' => '', 'mycx' => '1', 'cx' => ['1'], 7 => 'x']
+            )
         );
     }
 }

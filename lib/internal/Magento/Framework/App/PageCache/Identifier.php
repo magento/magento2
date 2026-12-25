@@ -119,6 +119,23 @@ class Identifier implements IdentifierInterface
     }
 
     /**
+     * Remove marketing parameters
+     *
+     * @param array $params
+     * @return array
+     */
+    public function removeMarketingParameters(array $params): array
+    {
+        $patterns = $this->getMarketingParameterPatterns();
+
+        return array_filter(
+            $params,
+            fn ($name) => preg_replace($patterns, '', $name . '=1') !== '',
+            ARRAY_FILTER_USE_KEY
+        );
+    }
+
+    /**
      * Reconstruct url and sort query
      *
      * @param string $url
