@@ -56,9 +56,9 @@
                 <argument name="name" value="{{SimpleTaxRule.code}}"/>
                 <argument name="searchInput" value="{{AdminSecondaryGridSection.taxIdentifierSearch}}"/>
             </actionGroup>
-            <actionGroup ref="AdminDeleteAllTaxRulesActionGroup" stepKey="deleteAllTaxRules"/>
-            <actionGroup ref="AdminTaxRateGridOpenPageActionGroup" stepKey="goToTaxRatesPage"/>
-            <actionGroup ref="AdminDeleteMultipleTaxRatesActionGroup" stepKey="deleteAllNonDefaultTaxRates"/>
+            <actionGroup ref="AdminDeleteAllTaxRulesActionGroup" stepKey="deleteAllTaxRulesAfterTest"/>
+            <actionGroup ref="AdminTaxRateGridOpenPageActionGroup" stepKey="goToTaxRatesPageAfterTest"/>
+            <actionGroup ref="AdminDeleteMultipleTaxRatesActionGroup" stepKey="deleteAllNonDefaultTaxRatesAfterTest"/>
             <actionGroup ref="AdminLogoutActionGroup" stepKey="logoutFromAdmin"/>
         </after>
         <!-- Go to StoreFront -->
@@ -95,7 +95,7 @@
         <!-- Empty the cart -->
         <actionGroup ref="StorefrontCartPageOpenActionGroup" stepKey="openShoppingCartPage"/>
         <actionGroup ref="DeleteProductFromShoppingCartActionGroup" stepKey="deleteFirstProductFromCart">
-            <argument name="productName" value="$$createProduct.name$"/>
+            <argument name="productName" value="$$createProduct.name$$"/>
         </actionGroup>
         <!-- Add simple product to cart -->
         <actionGroup ref="StorefrontAddSimpleProductWithQtyActionGroup" stepKey="addSimpleProductToCartAgain">
@@ -114,4 +114,3 @@
         <waitForText userInput="4 interest-free payments of $23.10. No late fees." selector="{{StorefrontPayPalPayLaterSection.payPalPayLaterMessage}}" stepKey="verifyPayPalPayLaterMessageAfterTax"/>
     </test>
 </tests>
-
