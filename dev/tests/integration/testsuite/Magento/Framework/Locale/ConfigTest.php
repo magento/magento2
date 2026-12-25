@@ -54,4 +54,15 @@ class ConfigTest extends TestCase
         $values = array_column($options, 'value');
         $this->assertContains('XCG', $values);
     }
+
+    #[
+        RequiresPhpExtension('intl', '>= 70.0.0'),
+    ]
+    public function testVenezuelanBolivarDigitalExists()
+    {
+        $options = $this->currency->toOptionArray();
+        $values = array_column($options, 'value');
+        $this->assertContains('VED', $values);
+        $this->assertContains('VEF', $values);
+    }
 }
