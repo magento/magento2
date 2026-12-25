@@ -15,7 +15,7 @@
             <block class="Magento\Framework\View\Element\Js\Components" name="checkout_cart_configure_head_components" template="Magento_Checkout::js/components.phtml"/>
         </referenceBlock>
         <referenceBlock name="product.info">
-            <block class="Magento\Checkout\Block\Cart\Item\Configure" name="checkout.cart.item.configure.block"/>
+            <block class="Magento\Checkout\Block\Cart\Item\Configure" name="checkout.cart.item.configure.block" cacheable="false"/>
         </referenceBlock>
         <referenceBlock name="product.info.addtocart">
             <action method="setTemplate">
