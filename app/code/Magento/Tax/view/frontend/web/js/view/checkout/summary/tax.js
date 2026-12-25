@@ -102,6 +102,19 @@ define([
         },
 
         /**
+         * Format a tax rate percent in the number format of the current locale, without trailing zeros.
+         *
+         * @param {Number|String} percent
+         * @return {String}
+         */
+        formatPercent: function (percent) {
+            return Number(percent).toLocaleString(window.LOCALE || 'en-US', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 4
+            });
+        },
+
+        /**
          * @param {*} parent
          * @param {*} percentage
          * @return {*|String}

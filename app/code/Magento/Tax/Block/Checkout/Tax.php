@@ -12,6 +12,7 @@ namespace Magento\Tax\Block\Checkout;
 use Magento\Checkout\Helper\Data as CheckoutHelper;
 use Magento\Framework\App\ObjectManager;
 use Magento\Tax\Helper\Data as TaxHelper;
+use Magento\Tax\ViewModel\PercentFormatter;
 use Magento\Sales\Model\ConfigInterface;
 
 /**
@@ -28,6 +29,7 @@ class Tax extends \Magento\Checkout\Block\Total\DefaultTotal
      * @param array $data
      * @param CheckoutHelper|null $checkoutHelper
      * @param TaxHelper|null $taxHelper
+     * @param PercentFormatter|null $percentFormatter
      */
     public function __construct(
         \Magento\Framework\View\Element\Template\Context $context,
@@ -37,9 +39,12 @@ class Tax extends \Magento\Checkout\Block\Total\DefaultTotal
         array $layoutProcessors = [],
         array $data = [],
         ?CheckoutHelper $checkoutHelper = null,
-        ?TaxHelper $taxHelper = null
+        ?TaxHelper $taxHelper = null,
+        ?PercentFormatter $percentFormatter = null
     ) {
         $data['taxHelper'] = $taxHelper ?? ObjectManager::getInstance()->get(TaxHelper::class);
+        $data['taxPercentFormatter'] = $percentFormatter
+            ?? ObjectManager::getInstance()->get(PercentFormatter::class);
         parent::__construct(
             $context,
             $customerSession,

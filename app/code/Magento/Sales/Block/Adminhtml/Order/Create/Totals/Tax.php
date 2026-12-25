@@ -8,6 +8,7 @@ namespace Magento\Sales\Block\Adminhtml\Order\Create\Totals;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Tax\Helper\Data as TaxHelper;
+use Magento\Tax\ViewModel\PercentFormatter;
 
 /**
  * Tax Total Row Renderer
@@ -25,6 +26,7 @@ class Tax extends \Magento\Sales\Block\Adminhtml\Order\Create\Totals\DefaultTota
      * @param \Magento\Sales\Model\Config $salesConfig
      * @param array $data
      * @param TaxHelper|null $taxHelper
+     * @param PercentFormatter|null $percentFormatter
      */
     public function __construct(
         \Magento\Backend\Block\Template\Context $context,
@@ -34,9 +36,12 @@ class Tax extends \Magento\Sales\Block\Adminhtml\Order\Create\Totals\DefaultTota
         \Magento\Sales\Helper\Data $salesData,
         \Magento\Sales\Model\Config $salesConfig,
         array $data = [],
-        ?TaxHelper $taxHelper = null
+        ?TaxHelper $taxHelper = null,
+        ?PercentFormatter $percentFormatter = null
     ) {
         $data['taxHelper'] = $taxHelper ?? ObjectManager::getInstance()->get(TaxHelper::class);
+        $data['taxPercentFormatter'] = $percentFormatter
+            ?? ObjectManager::getInstance()->get(PercentFormatter::class);
         parent::__construct($context, $sessionQuote, $orderCreate, $priceCurrency, $salesData, $salesConfig, $data);
     }
 
