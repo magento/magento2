@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\ImportExport\Test\Unit\Model\Source;
 
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\File\Http;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
@@ -62,7 +63,6 @@ class UploadTest extends TestCase
 
     protected function setUp(): void
     {
-        $directoryAbsolutePath = 'importexport/';
         $this->httpFactoryMock = $this->createPartialMock(FileTransferFactory::class, ['create']);
         $this->importExportDataMock = $this->createMock(DataHelper::class);
         $this->uploaderFactoryMock = $this->createMock(UploaderFactory::class);
@@ -70,7 +70,7 @@ class UploadTest extends TestCase
         $this->filesystemMock = $this->createMock(Filesystem::class);
         $this->adapterMock = $this->createMock(Http::class);
         $directoryWriteMock = $this->createMock(WriteInterface::class);
-        $directoryWriteMock->expects($this->once())->method('getAbsolutePath')->willReturn($directoryAbsolutePath);
+        $directoryWriteMock->expects($this->once())->method('getAbsolutePath')->willReturnArgument(0);
         $this->filesystemMock->expects($this->once())->method('getDirectoryWrite')->willReturn($directoryWriteMock);
         $this->upload = new Upload(
             $this->httpFactoryMock,
@@ -98,10 +98,29 @@ class UploadTest extends TestCase
         $this->uploaderFactoryMock->method('create')
             ->with(['fileId' => $importFileId])
             ->willReturn($this->uploaderMock);
-        $this->randomMock->method('getRandomString')->with($randomStringLength);
-        $this->uploaderMock->method('save')->willReturn(['file' => $savedFileName]);
+        $this->uploaderMock->method('getFileExtension')->willReturn('csv');
+        $this->randomMock->method('getRandomString')->with($randomStringLength)->willReturn('random');
+        $this->uploaderMock->expects($this->once())
+            ->method('save')
+            ->with('importexport/random/', $savedFileName . '.csv')
+            ->willReturn(['file' => $savedFileName . '.csv']);
+        $this->uploaderMock->expects($this->never())->method('renameFile');
         $result = $this->upload->uploadSource($savedFileName);
         $this->assertIsArray($result);
-        $this->assertEquals($savedFileName, $result['file']);
+        $this->assertEquals('random/' . $savedFileName . '.csv', $result['file']);
+    }
+
+    public function testUploadSourceThrowsExceptionWhenFileIsNotMoved(): void
+    {
+        $this->adapterMock->method('isValid')->willReturn(true);
+        $this->httpFactoryMock->method('create')->willReturn($this->adapterMock);
+        $this->uploaderMock = $this->createMock(Uploader::class);
+        $this->uploaderMock->method('save')->willReturn(false);
+        $this->uploaderFactoryMock->method('create')->willReturn($this->uploaderMock);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('The file cannot be uploaded.');
+
+        $this->upload->uploadSource('catalog_product');
     }
 }

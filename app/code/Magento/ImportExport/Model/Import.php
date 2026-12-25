@@ -641,7 +641,7 @@ class Import extends AbstractModel
         $result = $this->upload->uploadSource($entity);
         // phpcs:ignore Magento2.Functions.DiscouragedFunction
         $extension = pathinfo($result['file'], PATHINFO_EXTENSION);
-        $sourceFile = $this->getWorkingDir() . $entity . '.' . $extension;
+        $sourceFile = $this->getWorkingDir() . $result['file'];
         $sourceFileRelative = $this->_varDirectory->getRelativePath($sourceFile);
         $this->_removeBom($sourceFile);
         $this->createHistoryReport($sourceFileRelative, $entity, $extension, $result);
