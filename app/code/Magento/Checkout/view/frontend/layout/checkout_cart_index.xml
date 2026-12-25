@@ -130,6 +130,12 @@
                                     </argument>
                                 </arguments>
                             </block>
+                            <block class="Magento\Checkout\Block\Cart\Shipping" name="checkout.cart.checkout.config" template="Magento_Checkout::cart/checkout-config-fallback.phtml">
+                                <arguments>
+                                    <argument name="block_visibility" xsi:type="object">Magento\Checkout\ViewModel\Cart\BlockVisibility</argument>
+                                    <argument name="shipping_block_name" xsi:type="string">checkout.cart.shipping</argument>
+                                </arguments>
+                            </block>
                             <container name="checkout.cart.totals.container" as="totals" label="Shopping Cart Totals">
                                 <block class="Magento\Checkout\Block\Cart\Totals" name="checkout.cart.totals" template="Magento_Checkout::cart/totals.phtml">
                                     <arguments>
