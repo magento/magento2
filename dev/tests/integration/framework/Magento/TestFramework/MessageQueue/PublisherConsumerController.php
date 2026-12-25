@@ -231,11 +231,13 @@ class PublisherConsumerController
     public function startConsumers(): void
     {
         foreach ($this->consumers as $consumer) {
-            if (!$this->getConsumerProcessIds($consumer)) {
-                // exec() have to be here since this is test.
-                // phpcs:ignore Magento2.Security.InsecureFunction
-                exec("{$this->getConsumerStartCommand($consumer, true)} > /dev/null &");
+            if ($this->getConsumerProcessIds($consumer)) {
+                continue;
             }
+            // exec() have to be here since this is test.
+            // phpcs:ignore Magento2.Security.InsecureFunction
+            exec("{$this->getConsumerStartCommand($consumer, true)} > /dev/null &");
+            // Give the consumer that was just started time to boot. A consumer that already runs needs none.
             sleep(5);
         }
     }
