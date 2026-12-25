@@ -117,6 +117,15 @@ class Config extends \Magento\Framework\DataObject
     private $pillPut;
 
     /**
+     * Fields saved in the default scope while single store mode is on, by config path
+     *
+     * Each holds the scope the field was saved in, the code of that scope and the value it had there before the save.
+     *
+     * @var array[]
+     */
+    private $singleStoreModeFields = [];
+
+    /**
      * @param \Magento\Framework\App\Config\ReinitableConfigInterface $config
      * @param \Magento\Framework\Event\ManagerInterface $eventManager
      * @param \Magento\Config\Model\Config\Structure $configStructure
@@ -195,6 +204,7 @@ class Config extends \Magento\Framework\DataObject
         $changedPaths = [];
         // Extends for old config data
         $extraOldGroups = [];
+        $this->singleStoreModeFields = [];
 
         foreach ($groups as $groupId => $groupData) {
             $this->_processGroup(
@@ -218,6 +228,7 @@ class Config extends \Magento\Framework\DataObject
 
             // re-init configuration
             $this->_appConfig->reinit();
+            $changedPaths = $this->deleteHiddenScopeValues($changedPaths);
 
             // website and store codes can be used in event implementation, so set them as well
             $this->_eventManager->dispatch(
@@ -456,6 +467,7 @@ class Config extends \Magento\Framework\DataObject
 
                 $path = $this->getFieldPath($field, $fieldId, $oldConfig, $extraOldGroups);
                 $backendModel->setPath($path)->setValue($fieldData['value']);
+                $this->rememberSingleStoreModeField($path, $backendModel);
 
                 $inherit = !empty($fieldData['inherit']);
                 if (isset($oldConfig[$path])) {
@@ -490,6 +502,120 @@ class Config extends \Magento\Framework\DataObject
                 );
             }
         }
+    }
+
+    /**
+     * Remember where a field is saved, and its value there, while single store mode is on
+     *
+     * Only a save in the default scope is followed: that is the scope the admin edits in single store mode.
+     *
+     * @param string $path
+     * @param \Magento\Framework\App\Config\ValueInterface $backendModel
+     * @return void
+     */
+    private function rememberSingleStoreModeField(string $path, $backendModel): void
+    {
+        if ($this->getScope() === ScopeInterface::SCOPE_DEFAULT && $this->_storeManager->isSingleStoreMode()) {
+            $scope = (string)$backendModel->getScope();
+            $scopeCode = $backendModel->getScopeCode();
+            $this->singleStoreModeFields[$path] = [
+                $scope,
+                $scopeCode,
+                $this->_appConfig->getValue($path, $scope, $scopeCode)
+            ];
+        }
+    }
+
+    /**
+     * Delete the values that override the changed fields from scopes the admin does not show in single store mode
+     *
+     * In single store mode the configuration is edited in the default scope only. A value that was saved for
+     * the website or the store view earlier would keep overriding the saved one, and could not be seen or changed.
+     * The form sends all fields of the section, so only the fields whose value was changed by the save are
+     * handled: the hidden value of a field that was merely sent along stays.
+     *
+     * @param string[] $changedPaths
+     * @return string[] The changed paths, with the paths a hidden value was deleted for
+     */
+    private function deleteHiddenScopeValues(array $changedPaths): array
+    {
+        $savedScopes = $this->getScopesOfChangedSingleStoreModeFields();
+        if (!$savedScopes) {
+            return $changedPaths;
+        }
+        $sections = [];
+        foreach (array_keys($savedScopes) as $path) {
+            $sections[strtok($path, '/')] = true;
+        }
+
+        $deletedPaths = [];
+        $deleteTransaction = $this->_transactionFactory->create();
+        foreach ($this->getHiddenScopes() as [$scope, $scopeId]) {
+            foreach (array_keys($sections) as $section) {
+                foreach ($this->_configLoader->getConfigByPath($section, $scope, $scopeId, true) as $path => $row) {
+                    $savedScope = $savedScopes[$path] ?? null;
+                    // A field that is not shown in the default scope is saved for the website: keep that value.
+                    if ($savedScope === null || $savedScope === $scope) {
+                        continue;
+                    }
+                    $deletedPaths[] = $path;
+                    $deleteTransaction->addObject(
+                        $this->_configValueFactory->create()
+                            ->setConfigId($row['config_id'])
+                            ->setPath($path)
+                            ->setScope($scope)
+                            ->setScopeId($scopeId)
+                    );
+                }
+            }
+        }
+        if ($deletedPaths) {
+            $deleteTransaction->delete();
+            $this->_appConfig->reinit();
+        }
+
+        return array_values(array_unique(array_merge($changedPaths, $deletedPaths)));
+    }
+
+    /**
+     * Get the scope of each field whose value in that scope is not the one it was before the save, by config path
+     *
+     * The values are read back after the save, so a value that the backend model of the field keeps or rewrites
+     * is compared as it is stored, not as the form sent it.
+     *
+     * @return string[]
+     */
+    private function getScopesOfChangedSingleStoreModeFields(): array
+    {
+        $scopes = [];
+        foreach ($this->singleStoreModeFields as $path => [$scope, $scopeCode, $oldValue]) {
+            $value = $this->_appConfig->getValue($path, $scope, $scopeCode);
+            if ((is_array($value) ? $value : (string)$value)
+                !== (is_array($oldValue) ? $oldValue : (string)$oldValue)
+            ) {
+                $scopes[$path] = $scope;
+            }
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * Get the scopes that the admin does not show in single store mode, as pairs of scope type and scope id
+     *
+     * @return array
+     */
+    private function getHiddenScopes(): array
+    {
+        $hiddenScopes = [];
+        foreach ($this->_storeManager->getWebsites() as $website) {
+            $hiddenScopes[] = [StoreScopeInterface::SCOPE_WEBSITES, (int)$website->getId()];
+        }
+        foreach ($this->_storeManager->getStores() as $store) {
+            $hiddenScopes[] = [StoreScopeInterface::SCOPE_STORES, (int)$store->getId()];
+        }
+
+        return $hiddenScopes;
     }
 
     /**

@@ -27,6 +27,7 @@ use Magento\Framework\MessageQueue\PoisonPill\PoisonPillPutInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Store\Model\ScopeTypeNormalizer;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Website;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -360,6 +361,134 @@ class ConfigTest extends TestCase
         $this->dataFactoryMock->expects($this->any())->method('create')->willReturn($backendModel);
 
         $this->model->save();
+    }
+
+    /**
+     * A save in single store mode deletes the values of the scopes that the admin does not show,
+     * for the fields whose value the save has changed.
+     *
+     * @param bool $showInDefault
+     * @param string $valueAfterSave
+     * @param int[] $expectedDeletedIds
+     * @param string[] $expectedChangedPaths
+     * @return void
+     * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
+     */
+    #[DataProvider('saveInSingleStoreModeDataProvider')]
+    public function testSaveInSingleStoreModeDeletesHiddenScopeValues(
+        bool $showInDefault,
+        string $valueAfterSave,
+        array $expectedDeletedIds,
+        array $expectedChangedPaths
+    ): void {
+        $deleteTransaction = $this->createMock(Transaction::class);
+        $saveTransaction = $this->createMock(Transaction::class);
+        $hiddenDeleteTransaction = $this->createMock(Transaction::class);
+        $this->transFactoryMock->method('create')
+            ->willReturnOnConsecutiveCalls($deleteTransaction, $saveTransaction, $hiddenDeleteTransaction);
+        $this->appConfigMock->method('getValue')
+            ->with('section/1/key', $showInDefault ? 'default' : 'websites', $showInDefault ? '' : 'base')
+            ->willReturnOnConsecutiveCalls('old', $valueAfterSave);
+
+        $this->configLoaderMock->method('getConfigByPath')
+            ->willReturnCallback(
+                fn ($path, $scope, $scopeId) => match ([$path, $scope, $scopeId]) {
+                    ['section', 'websites', 1] => [
+                        'section/1/key' => ['path' => 'section/1/key', 'value' => 'a', 'config_id' => 10],
+                        'section/1/other' => ['path' => 'section/1/other', 'value' => 'b', 'config_id' => 11],
+                    ],
+                    ['section', 'stores', 2] => [
+                        'section/1/key' => ['path' => 'section/1/key', 'value' => 'c', 'config_id' => 20],
+                    ],
+                    default => [],
+                }
+            );
+
+        $group = $this->createMock(Group::class);
+        $group->method('getPath')->willReturn('section/1');
+        $field = $this->createMock(Field::class);
+        $field->method('getGroupPath')->willReturn('section/1');
+        $field->method('getId')->willReturn('key');
+        $field->method('showInDefault')->willReturn($showInDefault);
+        $this->configStructure->method('getElement')
+            ->willReturnCallback(
+                fn ($param) => match ([$param]) {
+                    ['section/1'] => $group,
+                    ['section/1/key'] => $field
+                }
+            );
+
+        $this->scope->method('getScopeType')->willReturn('default');
+        $this->scope->method('getId')->willReturn(0);
+        $this->scope->method('getCode')->willReturn('');
+        $this->scopeTypeNormalizer->method('normalize')->willReturn('default');
+
+        $website = $this->createMock(Website::class);
+        $website->method('getId')->willReturn(1);
+        $website->method('getCode')->willReturn('base');
+        $store = $this->createMock(Store::class);
+        $store->method('getId')->willReturn(2);
+        $this->storeManager->method('getWebsites')->willReturn([$website]);
+        $this->storeManager->method('getStores')->willReturn([$store]);
+        $this->storeManager->method('isSingleStoreMode')->willReturn(true);
+
+        $this->dataFactoryMock->method('create')
+            ->willReturnCallback(
+                fn () => $this->createPartialMockWithReflection(Value::class, ['__sleep', '__wakeup'])
+            );
+
+        $deletedIds = [];
+        $deleteTransaction->expects($this->never())->method('addObject');
+        $hiddenDeleteTransaction->method('addObject')
+            ->willReturnCallback(
+                function ($value) use (&$deletedIds, $hiddenDeleteTransaction) {
+                    $deletedIds[] = $value->getConfigId();
+                    return $hiddenDeleteTransaction;
+                }
+            );
+        $hiddenDeleteTransaction->expects($expectedDeletedIds ? $this->once() : $this->never())->method('delete');
+        $saveTransaction->expects($this->once())->method('addObject');
+        $this->eventManagerMock->expects($this->once())
+            ->method('dispatch')
+            ->with(
+                'admin_system_config_changed_section_section',
+                $this->callback(
+                    fn (array $data) => $data['changed_paths'] === $expectedChangedPaths
+                )
+            );
+
+        $this->model->setSection('section');
+        $this->model->setGroups(['1' => ['fields' => ['key' => ['value' => 'new']]]]);
+        $this->model->save();
+
+        $this->assertSame($expectedDeletedIds, $deletedIds);
+    }
+
+    /**
+     * @return array
+     */
+    public static function saveInSingleStoreModeDataProvider(): array
+    {
+        return [
+            'field changed in the default scope: website and store view values are deleted' => [
+                true,
+                'new',
+                [10, 20],
+                ['section/1/key']
+            ],
+            'field changed for the website: only the store view value is deleted' => [
+                false,
+                'new',
+                [20],
+                ['section/1/key']
+            ],
+            'field sent with the value it already has: nothing is deleted' => [
+                true,
+                'old',
+                [],
+                ['section/1/key']
+            ],
+        ];
     }
 
     /**
