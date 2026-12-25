@@ -9,6 +9,7 @@ namespace Magento\Elasticsearch8\Model\Client;
 
 use Elastic\Elasticsearch\Client;
 use Elastic\Elasticsearch\ClientBuilder;
+use GuzzleHttp\Client as HttpClient;
 use Magento\AdvancedSearch\Model\Client\ClientInterface;
 use Magento\Elasticsearch\Model\Adapter\FieldsMappingPreprocessorInterface;
 use Magento\Elasticsearch8\Model\Adapter\DynamicTemplatesProvider;
@@ -216,6 +217,13 @@ class Elasticsearch implements ClientInterface
         $host = $protocol . '://' . $authString . $hostname . $portString;
 
         $options['hosts'] = [$host];
+
+        // Skip CLI: forked indexers would share the socket
+        if (PHP_SAPI !== 'cli' && function_exists('curl_share_init_persistent')) {
+            // phpcs:ignore Magento2.Functions.DiscouragedFunction
+            $share = curl_share_init_persistent([CURL_LOCK_DATA_DNS, CURL_LOCK_DATA_CONNECT]);
+            $options['httpClient'] = new HttpClient(['curl' => [CURLOPT_SHARE => $share]]);
+        }
 
         return $options;
     }

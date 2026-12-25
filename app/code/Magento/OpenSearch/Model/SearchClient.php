@@ -158,6 +158,13 @@ class SearchClient implements ClientInterface
 
         $options['hosts'] = [$host];
 
+        // Skip CLI: forked indexers would share the socket
+        if (PHP_SAPI !== 'cli' && function_exists('curl_share_init_persistent')) {
+            // phpcs:ignore Magento2.Functions.DiscouragedFunction
+            $share = curl_share_init_persistent([CURL_LOCK_DATA_DNS, CURL_LOCK_DATA_CONNECT]);
+            $options['connectionParams']['client']['curl'][CURLOPT_SHARE] = $share;
+        }
+
         return $options;
     }
 
