@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 class ConfigTest extends TestCase
 {
     /**
-     * @var string[]
+     * @var array
      */
     private static $allAllowedLocales = [
         'af_ZA', 'ar_DZ', 'ar_EG', 'ar_KW', 'ar_MA', 'ar_SA', 'az_Latn_AZ', 'be_BY', 'bg_BG', 'bn_BD',
@@ -22,14 +22,14 @@ class ConfigTest extends TestCase
         'en_CA', 'en_GB', 'en_NZ', 'en_US', 'es_AR', 'es_CO', 'es_PA', 'gl_ES', 'es_CR', 'es_ES',
         'es_MX', 'eu_ES', 'es_PE', 'et_EE', 'fa_IR', 'fi_FI', 'fil_PH', 'fr_CA', 'fr_FR', 'gu_IN',
         'he_IL', 'hi_IN', 'hr_HR', 'hu_HU', 'id_ID', 'is_IS', 'it_CH', 'it_IT', 'ja_JP', 'ka_GE',
-        'km_KH', 'ko_KR', 'lo_LA', 'lt_LT', 'lv_LV', 'mk_MK', 'mn_Cyrl_MN', 'ms_Latn_MY', 'nl_NL', 'nb_NO',
+        'kk_KZ', 'km_KH', 'ko_KR', 'lo_LA', 'lt_LT', 'lv_LV', 'mk_MK', 'mn_Cyrl_MN', 'ms_Latn_MY', 'nl_NL', 'nb_NO',
         'nn_NO', 'pl_PL', 'pt_BR', 'pt_PT', 'ro_RO', 'ru_RU', 'sk_SK', 'sl_SI', 'sq_AL', 'sr_Cyrl_RS', 'sr_Latn_RS',
         'sv_SE', 'sw_KE', 'th_TH', 'tr_TR', 'uk_UA', 'vi_VN', 'zh_Hans_CN', 'zh_Hant_HK', 'zh_Hant_TW', 'es_CL',
         'lo_LA', 'es_VE', 'en_IE',
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $allAllowedCurrencies = [
         'AFN', 'ALL', 'AZN', 'DZD', 'AOA', 'ARS', 'AMD', 'AWG', 'AUD', 'BSD',
@@ -52,7 +52,7 @@ class ConfigTest extends TestCase
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $samplePresentLocales = [
         'en_US', 'lv_LV', 'pt_BR', 'it_IT', 'ar_EG', 'bg_BG', 'en_IE', 'es_ES',
@@ -61,21 +61,21 @@ class ConfigTest extends TestCase
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $sampleAbsentLocales = [
         'aa_BB', 'foo_BAR', 'cc_DD',
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $sampleAdditionalLocales = [
         'en_AA', 'es_ZZ',
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $samplePresentCurrencies = [
         'AUD', 'BBD', 'GBP', 'CAD', 'CZK', 'GQE', 'CNY', 'DJF', 'HKD', 'JPY', 'MYR',
@@ -83,14 +83,14 @@ class ConfigTest extends TestCase
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $sampleAbsentCurrencies = [
         'ABC', 'DEF', 'GHI', 'ZZZ',
     ];
 
     /**
-     * @var string[]
+     * @var array
      */
     private static $sampleAdditionalCurrencies = [
         'QED', 'PNP', 'EJN', 'MTO', 'EBY',

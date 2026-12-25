@@ -43,18 +43,22 @@ class DeadlockRecoveryExecutor implements DeadlockRecoveryExecutorInterface
      */
     public function execute(AdapterInterface $connection, callable $callable, array $args)
     {
+        $transaction = $callable instanceof TransactionCallback ? $callable : new TransactionCallback($callable);
         $deadlockException = null;
         for ($attempt = 1; $attempt <= $this->attempts; $attempt++) {
             try {
                 $connection->beginTransaction();
-                $result = $callable(...$args);
+                $result = $transaction(...$args);
                 $connection->commit();
 
                 return $result;
             } catch (DeadlockException|LockWaitException $e) {
                 $connection->rollBack();
+                if (!$transaction->canRetry()) {
+                    throw $e;
+                }
                 $deadlockException = $e;
-                if ($this->maxJitter > 0) {
+                if ($attempt < $this->attempts && $this->maxJitter > 0) {
                     usleep(random_int(0, $this->maxJitter));
                 }
             } catch (\Throwable $e) {
