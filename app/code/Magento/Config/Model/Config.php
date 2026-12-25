@@ -117,6 +117,13 @@ class Config extends \Magento\Framework\DataObject
     private $pillPut;
 
     /**
+     * Scopes the fields were saved in while single store mode is on, by config path
+     *
+     * @var string[]
+     */
+    private $singleStoreModeScopes = [];
+
+    /**
      * @param \Magento\Framework\App\Config\ReinitableConfigInterface $config
      * @param \Magento\Framework\Event\ManagerInterface $eventManager
      * @param \Magento\Config\Model\Config\Structure $configStructure
@@ -195,6 +202,7 @@ class Config extends \Magento\Framework\DataObject
         $changedPaths = [];
         // Extends for old config data
         $extraOldGroups = [];
+        $this->singleStoreModeScopes = [];
 
         foreach ($groups as $groupId => $groupData) {
             $this->_processGroup(
@@ -211,6 +219,7 @@ class Config extends \Magento\Framework\DataObject
             $changedPaths[] = $this->getChangedPaths($sectionId, $groupId, $groupData, $oldConfig, $extraOldGroups);
         }
         $changedPaths = array_merge([], ...$changedPaths);
+        $this->deleteHiddenScopeValues($deleteTransaction);
 
         try {
             $deleteTransaction->delete();
@@ -456,6 +465,7 @@ class Config extends \Magento\Framework\DataObject
 
                 $path = $this->getFieldPath($field, $fieldId, $oldConfig, $extraOldGroups);
                 $backendModel->setPath($path)->setValue($fieldData['value']);
+                $this->rememberSingleStoreModeScope($path, $backendModel);
 
                 $inherit = !empty($fieldData['inherit']);
                 if (isset($oldConfig[$path])) {
@@ -490,6 +500,77 @@ class Config extends \Magento\Framework\DataObject
                 );
             }
         }
+    }
+
+    /**
+     * Remember the scope a field is saved in while single store mode is on
+     *
+     * @param string $path
+     * @param \Magento\Framework\App\Config\ValueInterface $backendModel
+     * @return void
+     */
+    private function rememberSingleStoreModeScope(string $path, $backendModel): void
+    {
+        if ($this->_storeManager->isSingleStoreMode()) {
+            $this->singleStoreModeScopes[$path] = (string)$backendModel->getScope();
+        }
+    }
+
+    /**
+     * Delete the values that override the saved fields from scopes the admin does not show in single store mode
+     *
+     * In single store mode the configuration is edited in the default scope only. A value that was saved for
+     * the website or the store view earlier would keep overriding the saved one, and could not be seen or changed.
+     *
+     * @param \Magento\Framework\DB\Transaction $deleteTransaction
+     * @return void
+     */
+    private function deleteHiddenScopeValues(\Magento\Framework\DB\Transaction $deleteTransaction): void
+    {
+        if (!$this->singleStoreModeScopes) {
+            return;
+        }
+        $sections = [];
+        foreach (array_keys($this->singleStoreModeScopes) as $path) {
+            $sections[strtok($path, '/')] = true;
+        }
+
+        foreach ($this->getHiddenScopes() as [$scope, $scopeId]) {
+            foreach (array_keys($sections) as $section) {
+                foreach ($this->_configLoader->getConfigByPath($section, $scope, $scopeId, true) as $path => $row) {
+                    $savedScope = $this->singleStoreModeScopes[$path] ?? null;
+                    // A field that is not shown in the default scope is saved for the website: keep that value.
+                    if ($savedScope === null || $savedScope === $scope) {
+                        continue;
+                    }
+                    $deleteTransaction->addObject(
+                        $this->_configValueFactory->create()
+                            ->setConfigId($row['config_id'])
+                            ->setPath($path)
+                            ->setScope($scope)
+                            ->setScopeId($scopeId)
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Get the scopes that the admin does not show in single store mode, as pairs of scope type and scope id
+     *
+     * @return array
+     */
+    private function getHiddenScopes(): array
+    {
+        $hiddenScopes = [];
+        foreach ($this->_storeManager->getWebsites() as $website) {
+            $hiddenScopes[] = [StoreScopeInterface::SCOPE_WEBSITES, (int)$website->getId()];
+        }
+        foreach ($this->_storeManager->getStores() as $store) {
+            $hiddenScopes[] = [StoreScopeInterface::SCOPE_STORES, (int)$store->getId()];
+        }
+
+        return $hiddenScopes;
     }
 
     /**

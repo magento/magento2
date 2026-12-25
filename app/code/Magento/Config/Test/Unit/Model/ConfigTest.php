@@ -27,6 +27,7 @@ use Magento\Framework\MessageQueue\PoisonPill\PoisonPillPutInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Store\Model\ScopeTypeNormalizer;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Website;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -330,6 +331,7 @@ class ConfigTest extends TestCase
             ->willReturn('websites');
         $website = $this->createMock(Website::class);
         $this->storeManager->expects($this->any())->method('getWebsites')->willReturn([$website]);
+        $this->storeManager->expects($this->any())->method('getStores')->willReturn([]);
         $this->storeManager->expects($this->any())->method('isSingleStoreMode')->willReturn(true);
 
         $this->model->setWebsite('1');
@@ -360,6 +362,98 @@ class ConfigTest extends TestCase
         $this->dataFactoryMock->expects($this->any())->method('create')->willReturn($backendModel);
 
         $this->model->save();
+    }
+
+    /**
+     * A save in single store mode deletes the values of the scopes that the admin does not show.
+     *
+     * @param bool $showInDefault
+     * @param int[] $expectedDeletedIds
+     * @return void
+     */
+    #[DataProvider('saveInSingleStoreModeDataProvider')]
+    public function testSaveInSingleStoreModeDeletesHiddenScopeValues(
+        bool $showInDefault,
+        array $expectedDeletedIds
+    ): void {
+        $deleteTransaction = $this->createMock(Transaction::class);
+        $saveTransaction = $this->createMock(Transaction::class);
+        $this->transFactoryMock->method('create')
+            ->willReturnOnConsecutiveCalls($deleteTransaction, $saveTransaction);
+
+        $this->configLoaderMock->method('getConfigByPath')
+            ->willReturnCallback(
+                fn ($path, $scope, $scopeId) => match ([$path, $scope, $scopeId]) {
+                    ['section', 'websites', 1] => [
+                        'section/1/key' => ['path' => 'section/1/key', 'value' => 'a', 'config_id' => 10],
+                        'section/1/other' => ['path' => 'section/1/other', 'value' => 'b', 'config_id' => 11],
+                    ],
+                    ['section', 'stores', 2] => [
+                        'section/1/key' => ['path' => 'section/1/key', 'value' => 'c', 'config_id' => 20],
+                    ],
+                    default => [],
+                }
+            );
+
+        $group = $this->createMock(Group::class);
+        $group->method('getPath')->willReturn('section/1');
+        $field = $this->createMock(Field::class);
+        $field->method('getGroupPath')->willReturn('section/1');
+        $field->method('getId')->willReturn('key');
+        $field->method('showInDefault')->willReturn($showInDefault);
+        $this->configStructure->method('getElement')
+            ->willReturnCallback(
+                fn ($param) => match ([$param]) {
+                    ['section/1'] => $group,
+                    ['section/1/key'] => $field
+                }
+            );
+
+        $this->scope->method('getScopeType')->willReturn('default');
+        $this->scope->method('getId')->willReturn(0);
+        $this->scope->method('getCode')->willReturn('');
+        $this->scopeTypeNormalizer->method('normalize')->willReturn('default');
+
+        $website = $this->createMock(Website::class);
+        $website->method('getId')->willReturn(1);
+        $website->method('getCode')->willReturn('base');
+        $store = $this->createMock(Store::class);
+        $store->method('getId')->willReturn(2);
+        $this->storeManager->method('getWebsites')->willReturn([$website]);
+        $this->storeManager->method('getStores')->willReturn([$store]);
+        $this->storeManager->method('isSingleStoreMode')->willReturn(true);
+
+        $this->dataFactoryMock->method('create')
+            ->willReturnCallback(
+                fn () => $this->createPartialMockWithReflection(Value::class, ['__sleep', '__wakeup'])
+            );
+
+        $deletedIds = [];
+        $deleteTransaction->method('addObject')
+            ->willReturnCallback(
+                function ($value) use (&$deletedIds, $deleteTransaction) {
+                    $deletedIds[] = $value->getConfigId();
+                    return $deleteTransaction;
+                }
+            );
+        $saveTransaction->expects($this->once())->method('addObject');
+
+        $this->model->setSection('section');
+        $this->model->setGroups(['1' => ['fields' => ['key' => ['value' => 'new']]]]);
+        $this->model->save();
+
+        $this->assertSame($expectedDeletedIds, $deletedIds);
+    }
+
+    /**
+     * @return array
+     */
+    public static function saveInSingleStoreModeDataProvider(): array
+    {
+        return [
+            'field saved in the default scope: website and store view values are deleted' => [true, [10, 20]],
+            'field saved for the website: only the store view value is deleted' => [false, [20]],
+        ];
     }
 
     /**
