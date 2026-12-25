@@ -5,9 +5,9 @@ define([
     'use strict';
     var enhancedMageValidation = {
         /**
-         * @param {*} error
-         * @param {*} element
-         */
+ * Copyright 2024 Adobe
+ * All Rights Reserved.
+ */
         options: {
             errorPlacement: function (error, element) {
                 var errorPlacement = element,
@@ -16,6 +16,11 @@ define([
                 // logic for date-picker error placement
                 if (element.hasClass('_has-datepicker')) {
                     errorPlacement = element.siblings('button');
+
+                    //fallback if datepicker has no calendar button sibling
+                    if (!errorPlacement.length) {
+                        errorPlacement = element;
+                    }
                 }
                 // logic for field wrapper
                 fieldWrapper = element.closest('.addon');

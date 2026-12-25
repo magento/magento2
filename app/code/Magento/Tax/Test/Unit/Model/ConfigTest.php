@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2015 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -14,24 +14,20 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Tax\Model\Calculation;
 use Magento\Tax\Model\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ConfigTest extends TestCase
 {
     /**
      * Tests the setter/getter methods that bypass the ScopeConfigInterface object
-     *
-     * @param string $setterMethod
-     * @param string $getterMethod
-     *
-     * @param bool $value
-     * @dataProvider dataProviderDirectSettersGettersMethods
      */
-    public function testDirectSettersGettersMethods($setterMethod, $getterMethod, $value): void
+    #[DataProvider('dataProviderDirectSettersGettersMethods')]
+    public function testDirectSettersGettersMethods(string $setterMethod, string $getterMethod, $value): void
     {
         // Need a mocked object with only dummy methods.  It is just needed for construction.
         // The setter/getter methods do not use this object (for this set of tests).
-        $scopeConfigMock = $this->getMockForAbstractClass(ScopeConfigInterface::class);
+        $scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
 
         /** @var Config */
         $model = new Config($scopeConfigMock);
@@ -57,17 +53,14 @@ class ConfigTest extends TestCase
 
     /**
      * Tests the getCalculationSequence method
-     *
-     * @param bool $applyTaxAfterDiscount
-     * @param bool $discountTaxIncl
-     * @param string $expectedValue
-     *
-     * @return void
-     * @dataProvider dataProviderGetCalculationSequence
      */
-    public function testGetCalculationSequence($applyTaxAfterDiscount, $discountTaxIncl, $expectedValue): void
-    {
-        $scopeConfigMock = $this->getMockForAbstractClass(ScopeConfigInterface::class);
+    #[DataProvider('dataProviderGetCalculationSequence')]
+    public function testGetCalculationSequence(
+        bool $applyTaxAfterDiscount,
+        bool $discountTaxIncl,
+        string $expectedValue
+    ): void {
+        $scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
         $scopeConfigMock
             ->method('getValue')
             ->willReturnOnConsecutiveCalls($applyTaxAfterDiscount, $discountTaxIncl);
@@ -92,18 +85,11 @@ class ConfigTest extends TestCase
 
     /**
      * Tests the methods that rely on the ScopeConfigInterface object to provide their return values
-     *
-     * @param string $method
-     * @param string $path
-     * @param bool|int $configValue
-     * @param bool $expectedValue
-     *
-     * @return void
-     * @dataProvider dataProviderScopeConfigMethods
      */
-    public function testScopeConfigMethods($method, $path, $configValue, $expectedValue): void
+    #[DataProvider('dataProviderScopeConfigMethods')]
+    public function testScopeConfigMethods(string $method, string $path, $configValue, $expectedValue): void
     {
-        $scopeConfigMock = $this->getMockForAbstractClass(ScopeConfigInterface::class);
+        $scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
         $scopeConfigMock->expects($this->once())
             ->method('getValue')
             ->with($path, ScopeInterface::SCOPE_STORE, null)
@@ -382,49 +368,98 @@ class ConfigTest extends TestCase
         ];
     }
 
-    /**
-     * Tests check if necessary do product price conversion
-     *
-     * @return void
-     */
-    public function testNeedPriceConversion(): void
-    {
-        $scopeConfigMock = $this->getMockForAbstractClass(ScopeConfigInterface::class);
+    #[DataProvider('needPriceConversionDataProvider')]
+    public function testNeedPriceConversion(
+        bool $catalogIncludesTax,
+        int $catalogDisplay,
+        int $cartDisplay,
+        bool $shippingIncludesTax,
+        int $shippingDisplay,
+        int|bool $expected,
+        bool $useShippingExcludeTax = false
+    ): void {
+        $scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
         $scopeConfigMock
             ->method('getValue')
-            ->willReturnMap(
-                [
-                    [
-                        Config::XML_PATH_DISPLAY_CART_SHIPPING,
-                        ScopeInterface::SCOPE_STORE,
-                        null,
-                        true
-                    ],
-                    [
-                        Config::XML_PATH_DISPLAY_CART_SHIPPING,
-                        ScopeInterface::SCOPE_STORE,
-                        null,
-                        false
-                    ],
-                    [
-                        Config::CONFIG_XML_PATH_PRICE_DISPLAY_TYPE,
-                        ScopeInterface::SCOPE_STORE,
-                        null,
-                        true
-                    ],
-                    [
-                        Config::XML_PATH_DISPLAY_CART_PRICE,
-                        ScopeInterface::SCOPE_STORE,
-                        null,
-                        false
-                    ]
-                ]
-            );
-        /** @var Config */
+            ->willReturnMap([
+                [Config::CONFIG_XML_PATH_PRICE_INCLUDES_TAX, ScopeInterface::SCOPE_STORE, null, $catalogIncludesTax],
+                [Config::CONFIG_XML_PATH_PRICE_DISPLAY_TYPE, ScopeInterface::SCOPE_STORE, null, $catalogDisplay],
+                [Config::XML_PATH_DISPLAY_CART_PRICE, ScopeInterface::SCOPE_STORE, null, $cartDisplay],
+                [Config::XML_PATH_DISPLAY_CART_SHIPPING, ScopeInterface::SCOPE_STORE, null, $shippingDisplay],
+            ]);
         $model = new Config($scopeConfigMock);
-        $model->setPriceIncludesTax(false);
-        $model->setNeedUseShippingExcludeTax(false);
-        $model->setShippingPriceIncludeTax(false);
-        $this->assertEquals(true, $model->needPriceConversion());
+        $model->setNeedUseShippingExcludeTax($useShippingExcludeTax);
+        $model->setShippingPriceIncludeTax($shippingIncludesTax);
+        $this->assertSame($expected, $model->needPriceConversion());
+    }
+
+    public static function needPriceConversionDataProvider(): array
+    {
+        $excluding = Config::DISPLAY_TYPE_EXCLUDING_TAX;
+        $including = Config::DISPLAY_TYPE_INCLUDING_TAX;
+        $both = Config::DISPLAY_TYPE_BOTH;
+        $plus = Config::PRICE_CONVERSION_PLUS;
+        $minus = Config::PRICE_CONVERSION_MINUS;
+        $catalogCases = [
+            [false, $excluding, $excluding, false],
+            [false, $excluding, $including, false],
+            [false, $excluding, $both, true],
+            [false, $including, $excluding, $plus],
+            [false, $including, $including, $plus],
+            [false, $including, $both, $plus],
+            [false, $both, $excluding, $plus],
+            [false, $both, $including, $plus],
+            [false, $both, $both, $plus],
+            [true, $excluding, $excluding, $minus],
+            [true, $excluding, $including, $minus],
+            [true, $excluding, $both, $minus],
+            [true, $including, $excluding, false],
+            [true, $including, $including, true],
+            [true, $including, $both, true],
+            [true, $both, $excluding, $minus],
+            [true, $both, $including, $minus],
+            [true, $both, $both, $minus],
+        ];
+        $cases = [];
+        foreach ($catalogCases as [$catalogIncludesTax, $catalogDisplay, $cartDisplay, $expected]) {
+            foreach ([false, true] as $shippingIncludesTax) {
+                foreach ([
+                    Config::DISPLAY_TYPE_EXCLUDING_TAX,
+                    Config::DISPLAY_TYPE_INCLUDING_TAX,
+                    Config::DISPLAY_TYPE_BOTH,
+                ] as $shippingDisplay) {
+                    $name = sprintf(
+                        'catalog input %d display %d cart %d shipping input %d display %d',
+                        $catalogIncludesTax,
+                        $catalogDisplay,
+                        $cartDisplay,
+                        $shippingIncludesTax,
+                        $shippingDisplay
+                    );
+                    $cases[$name] = [
+                        $catalogIncludesTax,
+                        $catalogDisplay,
+                        $cartDisplay,
+                        $shippingIncludesTax,
+                        $shippingDisplay,
+                        $expected,
+                    ];
+                }
+            }
+        }
+        foreach ($catalogCases as [$catalogIncludesTax, $catalogDisplay, $cartDisplay, $expected]) {
+            if ($catalogIncludesTax) {
+                $cases['legacy flag display ' . $catalogDisplay . ' cart ' . $cartDisplay] = [
+                    false,
+                    $catalogDisplay,
+                    $cartDisplay,
+                    false,
+                    Config::DISPLAY_TYPE_EXCLUDING_TAX,
+                    $expected,
+                    true,
+                ];
+            }
+        }
+        return $cases;
     }
 }

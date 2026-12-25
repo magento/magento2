@@ -8,8 +8,10 @@ declare(strict_types=1);
 namespace Magento\GraphQl\Sales;
 
 use Magento\Checkout\Test\Fixture\SetGuestEmail as SetGuestEmailFixture;
-use Magento\Framework\Stdlib\DateTime;
-use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Framework\Exception\AlreadyExistsException;
+use Magento\Framework\Exception\InputException;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Quote\Test\Fixture\GuestCart;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\Order;
@@ -55,7 +57,7 @@ class OrderStatusChangeDateTest extends GraphQlAbstract
     public function testOrderStatusChangeDateWithStatusChange(): void
     {
         /**
-         * @var $order OrderInterface
+         * @var OrderInterface $order
          */
         $order = DataFixtureStorageManager::getStorage()->get('order');
 
@@ -69,16 +71,22 @@ class OrderStatusChangeDateTest extends GraphQlAbstract
      * @param OrderInterface $order
      * @param string $status
      * @return void
+     * @throws AlreadyExistsException
+     * @throws InputException
+     * @throws LocalizedException
+     * @throws NoSuchEntityException
      */
     private function assertOrderStatusChangeDate(OrderInterface $order, string $status): void
     {
-        $orderRepo = Bootstrap::getObjectManager()->get(OrderRepository::class);
-        $timeZone = Bootstrap::getObjectManager()->get(TimezoneInterface::class);
+        $orderRepository = Bootstrap::getObjectManager()->get(OrderRepository::class);
 
         //Update order status
         $order->setStatus($status);
         $order->setState($status);
-        $orderRepo->save($order);
+        $orderRepository->save($order);
+
+        // reload the order from the database, so we get the exact correct updatedAt timestamp, prevents flakyness
+        $order = $orderRepository->get($order->getEntityId());
 
         $updatedGuestOrder = $this->graphQlMutation($this->getQuery(
             $order->getIncrementId(),
@@ -90,7 +98,7 @@ class OrderStatusChangeDateTest extends GraphQlAbstract
             $updatedGuestOrder['guestOrder']['status']
         );
         self::assertEquals(
-            $timeZone->convertConfigTimeToUtc($order->getCreatedAt(), DateTime::DATE_PHP_FORMAT),
+            $order->getUpdatedAt(),
             $updatedGuestOrder['guestOrder']['order_status_change_date']
         );
     }
@@ -106,17 +114,17 @@ class OrderStatusChangeDateTest extends GraphQlAbstract
     private function getQuery(string $number, string $email, string $lastname): string
     {
         return <<<QUERY
-{
-  guestOrder(input: {
-    number: "{$number}",
-    email: "{$email}",
-    lastname: "{$lastname}"
-  }) {
-    created_at
-    status
-    order_status_change_date
-  }
-}
-QUERY;
+            {
+              guestOrder(input: {
+                number: "{$number}",
+                email: "{$email}",
+                lastname: "{$lastname}"
+              }) {
+                created_at
+                status
+                order_status_change_date
+              }
+            }
+        QUERY;
     }
 }

@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2014 Adobe
+ * All Rights Reserved.
  */
 /** @var $escaper \Magento\Framework\Escaper */
 ?>
@@ -40,10 +40,14 @@
             </tr>
         <?php endif; ?>
 
-        <?php if ((float)$item->getQtyCanceled()): ?>
+        <?php $canceledItemQty = $block->getData('canceled_item_qty'); ?>
+        <?php $canceledQty = $canceledItemQty
+            ? (float) $canceledItemQty->getDisplayCanceledQty($item)
+            : (float) $item->getQtyCanceled(); ?>
+        <?php if ($canceledQty): ?>
             <tr>
                 <th><?= $escaper->escapeHtml(__('Canceled')); ?></th>
-                <td><?= (float) $item->getQtyCanceled() ?></td>
+                <td><?= /* @noEscape */ $canceledQty ?></td>
             </tr>
         <?php endif; ?>
 

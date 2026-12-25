@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2019 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -11,6 +11,8 @@ use Magento\Catalog\Test\Fixture\Product;
 use Magento\Customer\Api\AddressRepositoryInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Test\Fixture\Customer;
+use Magento\Eav\Api\AttributeRepositoryInterface;
+use Magento\Eav\Model\Config as EavConfig;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\GraphQl\Quote\GetMaskedQuoteIdByReservedOrderId;
 use Magento\Integration\Api\CustomerTokenServiceInterface;
@@ -25,9 +27,12 @@ use Magento\TestFramework\Fixture\DataFixtureStorage;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\TestCase\GraphQlAbstract;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Test for set billing address on cart mutation
+ *
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class SetBillingAddressOnCartTest extends GraphQlAbstract
 {
@@ -457,7 +462,8 @@ mutation {
 QUERY;
 
         self::expectExceptionMessage(
-            'The billing address cannot contain "customer_address_id" and "address" at the same time.'
+            'The billing address cannot contain "customer_address_id" or '
+            . '"customer_address_uid" together with "address".'
         );
         $this->graphQlMutation($query, [], '', $this->getHeaderMap());
     }
@@ -494,7 +500,8 @@ mutation {
 QUERY;
 
         self::expectExceptionMessage(
-            'The billing address must contain either "customer_address_id", "address", or "same_as_shipping".'
+            'The billing address must contain either "customer_address_id", "customer_address_uid",'
+            . ' "address", or "same_as_shipping"'
         );
         $this->graphQlMutation($query, [], '', $this->getHeaderMap());
     }
@@ -823,11 +830,11 @@ QUERY;
      * @magentoApiDataFixture Magento/GraphQl/Quote/_files/customer/create_empty_cart.php
      * @magentoApiDataFixture Magento/GraphQl/Quote/_files/add_simple_product.php
      *
-     * @dataProvider dataProviderSetWithoutRequiredParameters
      * @param string $input
      * @param string $message
      * @throws \Exception
      */
+    #[DataProvider('dataProviderSetWithoutRequiredParameters')]
     public function testSetBillingAddressWithoutRequiredParameters(string $input, string $message)
     {
         $maskedQuoteId = $this->getMaskedQuoteIdByReservedOrderId->execute('test_quote');
@@ -1871,7 +1878,7 @@ QUERY;
         $searchCriteria = $this->searchCriteriaBuilder->addFilter('parent_id', $customer->getId())->create();
         $addresses = $this->customerAddressRepository->getList($searchCriteria)->getItems();
 
-        self::assertCount(1, $addresses);
+        self::assertCount(2, $addresses);
         self::assertArrayHasKey('cart', $response['setBillingAddressOnCart']);
         foreach ($addresses as $address) {
             $this->customerAddressRepository->delete($address);
@@ -1953,7 +1960,7 @@ QUERY;
         $searchCriteria = $this->searchCriteriaBuilder->addFilter('parent_id', $customer->getId())->create();
         $addresses = $this->customerAddressRepository->getList($searchCriteria)->getItems();
 
-        $this->assertCount(1, $addresses);
+        $this->assertCount(2, $addresses);
         $this->assertArrayHasKey('cart', $response['setBillingAddressOnCart']);
         foreach ($addresses as $address) {
             $this->customerAddressRepository->delete($address);
@@ -2016,16 +2023,30 @@ QUERY;
         $this->testSetBillingAddressAndPlaceOrder();
     }
 
-    /**
-     * @magentoApiDataFixture Magento/Customer/_files/customer.php
-     * @magentoApiDataFixture Magento/Customer/_files/attribute_telephone_not_required_address.php
-     * @magentoApiDataFixture Magento/GraphQl/Catalog/_files/simple_product.php
-     * @magentoApiDataFixture Magento/GraphQl/Quote/_files/customer/create_empty_cart.php
-     * @magentoApiDataFixture Magento/GraphQl/Quote/_files/add_simple_product.php
-     */
-    public function testSetNewBillingAddressWithoutTelephone()
+    #[
+        DataFixture(Customer::class, as: 'customer'),
+        DataFixture(Product::class, as: 'product'),
+        DataFixture(GuestCart::class, ['customer_email' => '$customer.email$'], as: 'cart'),
+        DataFixture(AddProductToCart::class, [
+            'cart_id' => '$cart.id$',
+            'product_id' => '$product.id$',
+            'qty' => 1
+        ])
+    ]
+    public function testSetBillingAddressWithEmptyPostcodeAndTelephone()
     {
-        $maskedQuoteId = $this->getMaskedQuoteIdByReservedOrderId->execute('test_quote');
+        /** @var \Magento\Customer\Model\Customer $customer */
+        $customer = $this->fixtures->get('customer');
+        /** @var Quote $cart */
+        $cart = $this->fixtures->get('cart');
+
+        $customerData = $this->customerRepository->getById($customer->getId());
+
+        $cart->setCustomer($customerData);
+        $cart->setCustomerIsGuest(false);
+        $this->quoteResource->save($cart);
+
+        $maskedQuoteId = $this->quoteIdToMaskedId->execute((int)$cart->getId());
 
         $query = <<<QUERY
 mutation {
@@ -2040,81 +2061,120 @@ mutation {
           street: ["test street 1", "test street 2"]
           city: "test city"
           region: "AZ"
-          postcode: "887766"
+          postcode: ""
           country_code: "US"
           telephone: ""
          }
-         use_for_shipping: true
       }
     }
   ) {
     cart {
       billing_address {
-        firstname
-        lastname
-        company
-        street
-        city
         postcode
         telephone
-        country {
-          code
-          label
-        }
-        __typename
-      }
-      shipping_addresses {
-        firstname
-        lastname
-        company
-        street
-        city
-        postcode
-        telephone
-        country {
-          code
-          label
-        }
-        __typename
       }
     }
   }
 }
 QUERY;
-        $response = $this->graphQlMutation($query, [], '', $this->getHeaderMap());
 
-        self::assertArrayHasKey('cart', $response['setBillingAddressOnCart']);
-        $cartResponse = $response['setBillingAddressOnCart']['cart'];
-        self::assertArrayHasKey('billing_address', $cartResponse);
-        $billingAddressResponse = $cartResponse['billing_address'];
-        self::assertArrayHasKey('shipping_addresses', $cartResponse);
-        $shippingAddressResponse = current($cartResponse['shipping_addresses']);
-        $this->assertNewAddressWithoutTelephone($billingAddressResponse);
-        $this->assertNewAddressWithoutTelephone($shippingAddressResponse, 'ShippingCartAddress');
+        $this->expectExceptionMessage('"postcode" is required. Enter and try again.');
+        $this->graphQlMutation($query, [], '', $this->getHeaderMap($customerData->getEmail()));
     }
 
-    /**
-     * Verify the all the whitelisted fields for a New Address Object without telephone
-     *
-     * @param array $addressResponse
-     * @param string $addressType
-     */
-    private function assertNewAddressWithoutTelephone(
-        array $addressResponse,
-        string $addressType = 'BillingCartAddress'
-    ): void {
-        $assertionMap = [
-            ['response_field' => 'firstname', 'expected_value' => 'test firstname'],
-            ['response_field' => 'lastname', 'expected_value' => 'test lastname'],
-            ['response_field' => 'company', 'expected_value' => 'test company'],
-            ['response_field' => 'street', 'expected_value' => [0 => 'test street 1', 1 => 'test street 2']],
-            ['response_field' => 'city', 'expected_value' => 'test city'],
-            ['response_field' => 'postcode', 'expected_value' => '887766'],
-            ['response_field' => 'telephone', 'expected_value' => ''],
-            ['response_field' => 'country', 'expected_value' => ['code' => 'US', 'label' => 'US']],
-            ['response_field' => '__typename', 'expected_value' => $addressType]
-        ];
+    #[
+        DataFixture(GuestCart::class, as: 'cart'),
+        DataProvider('telephoneInputDataProvider')
+    ]
+    public function testSetBillingAddressWithOptionalTelephone(string $telephoneInput): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $eavConfig = $objectManager->get(EavConfig::class);
+        $attributeRepository = $objectManager->get(AttributeRepositoryInterface::class);
+        $attribute = $eavConfig->getAttribute('customer_address', 'telephone');
+        $isRequired = $attribute->getIsRequired();
 
-        $this->assertResponseFields($addressResponse, $assertionMap);
+        try {
+            $attribute->setIsRequired(false);
+            $attributeRepository->save($attribute);
+            $eavConfig->clear();
+
+            $response = $this->graphQlMutation($this->getBillingAddressTelephoneMutation($telephoneInput));
+
+            self::assertArrayHasKey('billing_address', $response['setBillingAddressOnCart']['cart']);
+            self::assertEmpty($response['setBillingAddressOnCart']['cart']['billing_address']['telephone']);
+        } finally {
+            $attribute->setIsRequired($isRequired);
+            $attributeRepository->save($attribute);
+            $eavConfig->clear();
+        }
+    }
+
+    #[
+        DataFixture(GuestCart::class, as: 'cart'),
+        DataProvider('telephoneInputDataProvider')
+    ]
+    public function testSetBillingAddressWithRequiredTelephone(string $telephoneInput): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $eavConfig = $objectManager->get(EavConfig::class);
+        $attributeRepository = $objectManager->get(AttributeRepositoryInterface::class);
+        $attribute = $eavConfig->getAttribute('customer_address', 'telephone');
+        $isRequired = $attribute->getIsRequired();
+
+        try {
+            $attribute->setIsRequired(true);
+            $attributeRepository->save($attribute);
+            $eavConfig->clear();
+
+            $query = $this->getBillingAddressTelephoneMutation($telephoneInput);
+            $this->expectExceptionMessage('"telephone" is required. Enter and try again.');
+            $this->graphQlMutation($query);
+        } finally {
+            $attribute->setIsRequired($isRequired);
+            $attributeRepository->save($attribute);
+            $eavConfig->clear();
+        }
+    }
+
+    public static function telephoneInputDataProvider(): array
+    {
+        return [
+            'omitted' => [''],
+            'null' => ['telephone: null'],
+            'empty' => ['telephone: ""']
+        ];
+    }
+
+    private function getBillingAddressTelephoneMutation(string $telephoneInput): string
+    {
+        $cart = $this->fixtures->get('cart');
+        $maskedQuoteId = $this->quoteIdToMaskedId->execute((int)$cart->getId());
+
+        return <<<QUERY
+mutation {
+  setBillingAddressOnCart(input: {
+    cart_id: "$maskedQuoteId"
+    billing_address: {
+      address: {
+        firstname: "John"
+        lastname: "Doe"
+        street: ["Main Street 1"]
+        city: "Hamburg"
+        postcode: "20095"
+        country_code: "DE"
+        save_in_address_book: false
+        $telephoneInput
+      }
+    }
+  }) {
+    cart {
+      billing_address {
+        telephone
+      }
+    }
+  }
+}
+QUERY;
     }
 }

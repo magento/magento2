@@ -1,13 +1,15 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2019 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
 namespace Magento\CustomerGraphQl\Model\Resolver;
 
+use Magento\Customer\Api\AddressRepositoryInterface;
 use Magento\Customer\Model\Data\Customer;
+use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\GraphQl\Schema\Type\ResolveInfo;
 use Magento\Framework\GraphQl\Config\Element\Field;
@@ -25,12 +27,28 @@ class CustomerAddresses implements ResolverInterface
     private $extractCustomerAddressData;
 
     /**
+     * @var AddressRepositoryInterface
+     */
+    private AddressRepositoryInterface $addressRepository;
+
+    /**
+     * @var SearchCriteriaBuilder
+     */
+    private SearchCriteriaBuilder $searchCriteriaBuilder;
+
+    /**
      * @param ExtractCustomerAddressData $extractCustomerAddressData
+     * @param AddressRepositoryInterface $addressRepository
+     * @param SearchCriteriaBuilder $searchCriteriaBuilder
      */
     public function __construct(
-        ExtractCustomerAddressData $extractCustomerAddressData
+        ExtractCustomerAddressData $extractCustomerAddressData,
+        AddressRepositoryInterface $addressRepository,
+        SearchCriteriaBuilder $searchCriteriaBuilder
     ) {
         $this->extractCustomerAddressData = $extractCustomerAddressData;
+        $this->addressRepository = $addressRepository;
+        $this->searchCriteriaBuilder = $searchCriteriaBuilder;
     }
 
     /**
@@ -49,13 +67,13 @@ class CustomerAddresses implements ResolverInterface
         /** @var Customer $customer */
         $customer = $value['model'];
 
-        $addressesData = [];
-        $addresses = $customer->getAddresses();
+        $searchCriteria = $this->searchCriteriaBuilder
+            ->addFilter('parent_id', (int)$customer->getId())
+            ->create();
 
-        if (count($addresses)) {
-            foreach ($addresses as $address) {
-                $addressesData[] = $this->extractCustomerAddressData->execute($address);
-            }
+        $addressesData = [];
+        foreach ($this->addressRepository->getList($searchCriteria)->getItems() as $address) {
+            $addressesData[] = $this->extractCustomerAddressData->execute($address);
         }
         return $addressesData;
     }

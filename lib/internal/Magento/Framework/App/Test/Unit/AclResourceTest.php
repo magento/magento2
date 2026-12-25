@@ -1,26 +1,28 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2015 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
 namespace Magento\Framework\App\Test\Unit;
 
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\DeploymentConfig\Reader;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\ResourceConnection\ConfigInterface;
 use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Model\ResourceModel\Type\Db\ConnectionFactoryInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class AclResourceTest extends TestCase
 {
-    const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
-    const CONNECTION_NAME = 'connection-name';
-    const TABLE_PREFIX = 'prefix_';
+    private const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
+    private const CONNECTION_NAME = 'connection-name';
+    private const TABLE_PREFIX = 'prefix_';
 
     /**
      * @var ConfigInterface|MockObject
@@ -49,13 +51,8 @@ class AclResourceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->connectionFactory = $this->getMockBuilder(ConnectionFactoryInterface::class)
-            ->onlyMethods(['create'])
-            ->getMockForAbstractClass();
-        $this->config = $this->getMockBuilder(ConfigInterface::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['getConnectionName'])
-            ->getMockForAbstractClass();
+        $this->connectionFactory = $this->createMock(ConnectionFactoryInterface::class);
+        $this->config = $this->createMock(ConfigInterface::class);
         $this->config->expects($this->any())
             ->method('getConnectionName')
             ->with(self::RESOURCE_NAME)
@@ -84,7 +81,7 @@ class AclResourceTest extends TestCase
                 ]
             );
 
-        $this->connection = $this->getMockForAbstractClass(AdapterInterface::class);
+        $this->connection = $this->createMock(AdapterInterface::class);
         $this->connection->expects($this->any())
             ->method('getTableName')
             ->willReturnArgument(0);
@@ -103,6 +100,38 @@ class AclResourceTest extends TestCase
         $this->resource->getConnectionByName('invalid');
     }
 
+    public function testGetConnectionByNameUsesConventionalEnvOverrides(): void
+    {
+        $reader = $this->createMock(Reader::class);
+        $reader->method('load')->willReturn(
+            ['db' => ['connection' => ['default' => ['host' => 'file-host', 'dbname' => 'file-db']]]]
+        );
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST=env-host');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME=env-user');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD=env-password');
+        $this->connectionFactory->expects($this->once())
+            ->method('create')
+            ->with([
+                'host' => 'env-host',
+                'dbname' => 'file-db',
+                'username' => 'env-user',
+                'password' => 'env-password',
+            ])
+            ->willReturn($this->connection);
+
+        $resource = new ResourceConnection($this->config, $this->connectionFactory, new DeploymentConfig($reader));
+
+        $this->assertSame($this->connection, $resource->getConnectionByName(ResourceConnection::DEFAULT_CONNECTION));
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD');
+        parent::tearDown();
+    }
+
     public function testGetConnectionInitConnection()
     {
         $this->connectionFactory->expects($this->once())
@@ -112,12 +141,7 @@ class AclResourceTest extends TestCase
         $this->assertSame($this->connection, $this->resource->getConnection(self::RESOURCE_NAME));
     }
 
-    /**
-     * @param array|string $modelEntity
-     * @param string $expected
-     *
-     * @dataProvider getTableNameDataProvider
-     */
+    #[DataProvider('getTableNameDataProvider')]
     public function testGetTableName($modelEntity, $expected)
     {
         $this->connectionFactory->expects($this->once())
@@ -137,14 +161,7 @@ class AclResourceTest extends TestCase
         ];
     }
 
-    /**
-     * @param array|string $modelEntity
-     * @param string $tableName
-     * @param string $mappedName
-     * @param string $expected
-     *
-     * @dataProvider getTableNameMappedDataProvider
-     */
+    #[DataProvider('getTableNameMappedDataProvider')]
     public function testGetTableNameMapped($modelEntity, $tableName, $mappedName, $expected)
     {
         $this->connectionFactory->expects($this->once())

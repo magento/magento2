@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2014 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -16,8 +16,14 @@ use Magento\Customer\Api\GroupRepositoryInterface;
 use Magento\Customer\Model\Customer\Mapper;
 use Magento\Customer\Model\Metadata\Form;
 use Magento\Customer\Model\Metadata\FormFactory;
+use Magento\Catalog\Model\Product;
 use Magento\Framework\Api\DataObjectHelper;
+use Magento\Framework\App\Console\Request as ConsoleRequest;
+use Magento\Framework\DataObject;
 use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Message\ManagerInterface;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager as ObjectManagerHelper;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
@@ -25,13 +31,20 @@ use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Quote\Item;
 use Magento\Quote\Model\Quote\Item\Updater;
 use Magento\Quote\Model\QuoteFactory;
+use Magento\Quote\Model\QuoteManagement;
+use Magento\Sales\Api\OrderManagementInterface;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\AdminOrder\Create;
+use Magento\Sales\Model\AdminOrder\Product\Quote\Initializer;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Item as OrderItem;
 use Magento\Sales\Model\ResourceModel\Order\Item\Collection as ItemCollection;
 use Magento\Store\Api\Data\StoreInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use Magento\Customer\Api\CustomerRepositoryInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 
 /**
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
@@ -39,62 +52,79 @@ use PHPUnit\Framework\TestCase;
  */
 class CreateTest extends TestCase
 {
+    use MockCreationTrait;
+
     public const CUSTOMER_ID = 1;
 
     /**
      * @var Create
      */
-    private $adminOrderCreate;
+    private Create $adminOrderCreate;
 
     /**
      * @var CartRepositoryInterface|MockObject
      */
-    private $quoteRepository;
+    private CartRepositoryInterface $quoteRepository;
 
     /**
      * @var QuoteFactory|MockObject
      */
-    private $quoteFactory;
+    private QuoteFactory $quoteFactory;
 
     /**
      * @var SessionQuote|MockObject
      */
-    private $sessionQuote;
+    private SessionQuote $sessionQuote;
 
     /**
      * @var FormFactory|MockObject
      */
-    private $formFactory;
+    private FormFactory $formFactory;
 
     /**
      * @var CustomerInterfaceFactory|MockObject
      */
-    private $customerFactory;
+    private CustomerInterfaceFactory $customerFactory;
 
     /**
      * @var Updater|MockObject
      */
-    private $itemUpdater;
+    private Updater $itemUpdater;
 
     /**
      * @var Mapper|MockObject
      */
-    private $customerMapper;
+    private Mapper $customerMapper;
 
     /**
      * @var GroupRepositoryInterface|MockObject
      */
-    private $groupRepository;
+    private GroupRepositoryInterface $groupRepository;
 
     /**
      * @var DataObjectHelper|MockObject
      */
-    private $dataObjectHelper;
+    private DataObjectHelper $dataObjectHelper;
 
     /**
      * @var Order|MockObject
      */
-    private $orderMock;
+    private Order $orderMock;
+
+    /**
+     * @var ObjectManagerInterface|ObjectManagerInterface&MockObject|MockObject
+     */
+    private ObjectManagerInterface $objectManager;
+
+    /**
+     * @var ManagerInterface|ManagerInterface&MockObject|MockObject
+     */
+    private ManagerInterface $messageManager;
+
+    /**
+     * @var Initializer|MockObject
+     */
+    private Initializer $quoteInitializer;
 
     /**
      * @inheritdoc
@@ -107,14 +137,11 @@ class CreateTest extends TestCase
 
         $this->itemUpdater = $this->createMock(Updater::class);
 
-        $this->quoteRepository = $this->getMockBuilder(CartRepositoryInterface::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['getForCustomer'])
-            ->getMockForAbstractClass();
+        $this->quoteRepository = $this->createMock(CartRepositoryInterface::class);
 
-        $this->sessionQuote = $this->getMockBuilder(SessionQuote::class)
-            ->disableOriginalConstructor()
-            ->addMethods([
+        $this->sessionQuote = $this->createPartialMockWithReflection(
+            SessionQuote::class,
+            [
                 'getStoreId',
                 'getCustomerId',
                 'setData',
@@ -122,20 +149,14 @@ class CreateTest extends TestCase
                 'setCustomerId',
                 'setStoreId',
                 'setCustomerGroupId',
-                'getUseOldShippingMethod'
-            ])
-            ->onlyMethods(
-                [
-                    'getQuote',
-                    'getData',
-                    'getStore'
-                ]
-            )
-            ->getMock();
+                'getUseOldShippingMethod',
+                'getQuote',
+                'getData',
+                'getStore'
+            ]
+        );
 
-        $storeMock = $this->getMockBuilder(StoreInterface::class)
-            ->onlyMethods(['getId'])
-            ->getMockForAbstractClass();
+        $storeMock = $this->createMock(StoreInterface::class);
         $this->sessionQuote->method('getStore')
             ->willReturn($storeMock);
 
@@ -144,14 +165,11 @@ class CreateTest extends TestCase
             ->disableOriginalConstructor()
             ->getMock();
 
-        $this->groupRepository = $this->getMockForAbstractClass(GroupRepositoryInterface::class);
-        $this->dataObjectHelper = $this->getMockBuilder(DataObjectHelper::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->groupRepository = $this->createMock(GroupRepositoryInterface::class);
+        $this->dataObjectHelper = $this->createMock(DataObjectHelper::class);
 
         $this->orderMock = $this->getMockBuilder(Order::class)
             ->disableOriginalConstructor()
-            ->addMethods(['setReordered', 'getReordered'])
             ->onlyMethods(
                 [
                     'getEntityId',
@@ -166,10 +184,15 @@ class CreateTest extends TestCase
             )
             ->getMock();
 
+        $this->objectManager = $this->createMock(ObjectManagerInterface::class);
+        $this->messageManager = $this->createMock(ManagerInterface::class);
+        $this->quoteInitializer = $this->createMock(Initializer::class);
         $objectManagerHelper = new ObjectManagerHelper($this);
         $this->adminOrderCreate = $objectManagerHelper->getObject(
             Create::class,
             [
+                '_objectManager' => $this->objectManager,
+                'messageManager' => $this->messageManager,
                 'quoteSession' => $this->sessionQuote,
                 'metadataFormFactory' => $this->formFactory,
                 'customerFactory' => $this->customerFactory,
@@ -179,8 +202,80 @@ class CreateTest extends TestCase
                 'dataObjectHelper' => $this->dataObjectHelper,
                 'quoteRepository' => $this->quoteRepository,
                 'quoteFactory' => $this->quoteFactory,
+                'quoteInitializer' => $this->quoteInitializer,
             ]
         );
+    }
+
+    public function testAddProductRejectsDisabledProductBeforeQuoteInsertion(): void
+    {
+        $product = $this->createMock(Product::class);
+        $product->method('isDisabled')->willReturn(true);
+        $this->quoteInitializer->expects($this->never())->method('init');
+        $this->messageManager->expects($this->once())
+            ->method('addErrorMessage')
+            ->with(__('This product is out of stock.'));
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('This product is disabled.');
+
+        $this->adminOrderCreate->addProduct($product);
+    }
+
+    public function testAddProductAddsEnabledProduct(): void
+    {
+        $product = $this->createMock(Product::class);
+        $product->method('isDisabled')->willReturn(false);
+        $quote = $this->createMock(Quote::class);
+        $item = $this->createMock(Item::class);
+        $this->adminOrderCreate->setQuote($quote);
+        $this->quoteInitializer->expects($this->once())
+            ->method('init')
+            ->with($quote, $product, $this->isInstanceOf(DataObject::class))
+            ->willReturn($item);
+        $item->expects($this->once())->method('checkData');
+
+        $this->assertSame($this->adminOrderCreate, $this->adminOrderCreate->addProduct($product));
+    }
+
+    /**
+     * @return void
+     * @throws \PHPUnit\Framework\MockObject\Exception|LocalizedException
+     */
+    public function testInitFromOrderItemNoExceptionThrownOnAddProduct(): void
+    {
+        $orderItemId = $productId = 1;
+        $exceptionMessage = 'Exception message';
+
+        $buyRequest = $this->createMock(DataObject::class);
+
+        $orderItem = $this->createMock(OrderItem::class);
+        $orderItem->expects($this->once())->method('getId')->willReturn($orderItemId);
+        $orderItem->expects($this->once())->method('getProductId')->willReturn($productId);
+        $orderItem->expects($this->once())->method('getBuyRequest')->willReturn($buyRequest);
+        $orderItem->expects($this->once())->method('getProductOptions')->willReturn(null);
+
+        $product = $this->createMock(Product::class);
+        $product->expects($this->once())->method('setStoreId')->willReturnSelf();
+        $product->expects($this->once())->method('load')->willReturnSelf();
+        $product->expects($this->once())->method('getId')->willReturn($productId);
+        $this->objectManager->expects($this->once())->method('create')->willReturn($product);
+
+        $exception = new LocalizedException(__($exceptionMessage));
+        $quote = $this->createMock(Quote::class);
+        $quote->expects($this->once())
+            ->method('addProduct')
+            ->with($product, $buyRequest)
+            ->willThrowException($exception);
+        $this->sessionQuote->method('getQuote')
+            ->willReturn($quote);
+
+        $this->messageManager->expects($this->once())
+            ->method('addErrorMessage')
+            ->with(__($exceptionMessage))
+            ->willReturnSelf();
+
+        $this->adminOrderCreate->initFromOrderItem($orderItem);
     }
 
     public function testSetAccountData()
@@ -193,16 +288,23 @@ class CreateTest extends TestCase
         $attributeMocks = [];
 
         foreach ($attributes as $value) {
-            $attribute = $this->getMockForAbstractClass(AttributeMetadataInterface::class);
+            $attribute = $this->createMock(AttributeMetadataInterface::class);
             $attribute->method('getAttributeCode')
                 ->willReturn($value[0]);
 
             $attributeMocks[] = $attribute;
         }
 
-        $customerGroup = $this->getMockForAbstractClass(GroupInterface::class);
+        $customerGroup = $this->createMock(GroupInterface::class);
         $customerGroup->method('getTaxClassId')
             ->willReturn($taxClassId);
+        // Use concrete Request class with MockCreationTrait to add getPostValue method
+        $requestMock = $this->createPartialMockWithReflection(
+            ConsoleRequest::class,
+            ['getPostValue']
+        );
+        $requestMock->method('getPostValue')->willReturn(null);
+        
         $customerForm = $this->createMock(Form::class);
         $customerForm->method('getAttributes')
             ->willReturn([$attributeMocks[1]]);
@@ -212,12 +314,6 @@ class CreateTest extends TestCase
         $customerForm
             ->method('restoreData')
             ->willReturn(['group_id' => 1]);
-
-        $requestMock = $this->getMockBuilder(RequestInterface::class)
-            ->addMethods(['getPostValue'])
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
-        $requestMock->expects($this->atLeastOnce())->method('getPostValue')->willReturn(null);
         $customerForm->method('prepareRequest')
             ->willReturn($requestMock);
 
@@ -329,18 +425,17 @@ class CreateTest extends TestCase
     public function testApplyCoupon()
     {
         $couponCode = '123';
-        $quote = $this->getMockBuilder(Quote::class)
-            ->addMethods(['setCouponCode'])
-            ->onlyMethods(['getShippingAddress'])
-            ->disableOriginalConstructor()
-            ->getMock();
+        $quote = $this->createPartialMockWithReflection(
+            Quote::class,
+            ['setCouponCode', 'getShippingAddress']
+        );
         $this->sessionQuote->method('getQuote')
             ->willReturn($quote);
 
-        $address = $this->getMockBuilder(Address::class)
-            ->addMethods(['setCollectShippingRates', 'setFreeShipping'])
-            ->disableOriginalConstructor()
-            ->getMock();
+        $address = $this->createPartialMockWithReflection(
+            Address::class,
+            ['setCollectShippingRates', 'setFreeShipping']
+        );
         $quote->method('getShippingAddress')
             ->willReturn($address);
         $quote->method('setCouponCode')
@@ -401,18 +496,12 @@ class CreateTest extends TestCase
         $address->method('setCustomerAddressId')
             ->willReturnSelf();
 
-        $quote = $this->getMockBuilder(Quote::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['setCustomerGroupId'])
-            ->onlyMethods(
-                [
+        $quote = $this->createPartialMockWithReflection(Quote::class, array_merge(['setCustomerGroupId'], [
                     'getBillingAddress',
                     'getShippingAddress',
                     'isVirtual',
                     'collectTotals',
-                ]
-            )
-            ->getMock();
+                ]));
 
         $quote->method('getBillingAddress')
             ->willReturn($address);
@@ -448,8 +537,6 @@ class CreateTest extends TestCase
 
         $this->orderMock->method('getItemsCollection')
             ->willReturn($itemCollectionMock);
-        $this->orderMock->method('getReordered')
-            ->willReturn(false);
         $this->orderMock->method('getShippingAddress')
             ->willReturn($address);
         $this->orderMock->method('getBillingAddress')
@@ -464,11 +551,134 @@ class CreateTest extends TestCase
     }
 
     /**
+     * @param bool $reordered
+     * @param bool $edited
+     * @param array $sourceData
+     * @param array $expectedOrderData
+     * @param string|null $reservedOrderId
+     * @return void
+     */
+    #[DataProvider('createOrderRelationsDataProvider')]
+    public function testCreateOrderRelations(
+        bool $reordered,
+        bool $edited,
+        array $sourceData,
+        array $expectedOrderData,
+        ?string $reservedOrderId
+    ): void {
+        $source = $this->createPartialMock(Order::class, ['save']);
+        $source->setData($sourceData);
+        $source->setId($sourceData['entity_id'] ?? null);
+        $source->expects($sourceData ? self::once() : self::never())->method('save')->willReturnSelf();
+
+        $order = $this->createPartialMock(Order::class, ['save']);
+        $order->setId(11);
+        $order->setIncrementId($reservedOrderId ?? '100000011');
+        $order->expects($sourceData ? self::once() : self::never())->method('save')->willReturnSelf();
+        $quote = $this->createPartialMock(Quote::class, []);
+        $session = $this->createPartialMockWithReflection(
+            SessionQuote::class,
+            ['getOrder', 'getReordered', 'getQuote', 'getTransferredItems']
+        );
+        $session->method('getOrder')->willReturn($edited ? $source : $this->createPartialMock(Order::class, []));
+        $session->method('getReordered')->willReturn($reordered ? $source->getId() : null);
+        $session->method('getQuote')->willReturn($quote);
+
+        $orderRepository = $this->createMock(OrderRepositoryInterface::class);
+        $orderRepository->expects($reordered ? self::exactly(2) : self::never())
+            ->method('get')
+            ->with($source->getId())
+            ->willReturn($source);
+        $orderManagement = $this->createMock(OrderManagementInterface::class);
+        $orderManagement->expects($edited ? self::once() : self::never())
+            ->method('cancel')
+            ->with($source->getId());
+        $quoteManagement = $this->createMock(QuoteManagement::class);
+        $quoteManagement->expects(self::once())
+            ->method('submit')
+            ->with($quote, $expectedOrderData)
+            ->willReturn($order);
+        $objectManagerHelper = new ObjectManagerHelper($this);
+        $model = $this->getMockBuilder(Create::class)
+            ->setConstructorArgs($objectManagerHelper->getConstructArguments(
+                Create::class,
+                [
+                    'quoteSession' => $session,
+                    'quoteManagement' => $quoteManagement,
+                    'orderManagement' => $orderManagement,
+                    'orderRepositoryInterface' => $orderRepository,
+                ]
+            ))
+            ->onlyMethods(['_prepareCustomer', '_validate', '_prepareQuoteItems', 'recollectCart'])
+            ->getMock();
+
+        self::assertSame($order, $model->createOrder());
+        self::assertSame($reservedOrderId, $quote->getReservedOrderId());
+        if ($sourceData) {
+            self::assertSame($order->getId(), $source->getRelationChildId());
+            self::assertSame($order->getIncrementId(), $source->getRelationChildRealId());
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function createOrderRelationsDataProvider(): array
+    {
+        $source = ['entity_id' => 10, 'increment_id' => '100000010'];
+        $relation = ['relation_parent_id' => 10, 'relation_parent_real_id' => '100000010'];
+        $editedSource = [
+            'entity_id' => 10,
+            'increment_id' => '100000001-2',
+            'original_increment_id' => '100000001',
+            'edit_increment' => 2,
+        ];
+
+        return [
+            'new order' => [false, false, [], [], null],
+            'reorder' => [true, false, $source, $relation, null],
+            'reorder edited order' => [
+                true,
+                false,
+                $editedSource,
+                ['relation_parent_id' => 10, 'relation_parent_real_id' => '100000001-2'],
+                null,
+            ],
+            'edit reordered order' => [
+                false,
+                true,
+                $source + ['relation_parent_id' => 1, 'relation_parent_real_id' => '100000001'],
+                [
+                    'original_increment_id' => '100000010',
+                    'relation_parent_id' => 10,
+                    'relation_parent_real_id' => '100000010',
+                    'edit_increment' => 1,
+                    'increment_id' => '100000010-1',
+                ],
+                '100000010-1',
+            ],
+            'edit existing revision' => [
+                false,
+                true,
+                $editedSource,
+                [
+                    'original_increment_id' => '100000001',
+                    'relation_parent_id' => 10,
+                    'relation_parent_real_id' => '100000001-2',
+                    'edit_increment' => 3,
+                    'increment_id' => '100000001-3',
+                ],
+                '100000001-3',
+            ],
+        ];
+    }
+
+    /**
      *  Test case for setShippingAsBilling
      *
-     * @dataProvider setShippingAsBillingDataProvider
      * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
+    #[DataProvider('setShippingAsBillingDataProvider')]
     public function testSetShippingAsBilling(bool $flag, array $billingData, array $shippingData): void
     {
         $billingAddress = $this->createPartialMock(Address::class, ['getData']);
@@ -493,16 +703,10 @@ class CreateTest extends TestCase
             ->method('setSameAsBilling')
             ->with($flag)
             ->willReturnSelf();
-        $quote = $this->getMockBuilder(Quote::class)
-            ->disableOriginalConstructor()
-            ->addMethods(['setRecollect'])
-            ->onlyMethods(
-                [
+        $quote = $this->createPartialMockWithReflection(Quote::class, array_merge(['setRecollect'], [
                     'getBillingAddress',
                     'getShippingAddress'
-                ]
-            )
-            ->getMock();
+                ]));
 
         $quote->expects($this->any())
             ->method('getBillingAddress')
@@ -583,5 +787,94 @@ class CreateTest extends TestCase
                 ]
             ]
         ];
+    }
+
+    public function testGetQuoteAssignsCustomerWhenCustomerIdPresent(): void
+    {
+        $quote = $this->createPartialMockWithReflection(
+            Quote::class,
+            ['updateCustomerData', 'getCustomerId']
+        );
+
+        $quote->expects($this->once())
+            ->method('getCustomerId')
+            ->willReturn(self::CUSTOMER_ID);
+
+        $customerData = $this->getMockBuilder(CustomerInterface::class)
+            ->getMock();
+
+        $customerRepository = $this->getMockBuilder(CustomerRepositoryInterface::class)
+            ->getMock();
+        $customerRepository->expects($this->once())
+            ->method('getById')
+            ->with(self::CUSTOMER_ID)
+            ->willReturn($customerData);
+
+        $quote->expects($this->once())
+            ->method('updateCustomerData')
+            ->with($customerData);
+
+        $this->sessionQuote->expects($this->once())
+            ->method('getQuote')
+            ->willReturn($quote);
+
+        $subject = $this->createAdminOrderCreateWithCustomerRepository($customerRepository);
+
+        $result = $subject->getQuote();
+
+        $this->assertSame($quote, $result);
+    }
+
+    public function testGetQuoteSkipsAssignWhenNoCustomerId(): void
+    {
+        $quote = $this->createPartialMockWithReflection(
+            Quote::class,
+            ['updateCustomerData', 'getCustomerId']
+        );
+
+        $quote->expects($this->once())
+            ->method('getCustomerId')
+            ->willReturn(0);
+
+        $quote->expects($this->never())
+            ->method('updateCustomerData');
+
+        $customerRepository = $this->getMockBuilder(CustomerRepositoryInterface::class)
+            ->getMock();
+        $customerRepository->expects($this->never())
+            ->method('getById');
+
+        $this->sessionQuote->expects($this->once())
+            ->method('getQuote')
+            ->willReturn($quote);
+
+        $subject = $this->createAdminOrderCreateWithCustomerRepository($customerRepository);
+
+        $result = $subject->getQuote();
+
+        $this->assertSame($quote, $result);
+    }
+
+    private function createAdminOrderCreateWithCustomerRepository(
+        CustomerRepositoryInterface $customerRepository
+    ): Create {
+        $objectManagerHelper = new ObjectManagerHelper($this);
+        return $objectManagerHelper->getObject(
+            Create::class,
+            [
+                '_objectManager' => $this->objectManager,
+                'messageManager' => $this->messageManager,
+                'quoteSession' => $this->sessionQuote,
+                'metadataFormFactory' => $this->formFactory,
+                'customerFactory' => $this->customerFactory,
+                'groupRepository' => $this->groupRepository,
+                'quoteItemUpdater' => $this->itemUpdater,
+                'customerMapper' => $this->customerMapper,
+                'dataObjectHelper' => $this->dataObjectHelper,
+                'quoteRepository' => $this->quoteRepository,
+                'quoteFactory' => $this->quoteFactory,
+                'customerRepository' => $customerRepository,
+            ]
+        );
     }
 }

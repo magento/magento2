@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2018 Adobe
+ * All Rights Reserved.
  */
 namespace Magento\Framework\MessageQueue;
 
@@ -22,12 +22,22 @@ class MessageValidator
     private $communicationConfig;
 
     /**
-     * @param CommunicationConfig|null $communicationConfig
+     * @var NamedParameterResolver
      */
-    public function __construct(?CommunicationConfig $communicationConfig = null)
-    {
+    private $namedParameterResolver;
+
+    /**
+     * @param CommunicationConfig|null $communicationConfig
+     * @param NamedParameterResolver|null $namedParameterResolver
+     */
+    public function __construct(
+        ?CommunicationConfig $communicationConfig = null,
+        ?NamedParameterResolver $namedParameterResolver = null
+    ) {
         $this->communicationConfig = $communicationConfig
             ?? ObjectManager::getInstance()->get(CommunicationConfig::class);
+        $this->namedParameterResolver = $namedParameterResolver
+            ?? ObjectManager::getInstance()->get(NamedParameterResolver::class);
     }
 
     /**
@@ -88,10 +98,11 @@ class MessageValidator
                         $this->validateMessage($message[$paramPosition], $paramType, $topic);
                     }
                 } else {
-                    if (isset($message[$paramName])) {
-                        if (isset($message[$paramName])) {
-                            $this->validateMessage($message[$paramName], $paramType, $topic);
-                        }
+                    $parameterAliases ??= $this->namedParameterResolver->resolve($topicSchema['schema_value']);
+                    $alias = $parameterAliases[$paramName];
+                    $value = $message[$paramName] ?? ($alias === null ? null : ($message[$alias] ?? null));
+                    if ($value !== null) {
+                        $this->validateMessage($value, $paramType, $topic);
                     }
                 }
             }

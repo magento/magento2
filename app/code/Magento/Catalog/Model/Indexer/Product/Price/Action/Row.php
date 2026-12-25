@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2014 Adobe
+ * All Rights Reserved.
  */
 namespace Magento\Catalog\Model\Indexer\Product\Price\Action;
 
@@ -27,7 +27,11 @@ class Row extends \Magento\Catalog\Model\Indexer\Product\Price\AbstractAction
             );
         }
         try {
-            $this->_reindexRows([$id]);
+            $this->executeToleratingTransactionConflict(
+                function () use ($id) {
+                    return $this->_reindexRows([$id]);
+                }
+            );
         } catch (\Exception $e) {
             throw new \Magento\Framework\Exception\LocalizedException(__($e->getMessage()), $e);
         }

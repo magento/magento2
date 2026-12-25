@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2015 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -44,7 +44,7 @@ class TotalBaseCalculatorTest extends RowBaseAndTotalBaseCalculatorTestCase
         $this->initTotalBaseCalculator();
         $this->totalBaseCalculator->expects($this->exactly(3))
             ->method('deltaRound')->willReturn(0);
-        $this->initMocks(true);
+        $this->initMocks(true, false);
 
         $this->assertSame(
             $this->taxDetailsItem,
@@ -72,7 +72,7 @@ class TotalBaseCalculatorTest extends RowBaseAndTotalBaseCalculatorTestCase
 
     private function initTotalBaseCalculator()
     {
-        $taxClassService = $this->getMockForAbstractClass(TaxClassManagementInterface::class);
+        $taxClassService = $this->createMock(TaxClassManagementInterface::class);
         $this->totalBaseCalculator = $this->getMockBuilder(TotalBaseCalculator::class)
             ->onlyMethods(['deltaRound'])
             ->setConstructorArgs(

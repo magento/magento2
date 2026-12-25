@@ -1,6 +1,6 @@
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2016 Adobe
+ * All Rights Reserved.
  */
 
 /* global FORM_KEY */
@@ -228,7 +228,7 @@ define([
                      * @this {iframe}
                      */
                     iframeHandler = function () {
-                        var imageParams = $.parseJSON($(this).contents().find('body').html()),
+                        var imageParams = JSON.parse($(this).contents().find('body').html()),
                             fullMediaUrl = imageParams['swatch_path'] + imageParams['file_path'];
 
                         localContainer.prev('input').val(imageParams['file_path']).trigger('change');

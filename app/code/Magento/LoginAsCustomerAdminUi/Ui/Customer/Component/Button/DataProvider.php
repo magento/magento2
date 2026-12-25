@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2020 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -61,7 +61,12 @@ class DataProvider
                 . '")',
         ];
 
-        return array_merge_recursive($buttonData, $this->data);
+        $data = array_merge_recursive($buttonData, $this->data);
+        if (isset($data['label']) && is_string($data['label'])) {
+            $data['label'] = __($data['label']);
+        }
+
+        return $data;
     }
 
     /**

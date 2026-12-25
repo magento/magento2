@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2015 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -29,7 +29,10 @@ use Magento\Framework\Serialize\Serializer\Json as JsonSerializer;
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  * phpcs:disable Magento2.Annotation.MethodAnnotationStructure
  */
-class OrderRepository implements \Magento\Sales\Api\OrderRepositoryInterface, ResetAfterRequestInterface
+class OrderRepository implements
+    \Magento\Sales\Api\OrderRepositoryInterface,
+    ResetAfterRequestInterface,
+    EntityCacheInterface
 {
     /**
      * @var Metadata
@@ -329,5 +332,13 @@ class OrderRepository implements \Magento\Sales\Api\OrderRepositoryInterface, Re
     public function _resetState(): void
     {
         $this->registry = [];
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function removeFromRegistry(int $id): void
+    {
+        unset($this->registry[$id]);
     }
 }

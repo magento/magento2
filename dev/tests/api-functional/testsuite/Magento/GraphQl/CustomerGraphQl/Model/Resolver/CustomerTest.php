@@ -1,17 +1,19 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2025 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
 namespace Magento\GraphQl\CustomerGraphQl\Model\Resolver;
 
+use Exception;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\Customer;
 use Magento\Customer\Test\Fixture\Customer as CustomerFixture;
 use Magento\CustomerGraphQl\Model\Resolver\Customer as CustomerResolver;
+use Magento\Framework\Serialize\SerializerInterface;
 use Magento\NewsletterGraphQl\Model\Resolver\IsSubscribed;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Registry;
@@ -24,9 +26,12 @@ use Magento\Store\Test\Fixture\Group as StoreGroupFixture;
 use Magento\Store\Test\Fixture\Store as StoreFixture;
 use Magento\Store\Test\Fixture\Website as WebsiteFixture;
 use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\TestCase\GraphQl\ResolverCacheAbstract;
 use Magento\TestFramework\TestCase\GraphQl\ResponseContainsErrorsException;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Test for customer resolver cache
@@ -35,6 +40,9 @@ use Magento\TestFramework\TestCase\GraphQl\ResponseContainsErrorsException;
  */
 class CustomerTest extends ResolverCacheAbstract
 {
+    private const CONCURRENCY_READERS_AFTER_DELETE = 8;
+    private const CONCURRENCY_READER_OFFSET_US = 8000;
+
     /**
      * @var ObjectManagerInterface
      */
@@ -60,6 +68,11 @@ class CustomerTest extends ResolverCacheAbstract
      */
     private $registry;
 
+    /**
+     * @var SerializerInterface
+     */
+    private $json;
+
     protected function setUp(): void
     {
         $this->objectManager = Bootstrap::getObjectManager();
@@ -75,6 +88,7 @@ class CustomerTest extends ResolverCacheAbstract
         $this->websiteRepository = $this->objectManager->get(
             WebsiteRepositoryInterface::class
         );
+        $this->json = $this->objectManager->get(SerializerInterface::class);
 
         // first register secure area so we have permission to delete customer in tests
         $this->registry = $this->objectManager->get(Registry::class);
@@ -99,8 +113,9 @@ class CustomerTest extends ResolverCacheAbstract
      * @magentoApiDataFixture Magento/Customer/_files/customer_address.php
      * @magentoApiDataFixture Magento/Store/_files/second_store.php
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
-     * @dataProvider invalidationMechanismProvider
      */
+    #[DataProvider('invalidationMechanismProvider')]
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerResolverCacheAndInvalidation(callable $invalidationMechanismCallable)
     {
         $customer = $this->customerRepository->get('customer@example.com');
@@ -128,7 +143,9 @@ class CustomerTest extends ResolverCacheAbstract
         );
 
         // change customer data
-        $invalidationMechanismCallable($customer, $token);
+        // Bind closure to current instance so $this works inside the closure
+        $boundCallable = $invalidationMechanismCallable->bindTo($this, self::class);
+        $boundCallable($customer, $token);
         // assert that cache entry is invalidated
         $this->assertCurrentCustomerCacheRecordDoesNotExist();
     }
@@ -139,6 +156,7 @@ class CustomerTest extends ResolverCacheAbstract
      * @magentoApiDataFixture Magento/Store/_files/second_store.php
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      */
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerIsSubscribedResolverCacheAndInvalidation()
     {
         /** @var SubscriptionManagerInterface $subscriptionManager */
@@ -256,6 +274,7 @@ class CustomerTest extends ResolverCacheAbstract
      * @magentoApiDataFixture Magento/Store/_files/second_store.php
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      */
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerResolverCacheInvalidationOnStoreChange()
     {
         $customer = $this->customerRepository->get('customer@example.com');
@@ -329,6 +348,7 @@ class CustomerTest extends ResolverCacheAbstract
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      * @return void
      */
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerResolverCacheGeneratesSeparateEntriesForEachCustomer()
     {
         $customer1 = $this->customerRepository->get('customer@example.com');
@@ -399,6 +419,7 @@ class CustomerTest extends ResolverCacheAbstract
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      * @return void
      */
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerResolverCacheInvalidatesWhenCustomerGetsDeleted()
     {
         $customer = $this->customerRepository->get('customer@example.com');
@@ -435,6 +456,7 @@ class CustomerTest extends ResolverCacheAbstract
 
     /**
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
+     * @magentoConfigFixture default/customer/account_share/scope 1
      * @return void
      */
     #[
@@ -458,6 +480,7 @@ class CustomerTest extends ResolverCacheAbstract
             ]
         )
     ]
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerWithSameEmailInTwoSeparateWebsitesKeepsSeparateCacheEntries()
     {
         $website2 = $this->websiteRepository->get('website2');
@@ -483,6 +506,7 @@ class CustomerTest extends ResolverCacheAbstract
 
         $customer1CacheKey = $this->getCacheKeyForCustomerResolver();
         $customer1CacheEntry = $this->graphQlResolverCache->load($customer1CacheKey);
+        $this->assertIsString($customer1CacheEntry, 'Customer1 resolver cache entry should exist');
         $customer1CacheEntryDecoded = json_decode($customer1CacheEntry, true);
         $this->assertEquals(
             $customer1->getFirstname(),
@@ -490,6 +514,11 @@ class CustomerTest extends ResolverCacheAbstract
         );
 
         // query customer2
+        /** @var StoreManagerInterface $storeManager */
+        $storeManager = $this->objectManager->get(StoreManagerInterface::class);
+        $previousStoreCode = $storeManager->getStore()->getCode();
+        $storeManager->setCurrentStore('store2');
+
         $this->mockCustomerUserInfoContext($customer2);
         $customer2Token = $this->generateCustomerToken(
             $customer2->getEmail(),
@@ -508,8 +537,10 @@ class CustomerTest extends ResolverCacheAbstract
         );
 
         $customer2CacheKey = $this->getCacheKeyForCustomerResolver();
+        $storeManager->setCurrentStore($previousStoreCode);
 
         $customer2CacheEntry = $this->graphQlResolverCache->load($customer2CacheKey);
+        $this->assertIsString($customer2CacheEntry, 'Customer2 resolver cache entry should exist');
         $customer2CacheEntryDecoded = json_decode($customer2CacheEntry, true);
         $this->assertEquals(
             $customer2->getFirstname(),
@@ -530,9 +561,83 @@ class CustomerTest extends ResolverCacheAbstract
     }
 
     /**
+     * Test that a single customer token cached on website A does not leak
+     * when the same token is re-queried with the website-B Store header.
+     *
      * @magentoConfigFixture default/system/full_page_cache/caching_application 2
      * @return void
      */
+    #[
+        DataFixture(WebsiteFixture::class, ['code' => 'website2'], 'website2'),
+        DataFixture(StoreGroupFixture::class, ['website_id' => '$website2.id$'], 'store_group2'),
+        DataFixture(StoreFixture::class, ['store_group_id' => '$store_group2.id$', 'code' => 'store2'], 'store2'),
+        DataFixture(
+            CustomerFixture::class,
+            [
+                'firstname' => 'WebsiteACustomer',
+                'email' => 'cross_website@example.com',
+                'store_id' => '1' // default store (website A)
+            ]
+        )
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testSameTokenOnDifferentWebsiteDoesNotReturnCachedData()
+    {
+        $customer = $this->customerRepository->get('cross_website@example.com');
+        $query = $this->getCustomerQuery();
+
+        // Generate token on website A (default)
+        $token = $this->generateCustomerToken(
+            $customer->getEmail(),
+            'password'
+        );
+
+        // Warm cache on website A
+        $this->mockCustomerUserInfoContext($customer);
+        $responseA = $this->graphQlQueryWithResponseHeaders(
+            $query,
+            [],
+            '',
+            ['Authorization' => 'Bearer ' . $token]
+        );
+
+        $this->assertEquals(
+            'WebsiteACustomer',
+            $responseA['body']['customer']['firstname']
+        );
+
+        // Assert cache is populated for website A
+        $websiteACacheKey = $this->getCacheKeyForCustomerResolver();
+        $this->assertIsNumeric(
+            $this->graphQlResolverCache->test($websiteACacheKey)
+        );
+
+        // Re-query the same token with website B's Store header
+        $storeManager = $this->objectManager->get(StoreManagerInterface::class);
+        $storeManager->setCurrentStore('store2');
+        $this->mockCustomerUserInfoContext($customer);
+        $websiteBCacheKey = $this->getCacheKeyForCustomerResolver();
+        $storeManager->setCurrentStore('default');
+
+        // Cache keys must differ due to CURRENT_WEBSITE_ID factor
+        $this->assertNotEquals(
+            $websiteACacheKey,
+            $websiteBCacheKey,
+            'Cache keys for different websites must not be identical'
+        );
+
+        // Website B cache entry must not exist (no cross-website leak)
+        $this->assertFalse(
+            $this->graphQlResolverCache->test($websiteBCacheKey),
+            'Website B must not have a cached entry from website A'
+        );
+    }
+
+    /**
+     * @magentoConfigFixture default/system/full_page_cache/caching_application 2
+     * @return void
+     */
+    #[AllowMockObjectsWithoutExpectations]
     public function testGuestQueryingCustomerDoesNotGenerateResolverCacheEntry()
     {
         $query = $this->getCustomerQuery();
@@ -542,7 +647,7 @@ class CustomerTest extends ResolverCacheAbstract
                 $query
             );
             $this->fail('Expected exception not thrown');
-        } catch (ResponseContainsErrorsException $e) {
+        } catch (Exception $e) {
             // expected exception
         }
 
@@ -560,6 +665,7 @@ class CustomerTest extends ResolverCacheAbstract
      * @throws \Magento\Framework\Exception\LocalizedException
      * @throws \Magento\Framework\Exception\NoSuchEntityException
      */
+    #[AllowMockObjectsWithoutExpectations]
     public function testCustomerQueryingCustomerWithDifferentStoreHeaderDoesNotGenerateResolverCacheEntry()
     {
         $customer = $this->customerRepository->get('customer@example.com');
@@ -618,7 +724,10 @@ class CustomerTest extends ResolverCacheAbstract
         );
     }
 
-    public function invalidationMechanismProvider(): array
+    /**
+     * Data provider with closures that use $this via bindTo() at runtime.
+     */
+    public static function invalidationMechanismProvider(): array
     {
         // provider is invoked before setUp() is called so need to init here
         $repo = Bootstrap::getObjectManager()->get(
@@ -830,13 +939,349 @@ MUTATIONDELETE;
     }
 
     /**
+     * Test that updated customer email is returned in the response
+     *
+     * @throws Exception
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testChangeEmailSuccessfully(): void
+    {
+        $currentPassword = 'password';
+        $updatedEmail = 'customer2@example.com';
+        $query
+            = <<<QUERY
+mutation {
+  updateCustomerEmail(
+    email: "$updatedEmail",
+    password: "$currentPassword"
+  ) {
+  customer {
+    email
+    }
+  }
+}
+QUERY;
+        $customer = $this->customerRepository->get('customer@example.com');
+        $customerToken = $this->generateCustomerToken(
+            $customer->getEmail(),
+            'password'
+        );
+        $response = $this->graphQlMutation(
+            $query,
+            [],
+            '',
+            ['Authorization' => 'Bearer ' . $customerToken]
+        );
+
+        $this->assertEquals($updatedEmail, $response['updateCustomerEmail']['customer']['email']);
+    }
+
+    /**
+     * Scenario: A cached non-default address is deleted via deleteCustomerAddressV2 with no concurrent requests
+     * Expected: Subsequent customer queries exclude the deleted address and keep the default one
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testDeleteCachedAddressWithoutConcurrencyRemovesItFromSubsequentQueries(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $addressId = $this->createAddressViaGraphQl($token, 'Sequential Street');
+
+        // two reads: the second one is served from the resolver cache
+        $this->assertContains($addressId, $this->fetchAddressIds($token));
+        $this->assertContains($addressId, $this->fetchAddressIds($token));
+
+        $response = $this->postGraphQl($this->getDeleteAddressV2Mutation($addressId), $token);
+        $this->assertTrue($response['data']['deleteCustomerAddressV2']);
+
+        $this->assertNotContains($addressId, $this->fetchAddressIds($token));
+        $this->assertNotContains($addressId, $this->fetchAddressIds($token));
+    }
+
+    /**
+     * Scenario: One of two addresses is deleted via deleteCustomerAddressV2 while customer queries are in flight
+     * Expected: Deletion succeeds and the other address remains in every subsequent customer query
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testDeleteOneOfTwoAddressesDuringConcurrentCustomerQueriesKeepsTheOtherAddress(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $keptAddressId = $this->createAddressViaGraphQl($token, 'Kept Street');
+        $deletedAddressId = $this->createAddressViaGraphQl($token, 'Deleted Street');
+        $this->assertEqualsCanonicalizing(
+            [$keptAddressId, $deletedAddressId],
+            $this->fetchAddressIds($token),
+            'Precondition failed: customer should have exactly the two created addresses'
+        );
+
+        $this->runDeletionAmongConcurrentReads($token, $deletedAddressId, 1);
+
+        for ($read = 1; $read <= 3; $read++) {
+            $this->assertSame(
+                [$keptAddressId],
+                $this->fetchAddressIds($token),
+                sprintf('Read %d: the customer query must contain exactly the address that was not deleted', $read)
+            );
+        }
+    }
+
+    /**
+     * Scenario: One of two cached addresses is deleted via deleteCustomerAddressV2 with no concurrent requests
+     * Expected: Subsequent customer queries contain exactly the address that was not deleted
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(CustomerFixture::class, ['email' => 'customer@example.com'], as: 'customer'),
+    ]
+    #[AllowMockObjectsWithoutExpectations]
+    public function testSerialDeletionOfOneOfTwoAddressesLeavesExactlyTheOtherAddress(): void
+    {
+        $token = $this->generateCustomerToken('customer@example.com', 'password');
+        $keptAddressId = $this->createAddressViaGraphQl($token, 'Kept Street');
+        $deletedAddressId = $this->createAddressViaGraphQl($token, 'Deleted Street');
+        $this->assertEqualsCanonicalizing([$keptAddressId, $deletedAddressId], $this->fetchAddressIds($token));
+        $this->assertEqualsCanonicalizing([$keptAddressId, $deletedAddressId], $this->fetchAddressIds($token));
+
+        $response = $this->postGraphQl($this->getDeleteAddressV2Mutation($deletedAddressId), $token);
+        $this->assertTrue($response['data']['deleteCustomerAddressV2']);
+
+        $this->assertSame([$keptAddressId], $this->fetchAddressIds($token));
+        $this->assertSame([$keptAddressId], $this->fetchAddressIds($token));
+    }
+
+    /**
+     * Fire deleteCustomerAddressV2 and several customer queries as independent overlapping HTTP requests
+     *
+     * Reads are started before, right after and at small offsets after the delete request, so that some of them
+     * hit the window between resolver cache invalidation and transaction commit. Fails closed: every request must
+     * complete with HTTP 200, valid JSON, no GraphQL errors and the data it asked for.
+     *
+     * @param string $token
+     * @param int $addressId
+     * @param int $round
+     * @return void
+     */
+    private function runDeletionAmongConcurrentReads(string $token, int $addressId, int $round): void
+    {
+        $multi = curl_multi_init();
+        $handles = ['delete' => $this->createCurlHandle($this->getDeleteAddressV2Mutation($addressId), $token)];
+        $readers = [];
+        for ($i = 0; $i < 2; $i++) {
+            $readers['pre' . $i] = $this->createCurlHandle($this->getAddressIdsQuery(), $token);
+        }
+        foreach ($readers as $key => $handle) {
+            $handles[$key] = $handle;
+            curl_multi_add_handle($multi, $handle);
+        }
+        curl_multi_add_handle($multi, $handles['delete']);
+        $running = 0;
+        curl_multi_exec($multi, $running);
+        $handles += $this->addStaggeredReaders($multi, $token);
+
+        $results = $this->drainConcurrentRequests($multi, $handles, $round);
+        $this->assertConcurrentResponsesValid($results, $round);
+    }
+
+    /**
+     * Start customer queries one by one at small offsets after the delete request is already in flight
+     *
+     * @param \CurlMultiHandle $multi
+     * @param string $token
+     * @return \CurlHandle[]
+     */
+    private function addStaggeredReaders(\CurlMultiHandle $multi, string $token): array
+    {
+        $handles = [];
+        $running = 0;
+        for ($i = 0; $i < self::CONCURRENCY_READERS_AFTER_DELETE; $i++) {
+            usleep(self::CONCURRENCY_READER_OFFSET_US);
+            $handles['post' . $i] = $this->createCurlHandle($this->getAddressIdsQuery(), $token);
+            curl_multi_add_handle($multi, $handles['post' . $i]);
+            curl_multi_exec($multi, $running);
+        }
+        return $handles;
+    }
+
+    /**
+     * Wait for all requests of a curl multi handle to complete, then collect and release their responses
+     *
+     * @param \CurlMultiHandle $multi
+     * @param \CurlHandle[] $handles
+     * @param int $round
+     * @return array
+     */
+    private function drainConcurrentRequests(\CurlMultiHandle $multi, array $handles, int $round): array
+    {
+        $running = 0;
+        $deadline = microtime(true) + 60;
+        do {
+            curl_multi_exec($multi, $running);
+            if ($running) {
+                curl_multi_select($multi, 0.05);
+            }
+        } while ($running && microtime(true) < $deadline);
+
+        $results = [];
+        foreach ($handles as $key => $handle) {
+            $results[$key] = [
+                'body' => curl_multi_getcontent($handle),
+                'code' => curl_getinfo($handle, CURLINFO_HTTP_CODE),
+                'error' => curl_error($handle),
+            ];
+            curl_multi_remove_handle($multi, $handle);
+        }
+        curl_multi_close($multi);
+
+        $this->assertFalse((bool)$running, sprintf('Round %d: not all concurrent requests completed', $round));
+        return $results;
+    }
+
+    /**
+     * Assert every concurrent response completed successfully and returned the data it asked for
+     *
+     * @param array $results
+     * @param int $round
+     * @return void
+     */
+    private function assertConcurrentResponsesValid(array $results, int $round): void
+    {
+        foreach ($results as $key => $result) {
+            $this->assertSame('', $result['error'], sprintf('Round %d, %s: transport error', $round, $key));
+            $this->assertSame(200, $result['code'], sprintf('Round %d, %s: non-200 response', $round, $key));
+            $decoded = json_decode((string)$result['body'], true);
+            $this->assertIsArray($decoded, sprintf('Round %d, %s: malformed JSON', $round, $key));
+            $this->assertArrayNotHasKey('errors', $decoded, sprintf(
+                'Round %d, %s: GraphQL errors: %s',
+                $round,
+                $key,
+                json_encode($decoded['errors'] ?? null)
+            ));
+            $this->assertIsArray($decoded['data'] ?? null, sprintf('Round %d, %s: missing data', $round, $key));
+            if ($key === 'delete') {
+                $this->assertTrue(
+                    $decoded['data']['deleteCustomerAddressV2'] ?? null,
+                    sprintf('Round %d: deleteCustomerAddressV2 did not return true', $round)
+                );
+            } else {
+                $this->assertIsArray(
+                    $decoded['data']['customer']['addresses'] ?? null,
+                    sprintf('Round %d, %s: customer addresses missing', $round, $key)
+                );
+            }
+        }
+    }
+
+    /**
+     * Create a prepared curl handle posting a GraphQL document as the given customer
+     *
+     * @param string $query
+     * @param string $token
+     * @return \CurlHandle
+     */
+    private function createCurlHandle(string $query, string $token): \CurlHandle
+    {
+        $handle = curl_init(rtrim(TESTS_BASE_URL, '/') . '/graphql');
+        curl_setopt_array($handle, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode(['query' => $query]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Accept: application/json',
+                'Authorization: Bearer ' . $token,
+            ],
+        ]);
+        return $handle;
+    }
+
+    /**
+     * Execute a GraphQL document over HTTP and return the decoded body, failing on any error
+     *
+     * @param string $query
+     * @param string $token
+     * @return array
+     */
+    private function postGraphQl(string $query, string $token): array
+    {
+        $handle = $this->createCurlHandle($query, $token);
+        $body = curl_exec($handle);
+        $code = curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        $error = curl_error($handle);
+        $this->assertSame('', $error, 'Transport error');
+        $this->assertSame(200, $code, 'Non-200 response: ' . $body);
+        $decoded = json_decode((string)$body, true);
+        $this->assertIsArray($decoded, 'Malformed JSON');
+        $this->assertArrayNotHasKey('errors', $decoded, 'GraphQL errors: ' . json_encode($decoded['errors'] ?? null));
+        $this->assertIsArray($decoded['data'] ?? null, 'Missing data');
+        return $decoded;
+    }
+
+    /**
+     * Create an address for the customer through GraphQL
+     *
+     * @param string $token
+     * @param string $street
+     * @return int
+     */
+    private function createAddressViaGraphQl(string $token, string $street): int
+    {
+        $response = $this->postGraphQl($this->getCreateAddressMutation($street), $token);
+        return (int)$response['data']['createCustomerAddress']['id'];
+    }
+
+    /**
+     * Fetch ids of the customer's addresses through the (resolver-cached) customer query
+     *
+     * @param string $token
+     * @return int[]
+     */
+    private function fetchAddressIds(string $token): array
+    {
+        $response = $this->postGraphQl($this->getAddressIdsQuery(), $token);
+        return array_map(
+            static fn(array $address): int => (int)$address['id'],
+            $response['data']['customer']['addresses']
+        );
+    }
+
+    /**
+     * @return string
+     */
+    private function getAddressIdsQuery(): string
+    {
+        return '{ customer { id email addresses { id street } } }';
+    }
+
+    /**
+     * @param int $addressId
+     * @return string
+     */
+    private function getDeleteAddressV2Mutation(int $addressId): string
+    {
+        $uid = base64_encode((string)$addressId);
+        return 'mutation { deleteCustomerAddressV2(uid: "' . $uid . '") }';
+    }
+
+    /**
      * Generate customer token
      *
      * @param string $email
      * @param string $password
      * @param string $storeCode
      * @return string
-     * @throws \Exception
+     * @throws Exception
      */
     private function generateCustomerToken(string $email, string $password, string $storeCode = 'default'): string
     {

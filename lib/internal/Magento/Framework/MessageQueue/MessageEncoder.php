@@ -1,10 +1,11 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2018 Adobe
+ * All Rights Reserved.
  */
 namespace Magento\Framework\MessageQueue;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\MessageQueue\ConfigInterface as QueueConfig;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Phrase;
@@ -18,8 +19,8 @@ use Magento\Framework\Communication\ConfigInterface as CommunicationConfig;
  */
 class MessageEncoder
 {
-    const DIRECTION_ENCODE = 'encode';
-    const DIRECTION_DECODE = 'decode';
+    public const DIRECTION_ENCODE = 'encode';
+    public const DIRECTION_DECODE = 'decode';
 
     /**
      * @var \Magento\Framework\Webapi\ServiceOutputProcessor
@@ -47,6 +48,11 @@ class MessageEncoder
     private $communicationConfig;
 
     /**
+     * @var NamedParameterResolver
+     */
+    private $namedParameterResolver;
+
+    /**
      * Initialize dependencies.
      *
      * @param QueueConfig $queueConfig
@@ -54,6 +60,7 @@ class MessageEncoder
      * @param \Magento\Framework\Json\DecoderInterface $jsonDecoder
      * @param \Magento\Framework\Webapi\ServiceOutputProcessor $dataObjectEncoder
      * @param \Magento\Framework\Webapi\ServiceInputProcessor $dataObjectDecoder
+     * @param NamedParameterResolver|null $namedParameterResolver
      *
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
@@ -62,12 +69,15 @@ class MessageEncoder
         \Magento\Framework\Json\EncoderInterface $jsonEncoder,
         \Magento\Framework\Json\DecoderInterface $jsonDecoder,
         \Magento\Framework\Webapi\ServiceOutputProcessor $dataObjectEncoder,
-        \Magento\Framework\Webapi\ServiceInputProcessor $dataObjectDecoder
+        \Magento\Framework\Webapi\ServiceInputProcessor $dataObjectDecoder,
+        ?NamedParameterResolver $namedParameterResolver = null
     ) {
         $this->dataObjectEncoder = $dataObjectEncoder;
         $this->dataObjectDecoder = $dataObjectDecoder;
         $this->jsonEncoder = $jsonEncoder;
         $this->jsonDecoder = $jsonDecoder;
+        $this->namedParameterResolver = $namedParameterResolver
+            ?? ObjectManager::getInstance()->get(NamedParameterResolver::class);
     }
 
     /**
@@ -171,18 +181,18 @@ class MessageEncoder
                 if ($isIndexedArray) {
                     /** Encode parameters according to their positions in method signature */
                     $paramPosition = $methodParameterMeta[CommunicationConfig::SCHEMA_METHOD_PARAM_POSITION];
-                    if (isset($message[$paramPosition])) {
-                        $convertedMessage[$paramName] = $this->getConverter($direction)
-                            ->convertValue($message[$paramPosition], $paramType);
-                    }
+                    $value = $message[$paramPosition] ?? null;
                 } else {
                     /** Encode parameters according to their names in method signature */
-                    if (isset($message[$paramName])) {
-                        $convertedMessage[$paramName] = $this->getConverter($direction)
-                            ->convertValue($message[$paramName], $paramType);
-                    }
+                    $parameterAliases ??= $this->namedParameterResolver->resolve($topicSchema['schema_value']);
+                    $alias = $parameterAliases[$paramName];
+                    $value = $message[$paramName] ?? ($alias === null ? null : ($message[$alias] ?? null));
                 }
 
+                if ($value !== null) {
+                    $convertedMessage[$paramName] = $this->getConverter($direction)
+                        ->convertValue($value, $paramType);
+                }
                 /** Ensure that all required params were passed */
                 if ($methodParameterMeta[CommunicationConfig::SCHEMA_METHOD_PARAM_IS_REQUIRED]
                     && !isset($convertedMessage[$paramName])
@@ -220,6 +230,7 @@ class MessageEncoder
      * @return CommunicationConfig
      *
      * @deprecated 103.0.0
+     * @see Dependencies must be injected via constructor
      */
     private function getCommunicationConfig()
     {

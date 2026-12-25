@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2018 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -10,8 +10,11 @@ namespace Magento\Framework\MessageQueue\Test\Unit;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Framework\Communication\ConfigInterface as CommunicationConfig;
 use Magento\Framework\MessageQueue\MessageValidator;
+use Magento\Framework\MessageQueue\NamedParameterResolver;
+use InvalidArgumentException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * @covers Magento\Framework\MessageQueue\MessageValidator
@@ -30,7 +33,10 @@ class MessageValidatorTest extends TestCase
         $this->communicationConfigMock = $this->getMockBuilder(CommunicationConfig::class)
             ->disableOriginalConstructor()
             ->getMock();
-        $this->model = new MessageValidator($this->communicationConfigMock);
+        $this->model = new MessageValidator(
+            $this->communicationConfigMock,
+            new NamedParameterResolver()
+        );
     }
 
     public function testValidateInvalidTopic()
@@ -45,9 +51,7 @@ class MessageValidatorTest extends TestCase
         $this->communicationConfigMock->expects($this->any())->method('getTopic')->willReturn(
             $this->getQueueConfigDataObjectType()
         );
-        $object = $this->getMockBuilder(CustomerInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $object = $this->createMock(CustomerInterface::class);
 
         $this->model->validate('customer.created', $object, true);
     }
@@ -57,9 +61,7 @@ class MessageValidatorTest extends TestCase
         $this->communicationConfigMock->expects($this->any())->method('getTopic')->willReturn(
             $this->getQueueConfigDataMethodType()
         );
-        $object = $this->getMockBuilder(CustomerInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $object = $this->createMock(CustomerInterface::class);
 
         $this->model->validate('customer.created', [$object, 'password', 'redirect'], true);
     }
@@ -82,6 +84,49 @@ class MessageValidatorTest extends TestCase
             $this->getQueueConfigDataMethodType()
         );
         $this->model->validate('customer.created', [1, 2, 3], true);
+    }
+
+    public function testValidateNamedParametersAcceptsFalseAliasValue(): void
+    {
+        $this->communicationConfigMock->expects($this->once())->method('getTopic')->willReturn(
+            $this->getQueueConfigDataMethodTypeWithParameters([
+                ['param_name' => 'isOnline', 'param_position' => 0, 'is_required' => false, 'param_type' => 'bool']
+            ])
+        );
+
+        $this->model->validate('refund', ['is_online' => false]);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testValidateNamedParametersRejectsWrongTypeAliasValue(): void
+    {
+        $this->communicationConfigMock->expects($this->once())->method('getTopic')->willReturn(
+            $this->getQueueConfigDataMethodTypeWithParameters([
+                ['param_name' => 'isOnline', 'param_position' => 0, 'is_required' => false, 'param_type' => 'bool']
+            ])
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Data in topic "refund" must be of type "bool". "string" given.'
+        );
+
+        $this->model->validate('refund', ['is_online' => 'invalid']);
+    }
+
+    public function testValidateNamedParametersDoesNotValidateAmbiguousAlias(): void
+    {
+        $this->communicationConfigMock->expects($this->once())->method('getTopic')->willReturn(
+            $this->getQueueConfigDataMethodTypeWithParameters([
+                ['param_name' => 'isOnline', 'param_position' => 0, 'is_required' => false, 'param_type' => 'bool'],
+                ['param_name' => 'is_online', 'param_position' => 1, 'is_required' => false, 'param_type' => 'string'],
+            ])
+        );
+
+        $this->model->validate('refund', ['is_online' => 'valid']);
+
+        $this->addToAssertionCount(1);
     }
 
     /**
@@ -129,9 +174,16 @@ class MessageValidatorTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider getQueueConfigRequestType
-     */
+    private function getQueueConfigDataMethodTypeWithParameters(array $parameters): array
+    {
+        return [
+            CommunicationConfig::TOPIC_REQUEST_TYPE => CommunicationConfig::TOPIC_REQUEST_TYPE_METHOD,
+            CommunicationConfig::TOPIC_REQUEST => $parameters
+        ];
+    }
+
+    /**     */
+    #[DataProvider('getQueueConfigRequestType')]
     public function testInvalidMessageType($requestType, $message, $expectedResult = null)
     {
         if (is_array($message)) {
@@ -295,8 +347,6 @@ class MessageValidatorTest extends TestCase
 
     public function getCustomerInterfaceMock()
     {
-        return $this->getMockBuilder(CustomerInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        return $this->createMock(CustomerInterface::class);
     }
 }

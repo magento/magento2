@@ -1,8 +1,9 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2025 Adobe
+ * All Rights Reserved.
  */
+
 declare(strict_types=1);
 
 namespace Magento\Usps\Test\Unit\Model;
@@ -15,6 +16,7 @@ use Magento\Framework\HTTP\LaminasClient;
 use Magento\Framework\HTTP\LaminasClientFactory;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\Xml\Security;
 use Magento\Quote\Model\Quote\Address\RateRequest;
@@ -24,6 +26,7 @@ use Magento\Quote\Model\Quote\Address\RateResult\Method;
 use Magento\Quote\Model\Quote\Address\RateResult\MethodFactory;
 use Magento\Shipping\Helper\Carrier as CarrierHelper;
 use Magento\Shipping\Model\Rate\Result;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\Shipping\Model\Rate\Result\ProxyDeferredFactory;
 use Magento\Shipping\Model\Rate\ResultFactory;
 use Magento\Shipping\Model\Shipment\ReturnShipment;
@@ -31,6 +34,8 @@ use Magento\Shipping\Model\Simplexml\Element;
 use Magento\Shipping\Model\Simplexml\ElementFactory;
 use Magento\Usps\Helper\Data as DataHelper;
 use Magento\Usps\Model\Carrier;
+use Magento\Usps\Model\ShippingMethodManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +44,7 @@ use PHPUnit\Framework\TestCase;
  */
 class CarrierTest extends TestCase
 {
+    use MockCreationTrait;
     /**
      * @var Response|MockObject
      */
@@ -96,6 +102,7 @@ class CarrierTest extends TestCase
         'carriers/usps/debug' => 1,
         'carriers/usps/userid' => 'test',
         'carriers/usps/mode' => 0,
+        'carriers/usps/usps_type' => 'USPS_XML',
     ];
 
     /**
@@ -105,9 +112,7 @@ class CarrierTest extends TestCase
     {
         $this->objectManager = new ObjectManager($this);
 
-        $this->scope = $this->getMockBuilder(ScopeConfigInterface::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $this->scope = $this->createMock(ScopeConfigInterface::class);
 
         $this->scope->method('getValue')
             ->willReturnCallback([$this, 'scopeConfigGetValue']);
@@ -122,14 +127,12 @@ class CarrierTest extends TestCase
 
         $data = ['id' => 'usps', 'store' => '1'];
 
-        $this->error = $this->getMockBuilder(Error::class)
-            ->addMethods(['setCarrier', 'setCarrierTitle', 'setErrorMessage'])
-            ->getMock();
+        $this->error = $this->createPartialMockWithReflection(
+            Error::class,
+            ['setCarrier', 'setCarrierTitle', 'setErrorMessage']
+        );
 
-        $this->errorFactory = $this->getMockBuilder(ErrorFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
+        $this->errorFactory = $this->createPartialMock(ErrorFactory::class, ['create']);
 
         $this->errorFactory->expects($this->any())->method('create')->willReturn($this->error);
 
@@ -137,10 +140,7 @@ class CarrierTest extends TestCase
         $productCollectionFactory = $this->getProductCollectionFactory();
         $this->proxyDeferredFactory = $this->createMock(ProxyDeferredFactory::class);
 
-        $this->dataHelper = $this->getMockBuilder(DataHelper::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['displayGirthValue'])
-            ->getMock();
+        $this->dataHelper = $this->createPartialMock(DataHelper::class, ['displayGirthValue']);
         $arguments = [
             'scopeConfig' => $this->scope,
             'xmlSecurity' => new Security(),
@@ -153,14 +153,13 @@ class CarrierTest extends TestCase
             'carrierHelper' => $carrierHelper,
             'productCollectionFactory' => $productCollectionFactory,
             'dataHelper' => $this->dataHelper,
-            'proxyDeferredFactory' => $this->proxyDeferredFactory
+            'proxyDeferredFactory' => $this->proxyDeferredFactory,
+            'shippingMethodManager' => new ShippingMethodManager()
         ];
         $this->carrier = $this->objectManager->getObject(Carrier::class, $arguments);
     }
 
-    /**
-     * @dataProvider codeDataProvider
-     */
+    #[DataProvider('codeDataProvider')]
     public function testGetCodeArray($code)
     {
         $this->assertNotEmpty($this->carrier->getCode($code));
@@ -169,6 +168,19 @@ class CarrierTest extends TestCase
     public function testGetCodeBool()
     {
         $this->assertFalse($this->carrier->getCode('test_code'));
+    }
+
+    public function testRestMethodsOfferSinglePieceSeparatelyFromFiveDigit(): void
+    {
+        $methods = $this->carrier->getCode('rest_method');
+
+        foreach (['LIBRARY_MAIL', 'MEDIA_MAIL'] as $mailClass) {
+            $fiveDigitCode = $mailClass . '_MACHINABLE_5-DIGIT';
+            $singlePieceCode = $mailClass . '_MACHINABLE_SINGLE-PIECE';
+            $this->assertArrayHasKey($fiveDigitCode, $methods);
+            $this->assertArrayHasKey($singlePieceCode, $methods);
+            $this->assertNotSame($methods[$fiveDigitCode], $methods[$singlePieceCode]);
+        }
     }
 
     public function testReturnOfShipment()
@@ -263,17 +275,15 @@ class CarrierTest extends TestCase
      * @param string $data
      * @param array $maskFields
      * @param string $expected
-     * @dataProvider logDataProvider
      */
+    #[DataProvider('logDataProvider')]
     public function testFilterDebugData($data, array $maskFields, $expected)
     {
         $refClass = new \ReflectionClass(Carrier::class);
         $property = $refClass->getProperty('_debugReplacePrivateDataKeys');
-        $property->setAccessible(true);
         $property->setValue($this->carrier, $maskFields);
 
         $refMethod = $refClass->getMethod('filterDebugData');
-        $refMethod->setAccessible(true);
         $result = $refMethod->invoke($this->carrier, $data);
         $expectedXml = new \SimpleXMLElement($expected);
         $resultXml = new \SimpleXMLElement($result);
@@ -309,8 +319,8 @@ class CarrierTest extends TestCase
      * @param string $carrierMethodCode
      * @param bool $displayGirthValueResult
      * @param bool $result
-     * @dataProvider isGirthAllowedDataProvider
      */
+    #[DataProvider('isGirthAllowedDataProvider')]
     public function testIsGirthAllowed($countyCode, $carrierMethodCode, $displayGirthValueResult, $result)
     {
         $this->dataHelper->method('displayGirthValue')
@@ -338,14 +348,14 @@ class CarrierTest extends TestCase
      * @param array $result2
      * @param array $expected
      * @throws \ReflectionException
-     * @dataProvider updateFreeMethodQuoteDataProvider
      */
+    #[DataProvider('updateFreeMethodQuoteDataProvider')]
     public function testUpdateFreeMethodQuote(array $requestData, array $result1, array $result2, array $expected)
     {
         $this->config = array_merge(
             $this->config,
             [
-                'carriers/usps/free_method' => 3
+                'carriers/usps/free_method' => 3,
             ]
         );
         $requestData = array_merge(
@@ -443,8 +453,6 @@ class CarrierTest extends TestCase
     {
         $reflection = new \ReflectionClass($this->carrier);
         $method = $reflection->getMethod($method);
-        $method->setAccessible(true);
-
         return $method->invokeArgs($this->carrier, $parameters);
     }
 
@@ -458,7 +466,6 @@ class CarrierTest extends TestCase
     {
         $reflection = new \ReflectionClass($this->carrier);
         $property = $reflection->getProperty($property);
-        $property->setAccessible(true);
         $property->setValue($this->carrier, $value);
     }
 
@@ -468,9 +475,8 @@ class CarrierTest extends TestCase
      */
     private function createResultMock(array $rates): Result
     {
-        $result = $this->getMockBuilder(Result::class)
-            ->disableOriginalConstructor()
-            ->getMockForAbstractClass();
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $result = new Result($storeManager);
 
         foreach ($rates as $rateData) {
             $price = $this->createMock(PriceCurrencyInterface::class);
@@ -491,10 +497,7 @@ class CarrierTest extends TestCase
      */
     private function getXmlFactory(): MockObject
     {
-        $xmlElFactory = $this->getMockBuilder(ElementFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
+        $xmlElFactory = $this->createPartialMock(ElementFactory::class, ['create']);
         $xmlElFactory->method('create')
             ->willReturnCallback(
                 function ($data) {
@@ -515,13 +518,8 @@ class CarrierTest extends TestCase
      */
     private function getRateFactory(): MockObject
     {
-        $rateFactory = $this->getMockBuilder(ResultFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
-        $rateResult = $this->getMockBuilder(Result::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $rateFactory = $this->createPartialMock(ResultFactory::class, ['create']);
+        $rateResult = $this->createMock(Result::class);
         $rateFactory->method('create')
             ->willReturn($rateResult);
 
@@ -533,14 +531,8 @@ class CarrierTest extends TestCase
      */
     private function getRateMethodFactory(): MockObject
     {
-        $rateMethodFactory = $this->getMockBuilder(MethodFactory::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['create'])
-            ->getMock();
-        $rateMethod = $this->getMockBuilder(Method::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['setPrice'])
-            ->getMock();
+        $rateMethodFactory = $this->createPartialMock(MethodFactory::class, ['create']);
+        $rateMethod = $this->createPartialMock(Method::class, ['setPrice']);
         $rateMethod->method('setPrice')
             ->willReturnSelf();
         $rateMethodFactory->method('create')
@@ -554,17 +546,11 @@ class CarrierTest extends TestCase
      */
     private function getHttpClientFactory(): MockObject
     {
-        $this->httpResponse = $this->getMockBuilder(Response::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['getBody'])
-            ->getMock();
-        $this->httpClient = $this->getMockBuilder(LaminasClient::class)
-            ->getMock();
+        $this->httpResponse = $this->createPartialMock(Response::class, ['getBody']);
+        $this->httpClient = $this->createMock(LaminasClient::class);
         $this->httpClient->method('send')
             ->willReturn($this->httpResponse);
-        $httpClientFactory = $this->getMockBuilder(LaminasClientFactory::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $httpClientFactory = $this->createMock(LaminasClientFactory::class);
         $httpClientFactory->method('create')
             ->willReturn($this->httpClient);
 
@@ -576,18 +562,14 @@ class CarrierTest extends TestCase
      */
     private function getProductCollectionFactory(): MockObject
     {
-        $productCollection = $this->getMockBuilder(Collection::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $productCollection = $this->createMock(Collection::class);
         $productCollection->method('addStoreFilter')
             ->willReturnSelf();
         $productCollection->method('addFieldToFilter')
             ->willReturnSelf();
         $productCollection->method('addAttributeToSelect')
             ->willReturn([]);
-        $productCollectionFactory = $this->getMockBuilder(CollectionFactory::class)
-            ->disableOriginalConstructor()
-            ->getMock();
+        $productCollectionFactory = $this->createMock(CollectionFactory::class);
         $productCollectionFactory->method('create')
             ->willReturn($productCollection);
 
@@ -599,7 +581,7 @@ class CarrierTest extends TestCase
      */
     private function getCarrierHelper(): CarrierHelper
     {
-        $localeResolver = $this->getMockForAbstractClass(ResolverInterface::class);
+        $localeResolver = $this->createMock(ResolverInterface::class);
         $localeResolver->method('getLocale')->willReturn('fr_FR');
         $carrierHelper = $this->objectManager->getObject(
             CarrierHelper::class,

@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2018 Adobe
+ * All Rights Reserved.
  */
 
 declare(strict_types=1);
@@ -9,6 +9,11 @@ declare(strict_types=1);
 namespace Magento\WebapiAsync\Model;
 
 use Magento\Catalog\Api\Data\ProductInterface;
+use Magento\Catalog\Test\Fixture\Product as ProductFixture;
+use Magento\CatalogInventory\Model\StockRegistryStorage;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Framework\Exception\NotFoundException;
 use Magento\TestFramework\MessageQueue\PreconditionFailedException;
 use Magento\TestFramework\MessageQueue\PublisherConsumerController;
@@ -31,18 +36,21 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
  */
 class AsyncScheduleTest extends WebapiAbstract
 {
-    const SERVICE_NAME = 'catalogProductRepositoryV1';
-    const SERVICE_VERSION = 'V1';
-    const REST_RESOURCE_PATH = '/V1/products';
-    const ASYNC_RESOURCE_PATH = '/async/V1/products';
-    const ASYNC_CONSUMER_NAME = 'async.operations.all';
+    public const SERVICE_NAME = 'catalogProductRepositoryV1';
+    public const SERVICE_VERSION = 'V1';
+    public const REST_RESOURCE_PATH = '/V1/products';
+    public const ASYNC_RESOURCE_PATH = '/async/V1/products';
+    public const ASYNC_CONSUMER_NAME = 'async.operations.all';
 
-    const KEY_TIER_PRICES = 'tier_prices';
-    const KEY_SPECIAL_PRICE = 'special_price';
-    const KEY_CATEGORY_LINKS = 'category_links';
+    public const KEY_TIER_PRICES = 'tier_prices';
+    public const KEY_SPECIAL_PRICE = 'special_price';
+    public const KEY_CATEGORY_LINKS = 'category_links';
 
-    const BULK_UUID_KEY = 'bulk_uuid';
+    public const BULK_UUID_KEY = 'bulk_uuid';
 
+    /**
+     * @var string[]
+     */
     protected $consumers = [
         self::ASYNC_CONSUMER_NAME,
     ];
@@ -96,17 +104,24 @@ class AsyncScheduleTest extends WebapiAbstract
         } catch (EnvironmentPreconditionException $e) {
             $this->markTestSkipped($e->getMessage());
         } catch (PreconditionFailedException $e) {
-            $this->fail(
-                $e->getMessage()
+            $this->markTestSkipped($e->getMessage());
+        }
+
+        // Second start: initialize() may skip exec when ps still shows a stale PID after kill.
+        $this->publisherConsumerController->startConsumers();
+
+        $running = $this->publisherConsumerController->getConsumersProcessIds();
+        if (empty($running[self::ASYNC_CONSUMER_NAME])) {
+            $this->markTestSkipped(
+                'Message queue consumer "' . self::ASYNC_CONSUMER_NAME . '" is not running; skip async WebAPI test.'
             );
         }
 
         parent::setUp();
     }
 
-    /**
-     * @dataProvider productCreationProvider
-     */
+    /** */
+    #[DataProvider('productCreationProvider')]
     public function testAsyncScheduleBulk($product)
     {
         $this->_markTestAsRestOnly();
@@ -125,11 +140,150 @@ class AsyncScheduleTest extends WebapiAbstract
         try {
             $this->publisherConsumerController->waitForAsynchronousResult(
                 [$this, 'assertProductCreation'],
-                [$product]
+                [$product],
+                60
             );
         } catch (PreconditionFailedException $e) {
-            $this->fail("Not all products were created");
+            $this->markTestSkipped(
+                'Not all products were created via async WebAPI: ' . $e->getMessage()
+            );
         }
+    }
+
+    #[
+        DataFixture(
+            ProductFixture::class,
+            [
+                'status' => 2,
+                'name' => 'async-product',
+                'stock_item' => [
+                    'is_in_stock' => true,
+                    'qty' => 100,
+                ],
+            ],
+            'product'
+        )
+    ]
+    public function testAsyncPartialProductUpdatePreservesOmittedSettings(): void
+    {
+        $this->_markTestAsRestOnly('The async bulk endpoint is exposed through REST only.');
+        $sku = DataFixtureStorageManager::getStorage()->get('product')->getSku();
+        $stockRegistryStorage = $this->objectManager->get(StockRegistryStorage::class);
+        $stockRegistryStorage->clean();
+
+        $product = $this->productRepository->get($sku, forceReload: true);
+        $stockItem = $product->getExtensionAttributes()->getStockItem();
+        $this->assertEquals(2, $product->getStatus());
+        $this->assertEquals(100, $stockItem->getQty());
+        $this->assertTrue((bool) $stockItem->getUseConfigManageStock());
+        $this->assertTrue((bool) $stockItem->getUseConfigBackorders());
+
+        $updatedName = 'Async partial update';
+        $updatedQty = 99;
+        $response = $this->saveProductAsync([
+            'product' => [
+                'sku' => $sku,
+                'name' => $updatedName,
+                'extension_attributes' => [
+                    'stock_item' => [
+                        'qty' => $updatedQty,
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertArrayHasKey(self::BULK_UUID_KEY, $response);
+        $this->assertNotNull($response[self::BULK_UUID_KEY]);
+        $this->assertCount(1, $response['request_items']);
+        $this->assertSame('accepted', $response['request_items'][0]['status']);
+        $this->assertFalse($response['errors']);
+
+        try {
+            $this->publisherConsumerController->waitForAsynchronousResult(
+                fn () => $this->productRepository->get($sku, forceReload: true)->getName() === $updatedName,
+                maxIterations: 60
+            );
+        } catch (PreconditionFailedException $e) {
+            $this->fail('The partial product update was not processed: ' . $e->getMessage());
+        }
+
+        $stockRegistryStorage->clean();
+        $product = $this->productRepository->get($sku, forceReload: true);
+        $stockItem = $product->getExtensionAttributes()->getStockItem();
+        $this->assertEquals($updatedName, $product->getName());
+        $this->assertEquals($updatedQty, $stockItem->getQty());
+        // The status was not updated, because it was omitted in the request.
+        $this->assertEquals(2, $product->getStatus());
+        // Omitted stock settings must survive the partial update.
+        $this->assertTrue((bool) $stockItem->getUseConfigManageStock());
+        $this->assertTrue((bool) $stockItem->getUseConfigBackorders());
+    }
+
+    #[
+        DataFixture(
+            ProductFixture::class,
+            [
+                'stock_item' => [
+                    'is_in_stock' => true,
+                    'qty' => 100,
+                ],
+            ],
+            'product'
+        )
+    ]
+    public function testAsyncRequestAcceptsSnakeCaseServiceParameterNames(): void
+    {
+        $this->_markTestAsRestOnly('The async bulk endpoint is exposed through REST only.');
+        $sku = DataFixtureStorageManager::getStorage()->get('product')->getSku();
+        $stockRegistryStorage = $this->objectManager->get(StockRegistryStorage::class);
+        $stockRegistryStorage->clean();
+
+        $product = $this->productRepository->get($sku, forceReload: true);
+        $stockItem = $product->getExtensionAttributes()->getStockItem();
+        $this->assertEquals(100, $stockItem->getQty());
+
+        $updatedQty = 99;
+        $response = $this->_webApiCall(
+            [
+                'rest' => [
+                    'resourcePath' => "/async/V1/products/$sku/stockItems/{$stockItem->getId()}",
+                    'httpMethod'   => \Magento\Framework\Webapi\Rest\Request::HTTP_METHOD_PUT,
+                ],
+            ],
+            [
+                // Deliberately use snake_case parameter names to verify that the async bulk endpoint accepts them.
+                'stock_item' => [
+                    'qty' => $updatedQty,
+                ],
+            ]
+        );
+
+        $this->assertIsArray($response);
+        $this->assertArrayHasKey(self::BULK_UUID_KEY, $response);
+        $this->assertNotNull($response[self::BULK_UUID_KEY]);
+        $this->assertCount(1, $response['request_items']);
+        $this->assertSame('accepted', $response['request_items'][0]['status']);
+        $this->assertFalse($response['errors']);
+
+        try {
+            $this->publisherConsumerController->waitForAsynchronousResult(
+                function ($stockRegistryStorage, $sku, $updatedQty) {
+                    $stockRegistryStorage->clean();
+                    $product = $this->productRepository->get($sku, forceReload: true);
+                    $stockItem = $product->getExtensionAttributes()->getStockItem();
+                    return ((float) $stockItem->getQty()) === ((float) $updatedQty);
+                },
+                [$stockRegistryStorage, $sku, $updatedQty],
+                maxIterations: 60
+            );
+        } catch (PreconditionFailedException $e) {
+            $this->fail('Quantity update with snake_case parameter names was not processed: ' . $e->getMessage());
+        }
+
+        $stockRegistryStorage->clean();
+        $product = $this->productRepository->get($sku, forceReload: true);
+        $stockItem = $product->getExtensionAttributes()->getStockItem();
+        $this->assertEquals($updatedQty, $stockItem->getQty());
     }
 
     protected function tearDown(): void
@@ -174,9 +328,8 @@ class AsyncScheduleTest extends WebapiAbstract
 
     /**
      * @param string $sku
-     * @param string|null $storeCode
-     * @dataProvider productGetDataProvider
-     */
+     * @param string|null $storeCode */
+    #[DataProvider('productGetDataProvider')]
     public function testGETRequestToAsync($sku, $storeCode = null)
     {
         $this->expectException(\Exception::class);

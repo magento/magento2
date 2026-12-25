@@ -1,6 +1,6 @@
 <?php
 /**
- * Copyright 2011 Adobe
+ * Copyright 2013 Adobe
  * All Rights Reserved.
  */
 namespace Magento\Catalog\Helper;
@@ -525,7 +525,7 @@ class Data extends \Magento\Framework\App\Helper\AbstractHelper
         }
 
         $store = $this->_storeManager->getStore($store);
-        if ($this->_taxConfig->needPriceConversion($store)) {
+        if ($priceIncludesTax !== null || $this->_taxConfig->needPriceConversion($store)) {
             if ($priceIncludesTax === null) {
                 $priceIncludesTax = $this->_taxConfig->priceIncludesTax($store);
             }

@@ -41,6 +41,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      */
     public const XML_PATH_DEFAULT_EMAIL_DOMAIN = 'customer/create_account/email_domain';
 
+    /**
+     * Quote data key for applied rule IDs from the order being edited in admin.
+     */
+    public const ORIGINAL_ORDER_APPLIED_RULE_IDS = 'original_order_applied_rule_ids';
+
     private const XML_PATH_EMAIL_REQUIRED_CREATE_ORDER = 'customer/create_account/email_required_create_order';
     /**
      * Quote session object
@@ -545,6 +550,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
     {
         if (!$this->_quote) {
             $this->_quote = $this->getSession()->getQuote();
+            $customerId = (int) $this->_quote->getCustomerId();
+            if ($customerId > 0) {
+                $customerData = $this->customerRepository->getById($customerId);
+                $this->_quote->updateCustomerData($customerData);
+            }
         }
 
         return $this->_quote;
@@ -620,6 +630,10 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
 
         $this->setShippingMethod($order->getShippingMethod());
         $quote->getShippingAddress()->setShippingDescription($order->getShippingDescription());
+
+        if ($order->getAppliedRuleIds() && !$order->getReordered()) {
+            $quote->setData(self::ORIGINAL_ORDER_APPLIED_RULE_IDS, $order->getAppliedRuleIds());
+        }
 
         $orderCouponCode = $order->getCouponCode();
         if ($orderCouponCode) {
@@ -708,6 +722,7 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      * @param int $qty
      * @return \Magento\Quote\Model\Quote\Item|string|$this
      * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+     * @throws LocalizedException
      */
     public function initFromOrderItem(\Magento\Sales\Model\Order\Item $orderItem, $qty = null)
     {
@@ -733,9 +748,14 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
 
             $this->formattedOptions($product, $buyRequest, $productOptions);
 
-            $item = $this->getQuote()->addProduct($product, $buyRequest);
-            if (is_string($item)) {
-                return $item;
+            try {
+                $item = $this->getQuote()->addProduct($product, $buyRequest);
+                if (is_string($item)) {
+                    return $item;
+                }
+            } catch (LocalizedException $e) {
+                $this->messageManager->addErrorMessage(__($e->getMessage()));
+                return $this;
             }
 
             if ($additionalOptions = $orderItem->getProductOptionByCode('additional_options')) {
@@ -931,7 +951,10 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                         $cartItems = $cart->getAllVisibleItems();
                         $cartItemsToRestore = [];
                         foreach ($cartItems as $cartItem) {
-                            $cartItemsToRestore[$cartItem->getItemId()] = $cartItem->getItemId();
+                            $itemId = $cartItem->getItemId();
+                            if ($itemId !== null) {
+                                $cartItemsToRestore[$itemId] = $itemId;
+                            }
                         }
                         $canBeRestored = $this->restoreTransferredItem('cart', $cartItemsToRestore);
 
@@ -1163,6 +1186,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
             }
         }
 
+        if ($product->isDisabled()) {
+            $this->messageManager->addErrorMessage(__('This product is out of stock.'));
+            throw new LocalizedException(__('This product is disabled.'));
+        }
+
         $item = $this->quoteInitializer->init($this->getQuote(), $product, $config);
 
         if (is_string($item)) {
@@ -1183,7 +1211,7 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
     public function addProducts(array $products)
     {
         foreach ($products as $productId => $config) {
-            $config['qty'] = isset($config['qty']) ? (double)$config['qty'] : 1;
+            $config['qty'] = isset($config['qty']) ? (float)$config['qty'] : 1;
             try {
                 $this->addProduct($productId, $config);
             } catch (\Magento\Framework\Exception\LocalizedException $e) {
@@ -1213,13 +1241,13 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
             foreach ($items as $itemId => $info) {
                 if (!empty($info['configured'])) {
                     $item = $this->getQuote()->updateItem($itemId, $this->objectFactory->create($info));
-                    $info['qty'] = (double)$item->getQty();
+                    $info['qty'] = (float)$item->getQty();
                 } else {
                     $item = $this->getQuote()->getItemById($itemId);
                     if (!$item) {
                         continue;
                     }
-                    $info['qty'] = (double)$info['qty'];
+                    $info['qty'] = (float)$info['qty'];
                 }
                 $this->quoteItemUpdater->update($item, $info);
                 if ($item && !empty($info['action'])) {
@@ -2081,14 +2109,13 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      *
      * @param Quote $quote
      * @return array
+     * @throws \Magento\Framework\Exception\NoSuchEntityException
      */
-    private function beforeSubmit(Quote $quote)
+    private function beforeSubmit(Quote $quote): array
     {
         $orderData = [];
-        if ($this->getSession()->getReordered() || $this->getSession()->getOrder()->getId()) {
+        if ($this->getSession()->getOrder()->getId()) {
             $oldOrder = $this->getSession()->getOrder();
-            $oldOrder = $oldOrder->getId() ?
-                $oldOrder : $this->orderRepositoryInterface->get($this->getSession()->getReordered());
             $originalId = $oldOrder->getOriginalIncrementId();
             if (!$originalId) {
                 $originalId = $oldOrder->getIncrementId();
@@ -2101,6 +2128,12 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                 'increment_id' => $originalId . '-' . ($oldOrder->getEditIncrement() + 1)
             ];
             $quote->setReservedOrderId($orderData['increment_id']);
+        } elseif ($this->getSession()->getReordered()) {
+            $oldOrder = $this->orderRepositoryInterface->get($this->getSession()->getReordered());
+            $orderData = [
+                'relation_parent_id' => $oldOrder->getEntityId(),
+                'relation_parent_real_id' => $oldOrder->getIncrementId()
+            ];
         }
 
         return $orderData;
@@ -2113,7 +2146,7 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      * @return void
      * @throws \Exception
      */
-    private function afterSubmit(Order $order)
+    private function afterSubmit(Order $order): void
     {
         if ($this->getSession()->getReordered() || $this->getSession()->getOrder()->getId()) {
             $oldOrder = $this->getSession()->getOrder();
@@ -2353,25 +2386,22 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
     }
 
     /**
-     * Remove cart from transferred items and update the qty.
+     * Remove cart from transferred items
      *
      * @param int|null|Item $cartItem
      * @param int $itemId
      * @return void
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     * @see AC-14442
      */
     private function removeCartTransferredItemsAndUpdateQty(int|null|Item $cartItem, int $itemId)
     {
         $removeCartTransferredItems = $this->getSession()->getTransferredItems() ?? [];
         if (isset($removeCartTransferredItems['cart'])) {
             $removeTransferredItemKey = array_search($cartItem->getId(), $removeCartTransferredItems['cart']);
-            if ($removeCartTransferredItems['cart'][$removeTransferredItemKey]) {
+            if ($removeTransferredItemKey !== false && $removeCartTransferredItems['cart'][$removeTransferredItemKey]) {
                 $cartItem->clearMessage();
                 $cartItem->setHasError(false);
-                if (isset($this->request->get('item')[$itemId]['qty'])) {
-                    $qty = $this->request->get('item')[$itemId]['qty'];
-                    $cartItem->setQty($qty);
-                }
-
                 if ($cartItem->getHasError()) {
                     throw new LocalizedException(__($cartItem->getMessage()));
                 }

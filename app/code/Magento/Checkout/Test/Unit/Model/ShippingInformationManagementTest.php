@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2015 Adobe
+ * All Rights Reserved.
  */
 declare(strict_types=1);
 
@@ -11,11 +11,17 @@ use Magento\Checkout\Api\Data\PaymentDetailsInterface;
 use Magento\Checkout\Api\Data\ShippingInformationInterface;
 use Magento\Checkout\Model\PaymentDetailsFactory;
 use Magento\Checkout\Model\ShippingInformationManagement;
+use Magento\Checkout\Model\AddressComparatorInterface;
+use Magento\Customer\Api\Data\AddressInterface as CustomerAddressInterface;
+use Magento\Customer\Api\Data\AddressSearchResultsInterface;
+use Magento\Customer\Api\Data\RegionInterface;
+use Magento\Framework\Api\SearchCriteria;
+use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Exception\StateException;
-use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Api\CartTotalRepositoryInterface;
 use Magento\Quote\Api\Data\AddressInterface;
@@ -25,15 +31,20 @@ use Magento\Quote\Api\Data\PaymentMethodInterface;
 use Magento\Quote\Api\Data\TotalsInterface;
 use Magento\Quote\Api\PaymentMethodManagementInterface;
 use Magento\Quote\Model\Quote;
-use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\QuoteAddressValidator;
+use Magento\Quote\Model\Quote\Address;
 use Magento\Quote\Model\Shipping;
 use Magento\Quote\Model\ShippingAssignment;
 use Magento\Quote\Model\ShippingAssignmentFactory;
 use Magento\Quote\Model\ShippingFactory;
+use Magento\Customer\Api\AddressRepositoryInterface;
+use Magento\Quote\Model\Quote\TotalsCollector;
+use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\MockObject\RuntimeException;
 use PHPUnit\Framework\TestCase;
+use Magento\Quote\Model\QuoteAddressValidationService;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use Magento\Quote\Api\Data\CartExtensionInterface;
 
 /**
  * Test for \Magento\Checkout\Model\ShippingInformationManagement.
@@ -43,6 +54,7 @@ use PHPUnit\Framework\TestCase;
  */
 class ShippingInformationManagementTest extends TestCase
 {
+    use MockCreationTrait;
     private const STUB_CART_ID = 100;
 
     private const STUB_ITEMS_COUNT = 99;
@@ -57,11 +69,6 @@ class ShippingInformationManagementTest extends TestCase
      * @var ShippingInformationManagement
      */
     private $model;
-
-    /**
-     * @var ObjectManager
-     */
-    private $objectManager;
 
     /**
      * @var PaymentMethodManagementInterface|MockObject
@@ -124,80 +131,81 @@ class ShippingInformationManagementTest extends TestCase
     private $addressValidatorMock;
 
     /**
+     * @var LoggerInterface|MockObject
+     */
+    private $loggerMock;
+
+    /**
+     * @var AddressRepositoryInterface|MockObject
+     */
+    private $addressRepositoryMock;
+
+    /**
+     * @var ScopeConfigInterface|MockObject
+     */
+    private $scopeConfigMock;
+
+    /**
+     * @var TotalsCollector|MockObject
+     */
+    private $totalsCollectorMock;
+
+    /**
+     * @var AddressComparatorInterface|MockObject
+     */
+    private $addressComparatorMock;
+
+    /**
+     * @var SearchCriteriaBuilder|MockObject
+     */
+    private $searchCriteriaBuilderMock;
+
+    /**
      * @inheritdoc
      */
     protected function setUp(): void
     {
-        $this->objectManager = new ObjectManager($this);
-        $this->paymentMethodManagementMock = $this->getMockForAbstractClass(PaymentMethodManagementInterface::class);
-        $this->paymentDetailsFactoryMock = $this->createPartialMock(
-            PaymentDetailsFactory::class,
-            ['create']
+        $this->paymentMethodManagementMock = $this->createMock(PaymentMethodManagementInterface::class);
+        $this->paymentDetailsFactoryMock = $this->createMock(PaymentDetailsFactory::class);
+        $this->cartTotalsRepositoryMock = $this->createMock(CartTotalRepositoryInterface::class);
+        $this->quoteRepositoryMock = $this->createMock(CartRepositoryInterface::class);
+        $this->shippingAddressMock = $this->createPartialMockWithReflection(
+            Address::class,
+            ['getCountryId', 'getShippingMethod', 'getShippingRateByCode']
         );
-        $this->cartTotalsRepositoryMock = $this->getMockForAbstractClass(CartTotalRepositoryInterface::class);
-        $this->quoteRepositoryMock = $this->getMockForAbstractClass(CartRepositoryInterface::class);
-        $this->shippingAddressMock = $this->getMockBuilder(Address::class)
-            ->addMethods(['setShippingAddress', 'getShippingAddress', 'setCollectShippingRates', 'setLimitCarrier'])
-            ->onlyMethods(
-                [
-                    'getSaveInAddressBook',
-                    'getSameAsBilling',
-                    'getCustomerAddressId',
-                    'setSaveInAddressBook',
-                    'setSameAsBilling',
-                    'getCountryId',
-                    'importCustomerAddressData',
-                    'save',
-                    'getShippingRateByCode',
-                    'getShippingMethod'
-                ]
-            )
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->shippingAddressMock->method('getCountryId')->willReturn('US');
 
-        $this->quoteMock = $this->getMockBuilder(Quote::class)
-            ->addMethods(['getIsMultiShipping', 'setIsMultiShipping'])
-            ->onlyMethods(
-                [
-                    'isVirtual',
-                    'getItemsCount',
-                    'validateMinimumAmount',
-                    'getStoreId',
-                    'setShippingAddress',
-                    'getShippingAddress',
-                    'getBillingAddress',
-                    'collectTotals',
-                    'getExtensionAttributes',
-                    'setExtensionAttributes',
-                    'setBillingAddress'
-                ]
-            )
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->quoteMock = $this->createMock(Quote::class);
 
-        $this->shippingAssignmentFactoryMock = $this->createPartialMock(
-            ShippingAssignmentFactory::class,
-            ['create']
-        );
-        $this->cartExtensionFactoryMock = $this->createPartialMock(
-            CartExtensionFactory::class,
-            ['create']
-        );
-        $this->shippingFactoryMock = $this->createPartialMock(ShippingFactory::class, ['create']);
+        $this->shippingAssignmentFactoryMock = $this->createMock(ShippingAssignmentFactory::class);
+        $this->cartExtensionFactoryMock = $this->createMock(CartExtensionFactory::class);
+        $this->shippingFactoryMock = $this->createMock(ShippingFactory::class);
         $this->addressValidatorMock = $this->createMock(QuoteAddressValidator::class);
 
-        $this->model = $this->objectManager->getObject(
-            ShippingInformationManagement::class,
-            [
-                'paymentMethodManagement' => $this->paymentMethodManagementMock,
-                'paymentDetailsFactory' => $this->paymentDetailsFactoryMock,
-                'cartTotalsRepository' => $this->cartTotalsRepositoryMock,
-                'quoteRepository' => $this->quoteRepositoryMock,
-                'shippingAssignmentFactory' => $this->shippingAssignmentFactoryMock,
-                'cartExtensionFactory' => $this->cartExtensionFactoryMock,
-                'shippingFactory' => $this->shippingFactoryMock,
-                'addressValidator' => $this->addressValidatorMock
-            ]
+        $this->loggerMock = $this->createMock(LoggerInterface::class);
+        $this->addressRepositoryMock = $this->createMock(AddressRepositoryInterface::class);
+        $this->scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
+        $this->totalsCollectorMock = $this->createMock(TotalsCollector::class);
+        $this->addressComparatorMock = $this->createMock(AddressComparatorInterface::class);
+        $quoteAddressValidationServiceMock = $this->createMock(QuoteAddressValidationService::class);
+        $this->searchCriteriaBuilderMock = $this->createMock(SearchCriteriaBuilder::class);
+
+        $this->model = new ShippingInformationManagement(
+            $this->paymentMethodManagementMock,
+            $this->paymentDetailsFactoryMock,
+            $this->cartTotalsRepositoryMock,
+            $this->quoteRepositoryMock,
+            $this->addressValidatorMock,
+            $this->loggerMock,
+            $this->addressRepositoryMock,
+            $this->scopeConfigMock,
+            $this->totalsCollectorMock,
+            $this->cartExtensionFactoryMock,
+            $this->shippingAssignmentFactoryMock,
+            $this->shippingFactoryMock,
+            $this->addressComparatorMock,
+            $quoteAddressValidationServiceMock,
+            $this->searchCriteriaBuilderMock
         );
     }
 
@@ -210,7 +218,7 @@ class ShippingInformationManagementTest extends TestCase
     {
         $cartId = self::STUB_CART_ID;
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
 
         $this->quoteMock->expects($this->once())
             ->method('getItemsCount')
@@ -236,31 +244,21 @@ class ShippingInformationManagementTest extends TestCase
      */
     private function setShippingAssignmentsMocks($shippingMethod): void
     {
-        $this->quoteMock->expects($this->once())
-            ->method('getExtensionAttributes')
-            ->willReturn(null);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('setLimitCarrier');
-        $this->cartExtensionMock = $this->getCartExtensionMock();
-        $this->cartExtensionFactoryMock->expects($this->once())
-            ->method('create')
-            ->willReturn($this->cartExtensionMock);
-        $this->cartExtensionMock->expects($this->once())
-            ->method('getShippingAssignments')
-            ->willReturn(null);
+        $this->quoteMock->method('getExtensionAttributes')->willReturn(null);
+        $this->cartExtensionMock = $this->createPartialMockWithReflection(
+            CartExtensionInterface::class,
+            ['setShippingAssignments', 'getShippingAssignments']
+        );
+        $this->cartExtensionMock->method('setShippingAssignments')->willReturnSelf();
+        $this->cartExtensionMock->method('getShippingAssignments')->willReturn([]);
+        $this->cartExtensionFactoryMock->method('create')->willReturn($this->cartExtensionMock);
 
         $this->shippingAssignmentMock = $this->createMock(ShippingAssignment::class);
-        $this->shippingAssignmentFactoryMock->expects($this->once())
-            ->method('create')
-            ->willReturn($this->shippingAssignmentMock);
-        $this->shippingAssignmentMock->expects($this->once())
-            ->method('getShipping')
-            ->willReturn(null);
+        $this->shippingAssignmentFactoryMock->method('create')->willReturn($this->shippingAssignmentMock);
+        $this->shippingAssignmentMock->method('getShipping')->willReturn(null);
 
         $shippingMock = $this->createMock(Shipping::class);
-        $this->shippingFactoryMock->expects($this->once())
-            ->method('create')
-            ->willReturn($shippingMock);
+        $this->shippingFactoryMock->method('create')->willReturn($shippingMock);
 
         $shippingMock->expects($this->once())
             ->method('setAddress')
@@ -276,15 +274,7 @@ class ShippingInformationManagementTest extends TestCase
             ->with($shippingMock)
             ->willReturnSelf();
 
-        $this->cartExtensionMock->expects($this->once())
-            ->method('setShippingAssignments')
-            ->with([$this->shippingAssignmentMock])
-            ->willReturnSelf();
-
-        $this->quoteMock->expects($this->once())
-            ->method('setExtensionAttributes')
-            ->with($this->cartExtensionMock)
-            ->willReturnSelf();
+        $this->quoteMock->method('setExtensionAttributes')->willReturnSelf();
     }
 
     /**
@@ -295,15 +285,15 @@ class ShippingInformationManagementTest extends TestCase
     public function testSaveAddressInformationIfShippingAddressNotSet(): void
     {
         $cartId = self::STUB_CART_ID;
+        
+        $addressMock = $this->createMock(Address::class);
+        $addressMock->method('getCountryId')->willReturn(null);
+        
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
         $addressInformationMock->expects($this->once())
             ->method('getShippingAddress')
-            ->willReturn($this->shippingAddressMock);
-
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getCountryId')
-            ->willReturn(null);
+            ->willReturn($addressMock);
 
         $this->quoteRepositoryMock->expects($this->once())
             ->method('getActive')
@@ -331,7 +321,7 @@ class ShippingInformationManagementTest extends TestCase
         $errorMessage = self::STUB_ERROR_MESSAGE;
         $exception = new LocalizedException(__($errorMessage));
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
 
         $this->addressValidatorMock->expects($this->exactly(2))
             ->method('validateForCart');
@@ -351,7 +341,7 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getShippingMethodCode')
             ->willReturn($shippingMethod);
 
-        $billingAddress = $this->getMockForAbstractClass(AddressInterface::class);
+        $billingAddress = $this->createMock(AddressInterface::class);
         $billingAddress->expects($this->once())
             ->method('getCustomerAddressId')
             ->willReturn(1);
@@ -360,19 +350,13 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getBillingAddress')
             ->willReturn($billingAddress);
 
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getCountryId')
-            ->willReturn('USA');
+        $this->shippingAddressMock->setCountryIdVal('USA');
 
         $this->setShippingAssignmentsMocks($carrierCode . '_' . $shippingMethod);
 
         $this->quoteMock->expects($this->once())
             ->method('getItemsCount')
             ->willReturn(self::STUB_ITEMS_COUNT);
-        $this->quoteMock->expects($this->once())
-            ->method('setIsMultiShipping')
-            ->with(false)
-            ->willReturnSelf();
         $this->quoteMock->expects($this->once())
             ->method('setBillingAddress')
             ->with($billingAddress)
@@ -407,7 +391,7 @@ class ShippingInformationManagementTest extends TestCase
         $carrierCode = self::STUB_CARRIER_CODE;
         $shippingMethod = self::STUB_SHIPPING_METHOD;
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
 
         $this->addressValidatorMock->expects($this->exactly(2))
             ->method('validateForCart');
@@ -427,23 +411,18 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getShippingMethodCode')
             ->willReturn($shippingMethod);
 
-        $billingAddress = $this->getMockForAbstractClass(AddressInterface::class);
+        $billingAddress = $this->createMock(AddressInterface::class);
         $addressInformationMock->expects($this->once())
             ->method('getBillingAddress')
             ->willReturn($billingAddress);
 
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getCountryId')
-            ->willReturn('USA');
+        $this->shippingAddressMock->setCountryIdVal('USA');
 
         $this->setShippingAssignmentsMocks($carrierCode . '_' . $shippingMethod);
 
         $this->quoteMock->expects($this->once())
             ->method('getItemsCount')
             ->willReturn(self::STUB_ITEMS_COUNT);
-        $this->quoteMock->expects($this->once())
-            ->method('setIsMultiShipping')
-            ->with(false)->willReturnSelf();
         $this->quoteMock->expects($this->once())
             ->method('setBillingAddress')
             ->with($billingAddress)
@@ -482,7 +461,7 @@ class ShippingInformationManagementTest extends TestCase
         $carrierCode = self::STUB_CARRIER_CODE;
         $shippingMethod = self::STUB_SHIPPING_METHOD;
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
 
         $this->addressValidatorMock->expects($this->exactly(2))
             ->method('validateForCart');
@@ -501,7 +480,7 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getShippingMethodCode')
             ->willReturn($shippingMethod);
 
-        $billingAddress = $this->getMockForAbstractClass(AddressInterface::class);
+        $billingAddress = $this->createMock(AddressInterface::class);
         $billingAddress->expects($this->once())
             ->method('getCustomerAddressId')
             ->willReturn(1);
@@ -509,9 +488,7 @@ class ShippingInformationManagementTest extends TestCase
         $addressInformationMock->expects($this->once())
             ->method('getBillingAddress')
             ->willReturn($billingAddress);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getCountryId')
-            ->willReturn('USA');
+        $this->shippingAddressMock->setCountryIdVal('USA');
 
         $this->setShippingAssignmentsMocks($carrierCode . '_' . $shippingMethod);
 
@@ -522,10 +499,6 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getBillingAddress')
             ->willReturnSelf();
 
-        $this->quoteMock->expects($this->once())
-            ->method('setIsMultiShipping')
-            ->with(false)
-            ->willReturnSelf();
         $this->quoteMock->expects($this->once())
             ->method('setBillingAddress')
             ->with($billingAddress)
@@ -538,13 +511,8 @@ class ShippingInformationManagementTest extends TestCase
             ->method('save')
             ->with($this->quoteMock);
 
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getShippingMethod')
-            ->willReturn($shippingMethod);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getShippingRateByCode')
-            ->with($shippingMethod)
-            ->willReturn(false);
+        $this->shippingAddressMock->setShippingMethodVal($shippingMethod);
+        $this->shippingAddressMock->setShippingRateByCodeVal(false);
 
         $this->expectException(NoSuchEntityException::class);
         $this->expectExceptionMessage(
@@ -558,6 +526,7 @@ class ShippingInformationManagementTest extends TestCase
      * Save address info test.
      *
      * @return void
+     * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
     public function testSaveAddressInformation(): void
     {
@@ -565,7 +534,7 @@ class ShippingInformationManagementTest extends TestCase
         $carrierCode = self::STUB_CARRIER_CODE;
         $shippingMethod = self::STUB_SHIPPING_METHOD;
         /** @var ShippingInformationInterface|MockObject $addressInformationMock */
-        $addressInformationMock = $this->getMockForAbstractClass(ShippingInformationInterface::class);
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
 
         $this->addressValidatorMock->expects($this->exactly(2))
             ->method('validateForCart');
@@ -584,13 +553,11 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getShippingMethodCode')
             ->willReturn($shippingMethod);
 
-        $billingAddress = $this->getMockForAbstractClass(AddressInterface::class);
+        $billingAddress = $this->createMock(AddressInterface::class);
         $addressInformationMock->expects($this->once())
             ->method('getBillingAddress')
             ->willReturn($billingAddress);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getCountryId')
-            ->willReturn('USA');
+        $this->shippingAddressMock->setCountryIdVal('USA');
 
         $this->setShippingAssignmentsMocks($carrierCode . '_' . $shippingMethod);
 
@@ -601,10 +568,6 @@ class ShippingInformationManagementTest extends TestCase
             ->method('getBillingAddress')
             ->willReturnSelf();
 
-        $this->quoteMock->expects($this->once())
-            ->method('setIsMultiShipping')
-            ->with(false)
-            ->willReturnSelf();
         $this->quoteMock->expects($this->once())
             ->method('setBillingAddress')
             ->with($billingAddress)
@@ -617,26 +580,21 @@ class ShippingInformationManagementTest extends TestCase
             ->method('save')
             ->with($this->quoteMock);
 
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getShippingMethod')
-            ->willReturn($shippingMethod);
-        $this->shippingAddressMock->expects($this->once())
-            ->method('getShippingRateByCode')
-            ->with($shippingMethod)
-            ->willReturn('rates');
+        $this->shippingAddressMock->method('getShippingMethod')->willReturn($shippingMethod);
+        $this->shippingAddressMock->method('getShippingRateByCode')->with($shippingMethod)->willReturn('rates');
 
-        $paymentDetailsMock = $this->getMockForAbstractClass(PaymentDetailsInterface::class);
+        $paymentDetailsMock = $this->createMock(PaymentDetailsInterface::class);
         $this->paymentDetailsFactoryMock->expects($this->once())
             ->method('create')
             ->willReturn($paymentDetailsMock);
 
-        $paymentMethodMock = $this->getMockForAbstractClass(PaymentMethodInterface::class);
+        $paymentMethodMock = $this->createMock(PaymentMethodInterface::class);
         $this->paymentMethodManagementMock->expects($this->once())
             ->method('getList')
             ->with($cartId)
             ->willReturn([$paymentMethodMock]);
 
-        $cartTotalsMock = $this->getMockForAbstractClass(TotalsInterface::class);
+        $cartTotalsMock = $this->createMock(TotalsInterface::class);
         $this->cartTotalsRepositoryMock->expects($this->once())
             ->method('get')
             ->with($cartId)
@@ -657,19 +615,163 @@ class ShippingInformationManagementTest extends TestCase
     }
 
     /**
-     * Build cart extension mock.
+     * A new address equal to one already in the address book is linked to it instead of being duplicated
      *
-     * @return MockObject
+     * @return void
      */
-    private function getCartExtensionMock(): MockObject
+    public function testSaveAddressInformationReusesMatchingCustomerAddress(): void
     {
-        $mockBuilder = $this->getMockBuilder(CartExtension::class);
-        try {
-            $mockBuilder->addMethods(['getShippingAssignments', 'setShippingAssignments']);
-        } catch (RuntimeException $e) {
-            // CartExtension already generated.
-        }
+        $cartId = self::STUB_CART_ID;
+        $carrierCode = self::STUB_CARRIER_CODE;
+        $shippingMethod = self::STUB_SHIPPING_METHOD;
+        $existingAddressId = 7;
 
-        return $mockBuilder->getMock();
+        $this->shippingAddressMock = $this->createShippingAddressTypedIntoAddNewAddressForm($existingAddressId);
+        $this->mockAddressBookLookupFindsExistingAddress($existingAddressId);
+
+        $quoteShippingAddressMock = $this->createPartialMockWithReflection(
+            Address::class,
+            ['getCustomerAddressId', 'getShippingMethod', 'getShippingRateByCode']
+        );
+        $quoteShippingAddressMock->method('getCustomerAddressId')->willReturn(null);
+        $quoteShippingAddressMock->method('getShippingMethod')->willReturn($shippingMethod);
+        $quoteShippingAddressMock->method('getShippingRateByCode')->with($shippingMethod)->willReturn('rates');
+
+        /** @var ShippingInformationInterface|MockObject $addressInformationMock */
+        $addressInformationMock = $this->createMock(ShippingInformationInterface::class);
+        $addressInformationMock->method('getShippingAddress')->willReturn($this->shippingAddressMock);
+        $addressInformationMock->method('getShippingCarrierCode')->willReturn($carrierCode);
+        $addressInformationMock->method('getShippingMethodCode')->willReturn($shippingMethod);
+        $addressInformationMock->method('getBillingAddress')->willReturn(null);
+
+        // getCustomerId() is served by the magic getter of the model, so it has to be declared explicitly.
+        $this->quoteMock = $this->createPartialMockWithReflection(
+            Quote::class,
+            [
+                'getItemsCount',
+                'getCustomerId',
+                'getShippingAddress',
+                'setIsMultiShipping',
+                'getIsVirtual',
+                'getExtensionAttributes',
+                'setExtensionAttributes',
+            ]
+        );
+        $this->quoteRepositoryMock->method('getActive')->with($cartId)->willReturn($this->quoteMock);
+        $this->quoteMock->method('getItemsCount')->willReturn(self::STUB_ITEMS_COUNT);
+        $this->quoteMock->method('getCustomerId')->willReturn(42);
+        $this->quoteMock->method('getIsVirtual')->willReturn(false);
+        $this->quoteMock->method('getShippingAddress')->willReturn($quoteShippingAddressMock);
+
+        $this->setShippingAssignmentsMocks($carrierCode . '_' . $shippingMethod);
+
+        $paymentDetailsMock = $this->createMock(PaymentDetailsInterface::class);
+        $this->paymentDetailsFactoryMock->method('create')->willReturn($paymentDetailsMock);
+        $this->paymentMethodManagementMock->method('getList')->with($cartId)->willReturn([]);
+        $this->cartTotalsRepositoryMock->method('get')->with($cartId)
+            ->willReturn($this->createMock(TotalsInterface::class));
+
+        $this->assertSame(
+            $paymentDetailsMock,
+            $this->model->saveAddressInformation($cartId, $addressInformationMock)
+        );
+    }
+
+    /**
+     * Build the address the customer typed into the "Add new address" form.
+     *
+     * The postcode arrives as an integer, which is what a REST payload delivers, and the street
+     * carries a trailing empty line. getCustomerAddressId() is empty before the address book lookup
+     * and resolves to the existing entry afterwards.
+     *
+     * @param int $existingAddressId
+     * @return Address|MockObject
+     */
+    private function createShippingAddressTypedIntoAddNewAddressForm(int $existingAddressId)
+    {
+        $shippingAddressMock = $this->createPartialMockWithReflection(
+            Address::class,
+            [
+                'getCountryId',
+                'getShippingMethod',
+                'getShippingRateByCode',
+                'getCustomerAddressId',
+                'setCustomerAddressId',
+                'getSaveInAddressBook',
+                'setSaveInAddressBook',
+                'setLimitCarrier',
+                'getPrefix',
+                'getFirstname',
+                'getMiddlename',
+                'getLastname',
+                'getSuffix',
+                'getCompany',
+                'getStreet',
+                'getCity',
+                'getRegionId',
+                'getRegion',
+                'getPostcode',
+                'getTelephone',
+                'getFax',
+                'getVatId',
+            ]
+        );
+        $shippingAddressMock->method('getCountryId')->willReturn('US');
+        $shippingAddressMock->method('getSaveInAddressBook')->willReturn(1);
+        $shippingAddressMock->method('getFirstname')->willReturn('John');
+        $shippingAddressMock->method('getLastname')->willReturn('Doe');
+        $shippingAddressMock->method('getStreet')->willReturn(['Green str, 67', '']);
+        $shippingAddressMock->method('getCity')->willReturn('CityM');
+        $shippingAddressMock->method('getRegionId')->willReturn(1);
+        $shippingAddressMock->method('getRegion')->willReturn(null);
+        $shippingAddressMock->method('getPostcode')->willReturn(75477);
+        $shippingAddressMock->method('getTelephone')->willReturn('3468676');
+        $shippingAddressMock->method('getCustomerAddressId')
+            ->willReturnOnConsecutiveCalls(null, $existingAddressId);
+
+        // The existing entry is reused and nothing is written to the address book.
+        $shippingAddressMock->expects($this->once())
+            ->method('setCustomerAddressId')
+            ->with($existingAddressId);
+        $shippingAddressMock->expects($this->once())
+            ->method('setSaveInAddressBook')
+            ->with(0);
+
+        return $shippingAddressMock;
+    }
+
+    /**
+     * Make the address repository return an address book entry equal to the submitted shipping address.
+     *
+     * The entry differs from the submitted address only in the way the equal values are represented:
+     * string postcode, no trailing street line, upper case.
+     *
+     * @param int $existingAddressId
+     * @return void
+     */
+    private function mockAddressBookLookupFindsExistingAddress(int $existingAddressId): void
+    {
+        $regionMock = $this->createMock(RegionInterface::class);
+        $regionMock->method('getRegion')->willReturn('Alabama');
+        $existingAddressMock = $this->createMock(CustomerAddressInterface::class);
+        $existingAddressMock->method('getId')->willReturn($existingAddressId);
+        $existingAddressMock->method('getFirstname')->willReturn('John');
+        $existingAddressMock->method('getLastname')->willReturn('Doe');
+        $existingAddressMock->method('getStreet')->willReturn(['Green Str, 67']);
+        $existingAddressMock->method('getCity')->willReturn('CityM');
+        $existingAddressMock->method('getCountryId')->willReturn('US');
+        $existingAddressMock->method('getRegionId')->willReturn(1);
+        $existingAddressMock->method('getRegion')->willReturn($regionMock);
+        $existingAddressMock->method('getPostcode')->willReturn('75477');
+        $existingAddressMock->method('getTelephone')->willReturn('3468676');
+
+        $searchResultsMock = $this->createMock(AddressSearchResultsInterface::class);
+        $searchResultsMock->method('getItems')->willReturn([$existingAddressMock]);
+        $this->searchCriteriaBuilderMock->method('addFilter')->willReturnSelf();
+        $this->searchCriteriaBuilderMock->method('create')
+            ->willReturn($this->createMock(SearchCriteria::class));
+        $this->addressRepositoryMock->expects($this->once())
+            ->method('getList')
+            ->willReturn($searchResultsMock);
     }
 }

@@ -1,7 +1,7 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Copyright 2018 Adobe
+ * All Rights Reserved.
  */
 namespace Magento\Customer\Model\Address\Validator;
 
@@ -104,7 +104,7 @@ class Country implements ValidatorInterface
         $countryModel = $address->getCountryModel();
         $regionCollection = $countryModel->getRegionCollection();
         $region = $address->getRegion();
-        $regionId = (string)$address->getRegionId();
+        $regionId = $address->getRegionId() ? (string)$address->getRegionId() : '';
         $allowedRegions = $regionCollection->getAllIds();
         $isRegionRequired = $this->directoryData->isRegionRequired($countryId);
         if ($isRegionRequired && empty($allowedRegions) && !ValidatorChain::is($region, NotEmpty::class)) {
