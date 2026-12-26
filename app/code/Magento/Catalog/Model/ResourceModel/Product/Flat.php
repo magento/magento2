@@ -220,6 +220,18 @@ class Flat extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb implemen
     }
 
     /**
+     * Retrieve the field that links the entity with its values
+     *
+     * A row of the flat table has the values itself. Rewrote for EAV collection compatibility
+     *
+     * @return string
+     */
+    public function getLinkField()
+    {
+        return $this->getEntityIdField();
+    }
+
+    /**
      * Retrieve attribute instance
      * Special for non static flat table
      *

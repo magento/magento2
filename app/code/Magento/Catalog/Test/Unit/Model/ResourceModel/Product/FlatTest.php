@@ -69,4 +69,13 @@ class FlatTest extends TestCase
         $storeId = $store->getStoreId();
         $this->assertEquals(0, $storeId);
     }
+
+    /**
+     * A product collection asks its entity for the link field, and with the flat catalog the entity is this model
+     */
+    public function testLinkFieldIsTheEntityId()
+    {
+        $this->assertSame('entity_id', $this->_model->getLinkField());
+        $this->assertSame($this->_model->getEntityIdField(), $this->_model->getLinkField());
+    }
 }
