@@ -12,6 +12,9 @@
                 <session_storage_logging>0</session_storage_logging>
                 <session_storage_key>collected_errors</session_storage_key>
             </js>
+            <grid>
+                <lazy_load>1</lazy_load>
+            </grid>
         </dev>
         <cms>
             <wysiwyg>

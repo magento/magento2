@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Ui\Test\Unit\Component;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\View\Element\UiComponent\ContentType\AbstractContentType;
 use Magento\Framework\View\Element\UiComponent\ContentType\ContentTypeFactory;
@@ -155,16 +156,16 @@ class ListingTest extends TestCase
 
     /**
      * @param string $acceptType
+     * @param bool $isEnabled
      * @param array $providerConfig
-     * @param array $definitions
      * @param bool $isLoaded
      * @return void
      */
     #[DataProvider('getDataSourceDataProvider')]
     public function testGetDataSourceData(
         string $acceptType,
+        bool $isEnabled,
         array $providerConfig,
-        array $definitions,
         bool $isLoaded
     ): void {
         $data = ['items' => [['entity_id' => 1]], 'totalRecords' => 1];
@@ -175,13 +176,15 @@ class ListingTest extends TestCase
             ->willReturn($data);
         $this->contextMock->method('getAcceptType')->willReturn($acceptType);
         $this->contextMock->method('getDataProvider')->willReturn($dataProvider);
-        $this->contextMock->method('getComponentsDefinitions')->willReturn($definitions);
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->method('isSetFlag')->with('dev/grid/lazy_load')->willReturn($isEnabled);
 
         /** @var Listing $listing */
         $listing = $this->objectManager->getObject(
             Listing::class,
             [
-                'context' => $this->contextMock
+                'context' => $this->contextMock,
+                'scopeConfig' => $scopeConfig
             ]
         );
 
@@ -196,19 +199,14 @@ class ListingTest extends TestCase
      */
     public static function getDataSourceDataProvider(): array
     {
-        $grid = ['component' => 'Magento_Ui/js/grid/provider'];
-        $custom = ['component' => 'Vendor_Module/js/provider'];
-
         return [
-            'grid page' => ['html', $grid, [], false],
-            'grid page, component set in js_config' => ['html', [], ['dataSource' => $grid], false],
-            'grid data request' => ['json', $grid, [], true],
-            'custom provider page' => ['html', $custom, [], true],
-            'custom provider overrides js_config' => ['html', $custom, ['dataSource' => $grid], true],
-            'unknown provider page' => ['html', [], [], true],
-            'core provider page, lazy load disabled' => ['html', $grid + ['lazyLoad' => false], [], true],
-            'custom provider page, lazy load enabled' => ['html', $custom + ['lazyLoad' => true], [], false],
-            'data request, lazy load enabled' => ['json', $custom + ['lazyLoad' => true], [], true],
+            'page' => ['html', true, [], false],
+            'page, enabled for the listing' => ['html', true, ['lazyLoad' => true], false],
+            'page, disabled for the listing' => ['html', true, ['lazyLoad' => false], true],
+            'page, disabled globally' => ['html', false, [], true],
+            'page, disabled globally, enabled for the listing' => ['html', false, ['lazyLoad' => true], true],
+            'data request' => ['json', true, [], true],
+            'data request, enabled for the listing' => ['json', true, ['lazyLoad' => true], true],
         ];
     }
 }

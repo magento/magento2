@@ -132,6 +132,9 @@ Ok,Ok
 "If enabled, can be used by functional tests for extended reporting","If enabled, can be used by functional tests for extended reporting"
 "Log JS Errors to Session Storage Key","Log JS Errors to Session Storage Key"
 "Use this key to retrieve collected js errors","Use this key to retrieve collected js errors"
+"Grid Settings","Grid Settings"
+"Lazy load data","Lazy load data"
+"If enabled, grids load their data only once, via AJAX. Disable it if a custom grid needs the data embedded in the page.","If enabled, grids load their data only once, via AJAX. Disable it if a custom grid needs the data embedded in the page."
 settings/label,settings/label
 settings/confirm/title,settings/confirm/title
 "settings/confirm/message","settings/confirm/message"

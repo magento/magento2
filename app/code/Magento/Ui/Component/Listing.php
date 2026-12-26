@@ -5,9 +5,11 @@
  */
 namespace Magento\Ui\Component;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\View\Element\UiComponent\ContentType\ContentTypeFactory;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
+use Magento\Store\Model\ScopeInterface;
 use Magento\Ui\Component\Listing\Columns;
 
 /**
@@ -24,6 +26,11 @@ class Listing extends AbstractComponent
     private const CONFIG_LAZY_LOAD = 'lazyLoad';
 
     /**
+     * Store configuration path, disables lazy load of the data for all listings
+     */
+    private const XML_PATH_LAZY_LOAD = 'dev/grid/lazy_load';
+
+    /**
      * @var array
      */
     protected $columns = [];
@@ -34,18 +41,26 @@ class Listing extends AbstractComponent
     private ContentTypeFactory $contentTypeFactory;
 
     /**
+     * @var ScopeConfigInterface
+     */
+    private ScopeConfigInterface $scopeConfig;
+
+    /**
      * @param ContextInterface $context
      * @param array $components
      * @param array $data
      * @param ContentTypeFactory|null $contentTypeFactory
+     * @param ScopeConfigInterface|null $scopeConfig
      */
     public function __construct(
         ContextInterface $context,
         array $components = [],
         array $data = [],
-        ?ContentTypeFactory $contentTypeFactory = null
+        ?ContentTypeFactory $contentTypeFactory = null,
+        ?ScopeConfigInterface $scopeConfig = null
     ) {
         $this->contentTypeFactory = $contentTypeFactory ?: ObjectManager::getInstance()->get(ContentTypeFactory::class);
+        $this->scopeConfig = $scopeConfig ?: ObjectManager::getInstance()->get(ScopeConfigInterface::class);
         parent::__construct($context, $components, $data);
     }
 
@@ -75,24 +90,21 @@ class Listing extends AbstractComponent
     /**
      * Check if the data should be left out of the rendered page, because the JS provider requests it via AJAX
      *
-     * Enabled by default for the core only, so we don't risk breaking custom implementations.
-     * Set the "lazyLoad" item in the data provider config to override the default.
+     * Enabled by default. Set the "lazyLoad" item in the data provider config to false, if the JS provider of a listing
+     * uses the data embedded in the page.
      *
      * @return bool
      */
     private function isLazyLoad(): bool
     {
         $context = $this->getContext();
-        if ($context->getAcceptType() !== 'html') {
+        if ($context->getAcceptType() !== 'html'
+            || !$this->scopeConfig->isSetFlag(self::XML_PATH_LAZY_LOAD, ScopeInterface::SCOPE_STORE)
+        ) {
             return false;
         }
 
-        $config = $context->getDataProvider()->getConfigData();
-        $jsComponent = $config['component']
-            ?? $context->getComponentsDefinitions()[DataSource::NAME]['component']
-            ?? '';
-
-        return (bool)($config[self::CONFIG_LAZY_LOAD] ?? str_starts_with($jsComponent, 'Magento_'));
+        return (bool)($context->getDataProvider()->getConfigData()[self::CONFIG_LAZY_LOAD] ?? true);
     }
 
     /**

@@ -19,6 +19,14 @@
                     <comment>Use this key to retrieve collected js errors</comment>
                 </field>
             </group>
+            <group id="grid" translate="label" type="text" sortOrder="131" showInDefault="1">
+                <label>Grid Settings</label>
+                <field id="lazy_load" translate="label comment" type="select" sortOrder="10" showInDefault="1" canRestore="1">
+                    <label>Lazy load data</label>
+                    <source_model>Magento\Config\Model\Config\Source\Enabledisable</source_model>
+                    <comment>If enabled, grids load their data only once, via AJAX. Disable it if a custom grid needs the data embedded in the page.</comment>
+                </field>
+            </group>
         </section>
     </system>
 </config>
