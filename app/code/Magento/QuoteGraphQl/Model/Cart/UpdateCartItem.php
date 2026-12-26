@@ -126,7 +126,7 @@ class UpdateCartItem
         if ($cartItem->getHasError()) {
             $errors = [];
             foreach ($cartItem->getMessage(false) as $message) {
-                if (str_contains($message, 'The requested qty is not available')) {
+                if (str_contains((string)$message, 'The requested qty is not available')) {
                     throw new GraphQlInputException(__('The requested qty. is not available'));
                 }
                 $errors[] = $message;
