@@ -43,12 +43,7 @@ class ListingTest extends TestCase
     {
         $this->objectManager = new ObjectManager($this);
 
-        $this->contextMock = $this->createMock(
-            ContextInterface::class,
-            [],
-            '',
-            false
-        );
+        $this->contextMock = $this->createMock(ContextInterface::class);
 
         $this->contentTypeFactory = $this->createMock(ContentTypeFactory::class);
     }
