@@ -12,8 +12,10 @@ use Magento\Framework\View\Element\UiComponent\ContentType\AbstractContentType;
 use Magento\Framework\View\Element\UiComponent\ContentType\ContentTypeFactory;
 use Magento\Framework\View\Element\UiComponent\ContentType\Html;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
+use Magento\Framework\View\Element\UiComponent\DataProvider\DataProviderInterface;
 use Magento\Framework\View\Element\UiComponent\Processor;
 use Magento\Ui\Component\Listing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -41,12 +43,7 @@ class ListingTest extends TestCase
     {
         $this->objectManager = new ObjectManager($this);
 
-        $this->contextMock = $this->createMock(
-            ContextInterface::class,
-            [],
-            '',
-            false
-        );
+        $this->contextMock = $this->createMock(ContextInterface::class);
 
         $this->contentTypeFactory = $this->createMock(ContentTypeFactory::class);
     }
@@ -154,5 +151,64 @@ class ListingTest extends TestCase
             ]
         );
         $this->assertSame($html, $listing->render());
+    }
+
+    /**
+     * @param string $acceptType
+     * @param array $providerConfig
+     * @param array $definitions
+     * @param bool $isLoaded
+     * @return void
+     */
+    #[DataProvider('getDataSourceDataProvider')]
+    public function testGetDataSourceData(
+        string $acceptType,
+        array $providerConfig,
+        array $definitions,
+        bool $isLoaded
+    ): void {
+        $data = ['items' => [['entity_id' => 1]], 'totalRecords' => 1];
+        $dataProvider = $this->createMock(DataProviderInterface::class);
+        $dataProvider->method('getConfigData')->willReturn($providerConfig);
+        $dataProvider->expects($isLoaded ? $this->once() : $this->never())
+            ->method('getData')
+            ->willReturn($data);
+        $this->contextMock->method('getAcceptType')->willReturn($acceptType);
+        $this->contextMock->method('getDataProvider')->willReturn($dataProvider);
+        $this->contextMock->method('getComponentsDefinitions')->willReturn($definitions);
+
+        /** @var Listing $listing */
+        $listing = $this->objectManager->getObject(
+            Listing::class,
+            [
+                'context' => $this->contextMock
+            ]
+        );
+
+        $this->assertSame(
+            ['data' => $isLoaded ? $data : ['items' => [], 'totalRecords' => 0]],
+            $listing->getDataSourceData()
+        );
+    }
+
+    /**
+     * @return array
+     */
+    public static function getDataSourceDataProvider(): array
+    {
+        $grid = ['component' => 'Magento_Ui/js/grid/provider'];
+        $custom = ['component' => 'Vendor_Module/js/provider'];
+
+        return [
+            'grid page' => ['html', $grid, [], false],
+            'grid page, component set in js_config' => ['html', [], ['dataSource' => $grid], false],
+            'grid data request' => ['json', $grid, [], true],
+            'custom provider page' => ['html', $custom, [], true],
+            'custom provider overrides js_config' => ['html', $custom, ['dataSource' => $grid], true],
+            'unknown provider page' => ['html', [], [], true],
+            'core provider page, lazy load disabled' => ['html', $grid + ['lazyLoad' => false], [], true],
+            'custom provider page, lazy load enabled' => ['html', $custom + ['lazyLoad' => true], [], false],
+            'data request, lazy load enabled' => ['json', $custom + ['lazyLoad' => true], [], true],
+        ];
     }
 }
