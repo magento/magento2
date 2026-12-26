@@ -85,7 +85,7 @@ define([
         });
         describe('empty text', function () {
             it('uses the default empty text', function () {
-                expect(Component.emptyText).toBe("We couldn't find any records.");
+                expect(Component.emptyText).toBe('We couldn\'t find any records.');
             });
 
             it('allows a custom empty text', function () {
