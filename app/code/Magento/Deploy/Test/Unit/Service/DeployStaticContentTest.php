@@ -19,6 +19,7 @@ use Magento\Deploy\Service\DeployTranslationsDictionary;
 use Magento\Deploy\Service\MinifyTemplates;
 use Magento\Deploy\Strategy\CompactDeploy;
 use Magento\Deploy\Strategy\DeployStrategyFactory;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\View\Deployment\Version\StorageInterface;
 
 use Magento\Framework\ObjectManagerInterface;
@@ -66,6 +67,11 @@ class DeployStaticContentTest extends TestCase
      */
     private $versionStorage;
 
+    /**
+     * @var DeploymentConfig|Mock
+     */
+    private $deploymentConfig;
+
     protected function setUp(): void
     {
         $this->deployStrategyFactory = $this->createPartialMock(DeployStrategyFactory::class, ['create']);
@@ -73,13 +79,15 @@ class DeployStaticContentTest extends TestCase
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->objectManager = $this->createPartialMock(ObjectManagerInterface::class, ['create', 'get', 'configure']);
         $this->versionStorage = $this->createMock(StorageInterface::class);
+        $this->deploymentConfig = $this->createMock(DeploymentConfig::class);
 
         $this->service = new DeployStaticContent(
             $this->objectManager,
             $this->logger,
             $this->versionStorage,
             $this->deployStrategyFactory,
-            $this->queueFactory
+            $this->queueFactory,
+            $this->deploymentConfig
         );
     }
 
@@ -270,5 +278,50 @@ class DeployStaticContentTest extends TestCase
             ->willReturn($strategyMock);
 
         $this->service->deploy($options);
+    }
+
+    /**
+     * Test number of jobs from option and deployment config
+     *
+     * @param int|string|null $option
+     * @param int|string|null $config
+     * @param int $expected
+     * @return void
+     */
+    #[DataProvider('jobsAmountDataProvider')]
+    public function testJobsAmount(int|string|null $option, int|string|null $config, int $expected): void
+    {
+        $this->deploymentConfig->method('get')
+            ->willReturnCallback(
+                fn ($key, $default) => $key === 'static_content_deploy_jobs' ? $config ?? $default : $default
+            );
+        $this->queueFactory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(fn (array $arguments) => $arguments['maxProcesses'] === $expected))
+            ->willReturn($this->createMock(Queue::class));
+        $this->deployStrategyFactory->method('create')->willReturn($this->createMock(CompactDeploy::class));
+
+        $this->service->deploy([
+            DeployStaticOptions::JOBS_AMOUNT => $option,
+            DeployStaticOptions::STRATEGY => 'compact',
+            DeployStaticOptions::NO_JAVASCRIPT => true,
+            DeployStaticOptions::NO_JS_BUNDLE => true,
+            DeployStaticOptions::NO_HTML_MINIFY => true,
+        ]);
+    }
+
+    /**
+     * @return array
+     */
+    public static function jobsAmountDataProvider(): array
+    {
+        return [
+            'nothing set' => [0, null, 0],
+            'option only' => ['3', null, 3],
+            'config only' => [0, 4, 4],
+            'config from environment variable' => [0, '4', 4],
+            'option without value' => [null, 4, 4],
+            'option overrides config' => ['1', 4, 1],
+        ];
     }
 }

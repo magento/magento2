@@ -8,7 +8,10 @@ namespace Magento\Deploy\Service;
 use Magento\Deploy\Console\DeployStaticOptions as Options;
 use Magento\Deploy\Process\QueueFactory;
 use Magento\Deploy\Strategy\DeployStrategyFactory;
+use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\View\Deployment\Version\StorageInterface;
+use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\ObjectManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -47,6 +50,11 @@ class DeployStaticContent
     private $versionStorage;
 
     /**
+     * @var DeploymentConfig
+     */
+    private $deploymentConfig;
+
+    /**
      * DeployStaticContent constructor
      *
      * @param ObjectManagerInterface $objectManager
@@ -54,19 +62,22 @@ class DeployStaticContent
      * @param StorageInterface $versionStorage
      * @param DeployStrategyFactory $deployStrategyFactory
      * @param QueueFactory $queueFactory
+     * @param DeploymentConfig|null $deploymentConfig
      */
     public function __construct(
         ObjectManagerInterface $objectManager,
         LoggerInterface $logger,
         StorageInterface $versionStorage,
         DeployStrategyFactory $deployStrategyFactory,
-        QueueFactory $queueFactory
+        QueueFactory $queueFactory,
+        ?DeploymentConfig $deploymentConfig = null
     ) {
         $this->objectManager = $objectManager;
         $this->logger = $logger;
         $this->versionStorage = $versionStorage;
         $this->deployStrategyFactory = $deployStrategyFactory;
         $this->queueFactory = $queueFactory;
+        $this->deploymentConfig = $deploymentConfig ?: ObjectManager::getInstance()->get(DeploymentConfig::class);
     }
 
     /**
@@ -149,14 +160,18 @@ class DeployStaticContent
     }
 
     /**
-     * Returns amount of parallel processes, returns zero if option wasn't set.
+     * Returns amount of parallel processes from option or deployment config, returns zero if none is set.
      *
      * @param array $options
      * @return int
      */
     private function getProcessesAmount(array $options)
     {
-        return (int)($options[Options::JOBS_AMOUNT] ?? 0);
+        if (!empty($options[Options::JOBS_AMOUNT])) {
+            return (int)$options[Options::JOBS_AMOUNT];
+        }
+
+        return (int)$this->deploymentConfig->get(ConfigOptionsListConstants::CONFIG_PATH_SCD_JOBS, 0);
     }
 
     /**
