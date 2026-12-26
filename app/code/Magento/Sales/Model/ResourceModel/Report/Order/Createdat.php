@@ -11,6 +11,11 @@ namespace Magento\Sales\Model\ResourceModel\Report\Order;
 class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
 {
     /**
+     * Number of aggregated rows to insert per query
+     */
+    private const INSERT_BATCH_SIZE = 1000;
+
+    /**
      * Model initialization
      *
      * @return void
@@ -76,7 +81,7 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
             $columns = [
                 'period' => $periodExpr,
                 'store_id' => 'o.store_id',
-                'order_status' => 'o.status',
+                'order_status' => $connection->getIfNullSql('o.status', "''"),
                 'orders_count' => new \Zend_Db_Expr('COUNT(o.entity_id)'),
                 'total_qty_ordered' => new \Zend_Db_Expr(
                     'SUM(CASE WHEN COALESCE(o.base_total_canceled, 0) > 0'
@@ -198,8 +203,8 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
             $qtyCanceledExpr = $connection->getIfNullSql('qty_canceled', 0);
             $cols = [
                 'order_id' => 'order_id',
-                'total_qty_ordered' => new \Zend_Db_Expr("SUM(qty_ordered - {$qtyCanceledExpr})"),
-                'total_qty_invoiced' => new \Zend_Db_Expr('SUM(qty_invoiced)'),
+                'total_qty_ordered' => $connection->getIfNullSql("SUM(qty_ordered - {$qtyCanceledExpr})", 0),
+                'total_qty_invoiced' => $connection->getIfNullSql('SUM(qty_invoiced)', 0),
             ];
             $selectOrderItem->from(
                 $this->getTable('sales_order_item'),
@@ -228,7 +233,10 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
 
             $select->group([$periodExpr, 'o.store_id', 'o.status']);
 
-            $connection->query($select->insertFromSelect($this->getMainTable(), array_keys($columns)));
+            // INSERT ... SELECT would lock orders and their items, which can deadlock with an order being placed.
+            foreach (array_chunk($connection->fetchAll($select), self::INSERT_BATCH_SIZE) as $rows) {
+                $connection->insertArray($this->getMainTable(), array_keys($columns), $rows);
+            }
 
             // setup all columns to select SUM() except period, store_id and order_status
             foreach ($columns as $k => $v) {

@@ -114,7 +114,7 @@ class CreatedatTest extends TestCase
         $select->expects($this->exactly(1))->method('distinct')->willReturn($select);
         $select->expects($this->once())->method('join')->willReturn($select);
         $select->expects($this->any())->method('where')->willReturn($select);
-        $select->expects($this->exactly(2))->method('insertFromSelect');
+        $select->expects($this->once())->method('insertFromSelect');
         $connection = $this->createMock(AdapterInterface::class);
         $connection->expects($this->exactly(2))
             ->method('getDatePartSql')
@@ -122,7 +122,9 @@ class CreatedatTest extends TestCase
         $connection->expects($this->any())->method('select')->willReturn($select);
         $query = $this->createMock(\Zend_Db_Statement_Interface::class);
         $query->expects($this->once())->method('fetchAll')->willReturn($randomDates);
-        $connection->expects($this->exactly(3))->method('query')->willReturn($query);
+        $connection->expects($this->exactly(2))->method('query')->willReturn($query);
+        $connection->expects($this->once())->method('fetchAll')->willReturn([['period' => '2026-01-01']]);
+        $connection->expects($this->once())->method('insertArray');
         $resource = $this->createMock(ResourceConnection::class);
         $resource->expects($this->any())
             ->method('getConnection')
