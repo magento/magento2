@@ -50,6 +50,11 @@ class ConfigOptionsListConstants
     public const CONFIG_PATH_SCD_ON_DEMAND_IN_PRODUCTION = 'static_content_on_demand_in_production';
 
     /**
+     * Number of parallel jobs for static content deployment
+     */
+    public const CONFIG_PATH_SCD_JOBS = 'static_content_deploy_jobs';
+
+    /**
      * Parameter for forcing HTML minification even if file is already minified.
      */
     public const CONFIG_PATH_FORCE_HTML_MINIFICATION = 'force_html_minification';
@@ -131,7 +136,7 @@ class ConfigOptionsListConstants
 
     /**#@+
      * Array keys for database driver options configurations
-     * 
+     *
      * PHP 8.4+ deprecated PDO::MYSQL_ATTR_SSL_* constants in favor of Pdo\Mysql::ATTR_SSL_*
      * PHP 8.5+ removed the deprecated constants entirely
      * We use the new constants if available (PHP 8.4+), otherwise fall back to legacy constants

@@ -11,6 +11,7 @@ use Magento\Deploy\Strategy\DeployStrategyFactory;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\View\Deployment\Version\StorageInterface;
+use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\ObjectManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -23,11 +24,6 @@ use Psr\Log\LoggerInterface;
  */
 class DeployStaticContent
 {
-    /**
-     * Deployment config path for number of parallel jobs
-     */
-    private const CONFIG_PATH_JOBS = 'static_content_deploy_jobs';
-
     /**
      * @var DeployStrategyFactory
      */
@@ -175,7 +171,7 @@ class DeployStaticContent
             return (int)$options[Options::JOBS_AMOUNT];
         }
 
-        return (int)$this->deploymentConfig->get(self::CONFIG_PATH_JOBS, 0);
+        return (int)$this->deploymentConfig->get(ConfigOptionsListConstants::CONFIG_PATH_SCD_JOBS, 0);
     }
 
     /**
