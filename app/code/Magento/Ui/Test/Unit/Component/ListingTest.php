@@ -7,13 +7,16 @@ declare(strict_types=1);
 
 namespace Magento\Ui\Test\Unit\Component;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\View\Element\UiComponent\ContentType\AbstractContentType;
 use Magento\Framework\View\Element\UiComponent\ContentType\ContentTypeFactory;
 use Magento\Framework\View\Element\UiComponent\ContentType\Html;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
+use Magento\Framework\View\Element\UiComponent\DataProvider\DataProviderInterface;
 use Magento\Framework\View\Element\UiComponent\Processor;
 use Magento\Ui\Component\Listing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -41,12 +44,7 @@ class ListingTest extends TestCase
     {
         $this->objectManager = new ObjectManager($this);
 
-        $this->contextMock = $this->createMock(
-            ContextInterface::class,
-            [],
-            '',
-            false
-        );
+        $this->contextMock = $this->createMock(ContextInterface::class);
 
         $this->contentTypeFactory = $this->createMock(ContentTypeFactory::class);
     }
@@ -154,5 +152,61 @@ class ListingTest extends TestCase
             ]
         );
         $this->assertSame($html, $listing->render());
+    }
+
+    /**
+     * @param string $acceptType
+     * @param bool $isEnabled
+     * @param array $providerConfig
+     * @param bool $isLoaded
+     * @return void
+     */
+    #[DataProvider('getDataSourceDataProvider')]
+    public function testGetDataSourceData(
+        string $acceptType,
+        bool $isEnabled,
+        array $providerConfig,
+        bool $isLoaded
+    ): void {
+        $data = ['items' => [['entity_id' => 1]], 'totalRecords' => 1];
+        $dataProvider = $this->createMock(DataProviderInterface::class);
+        $dataProvider->method('getConfigData')->willReturn($providerConfig);
+        $dataProvider->expects($isLoaded ? $this->once() : $this->never())
+            ->method('getData')
+            ->willReturn($data);
+        $this->contextMock->method('getAcceptType')->willReturn($acceptType);
+        $this->contextMock->method('getDataProvider')->willReturn($dataProvider);
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->method('isSetFlag')->with('dev/grid/lazy_load')->willReturn($isEnabled);
+
+        /** @var Listing $listing */
+        $listing = $this->objectManager->getObject(
+            Listing::class,
+            [
+                'context' => $this->contextMock,
+                'scopeConfig' => $scopeConfig
+            ]
+        );
+
+        $this->assertSame(
+            ['data' => $isLoaded ? $data : ['items' => [], 'totalRecords' => 0]],
+            $listing->getDataSourceData()
+        );
+    }
+
+    /**
+     * @return array
+     */
+    public static function getDataSourceDataProvider(): array
+    {
+        return [
+            'page' => ['html', true, [], false],
+            'page, enabled for the listing' => ['html', true, ['lazyLoad' => true], false],
+            'page, disabled for the listing' => ['html', true, ['lazyLoad' => false], true],
+            'page, disabled globally' => ['html', false, [], true],
+            'page, disabled globally, enabled for the listing' => ['html', false, ['lazyLoad' => true], true],
+            'data request' => ['json', true, [], true],
+            'data request, enabled for the listing' => ['json', true, ['lazyLoad' => true], true],
+        ];
     }
 }
