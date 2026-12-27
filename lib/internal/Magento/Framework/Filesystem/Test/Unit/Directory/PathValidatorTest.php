@@ -5,6 +5,7 @@
  */
 namespace Magento\Framework\Filesystem\Test\Unit\Directory;
 
+use Magento\Framework\Exception\ValidatorException;
 use Magento\Framework\Filesystem\Directory\PathValidator;
 use Magento\Framework\Filesystem\Driver\File;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -76,6 +77,59 @@ class PathValidatorTest extends TestCase
             ['/directory/path/', '/directory/path/', '/', false, '/://'],
             ['/directory/path/', '/var/.regenerate', null, false, ''],
             ['/directory/path/', '/var/image - 1.jpg', null, false, ''],
+        ];
+    }
+
+    /**
+     * Ensures paths matching a sibling directory with the same prefix are rejected.
+     *
+     * @param string $directoryPath
+     * @param string $path
+     * @param string $resolvedPath
+     * @param bool $absolutePath
+     * @return void
+     */
+    #[DataProvider('siblingPrefixDataProvider')]
+    public function testValidateThrowsExceptionOnSiblingDirectoryPrefix(
+        string $directoryPath,
+        string $path,
+        string $resolvedPath,
+        bool $absolutePath
+    ): void {
+        $this->driver->expects($this->exactly(2))
+            ->method('getRealPathSafety')
+            ->willReturnMap(
+                [
+                    [$directoryPath, rtrim($directoryPath, DIRECTORY_SEPARATOR)],
+                    [
+                        $absolutePath ? $path : null,
+                        $resolvedPath,
+                    ],
+                ]
+            );
+
+        $this->expectException(ValidatorException::class);
+        $this->pathValidator->validate($directoryPath, $path, null, $absolutePath);
+    }
+
+    /**
+     * @return array
+     */
+    public static function siblingPrefixDataProvider(): array
+    {
+        return [
+            [
+                '/directory/path/',
+                '../path_sibling/file.txt',
+                '/directory/path_sibling/file.txt',
+                false,
+            ],
+            [
+                '/directory/path/',
+                '/directory/path_sibling/file.txt',
+                '/directory/path_sibling/file.txt',
+                true,
+            ],
         ];
     }
 }
