@@ -33,4 +33,8 @@
             </argument>
         </arguments>
     </type>
+    <type name="Magento\Customer\Model\AccountManagement">
+        <plugin name="merge_guest_order_on_account_activate"
+                type="Magento\CustomerGraphQl\Plugin\Model\MergeGuestOrderOnActivate" />
+    </type>
 </config>
