@@ -2202,7 +2202,7 @@ class Mysql extends \Zend_Db_Adapter_Pdo_Mysql implements AdapterInterface, Rese
 
         if (is_array($row)) { // Array of column-value pairs
             $cols = array_keys($row);
-            foreach ($data as $row) {
+            foreach ($this->sortRowsByPrimaryKey($table, $data) as $row) {
                 if (array_diff($cols, array_keys($row))) {
                     throw new \Zend_Db_Exception('Invalid data for insert');
                 }
@@ -2256,6 +2256,40 @@ class Mysql extends \Zend_Db_Adapter_Pdo_Mysql implements AdapterInterface, Rese
         $result = $stmt->rowCount();
 
         return $result;
+    }
+
+    /**
+     * Put rows in the order of the primary key, so that all processes lock the same rows in the same order
+     *
+     * InnoDB locks the rows of a statement one after another. Two processes that write the same rows in a different
+     * order wait for each other, which is a deadlock. Rows without a key keep their order, because it decides which
+     * ids they get.
+     *
+     * @param string $table
+     * @param array[] $rows
+     * @return array[]
+     */
+    private function sortRowsByPrimaryKey($table, array $rows): array
+    {
+        if (count($rows) < 2) {
+            return $rows;
+        }
+        $key = $this->getIndexList($table)['PRIMARY']['COLUMNS_LIST'] ?? [];
+        if (!$key || array_diff($key, array_keys(reset($rows)))) {
+            return $rows;
+        }
+        $order = [];
+        foreach ($rows as $position => $row) {
+            foreach ($key as $column) {
+                if (!is_numeric($row[$column])) {
+                    return $rows;
+                }
+                $order[$position][] = $row[$column] + 0;
+            }
+        }
+        // The sort is stable: of two rows with the same key the last one still wins.
+        uasort($order, static fn (array $first, array $second): int => $first <=> $second);
+        return array_replace($order, $rows);
     }
 
     /**

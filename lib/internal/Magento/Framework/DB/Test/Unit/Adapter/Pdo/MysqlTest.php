@@ -1153,4 +1153,50 @@ class MysqlTest extends TestCase
         $adapter->__destruct();
         $this->assertEquals(0, $adapter->getTransactionLevel());
     }
+
+    /**
+     * Rows go to the database in the order of the primary key if it is made of numbers, otherwise as they are
+     *
+     * @param array $key
+     * @param array $rows
+     * @param array $expected
+     */
+    #[DataProvider('rowsOfUpsertDataProvider')]
+    public function testInsertOnDuplicateOrdersRowsByPrimaryKey(array $key, array $rows, array $expected): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock(['query', 'getIndexList']);
+        $indexes = ['UNQ' => ['COLUMNS_LIST' => ['store_id']]];
+        if ($key) {
+            $indexes['PRIMARY'] = ['COLUMNS_LIST' => $key];
+        }
+        $adapter->method('getIndexList')->with('some_table')->willReturn($indexes);
+        $adapter->expects($this->once())
+            ->method('query')
+            ->with($this->anything(), array_merge(...array_map('array_values', $expected)))
+            ->willReturn($this->createMock(\Zend_Db_Statement_Pdo::class));
+
+        $adapter->insertOnDuplicate('some_table', $rows, ['qty']);
+    }
+
+    /**
+     * @return array
+     */
+    public static function rowsOfUpsertDataProvider(): array
+    {
+        $first = ['product_id' => '9', 'store_id' => 1, 'qty' => 'a'];
+        $second = ['product_id' => '10', 'store_id' => 0, 'qty' => 'b'];
+        $third = ['product_id' => '10', 'store_id' => 1, 'qty' => 'c'];
+        $unordered = [$third, $first, $second];
+        return [
+            'numbers' => [['product_id', 'store_id'], $unordered, [$first, $second, $third]],
+            'the last of two rows with the same key stays the last' => [
+                ['product_id'],
+                [$third, $second, $first],
+                [$first, $third, $second],
+            ],
+            'the key has a text' => [['product_id', 'qty'], $unordered, $unordered],
+            'the rows have no key, they get new ids' => [['id'], $unordered, $unordered],
+            'the table has no key' => [[], $unordered, $unordered],
+        ];
+    }
 }
