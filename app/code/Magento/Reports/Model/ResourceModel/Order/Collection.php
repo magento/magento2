@@ -298,7 +298,7 @@ class Collection extends \Magento\Sales\Model\ResourceModel\Order\Collection
             $this->_getConditionSql('main_table.period', $this->getDateRange($range, $customStart, $customEnd))
         );
 
-        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED);
+        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED, false);
 
         if (empty($statuses)) {
             $statuses = [0];
@@ -581,7 +581,7 @@ class Collection extends \Magento\Sales\Model\ResourceModel\Order\Collection
             ]
         );
 
-        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED);
+        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED, false);
 
         if (empty($statuses)) {
             $statuses = [0];
@@ -600,7 +600,7 @@ class Collection extends \Magento\Sales\Model\ResourceModel\Order\Collection
      */
     public function calculateSales($isFilter = 0)
     {
-        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED);
+        $statuses = $this->_orderConfig->getStateStatuses(\Magento\Sales\Model\Order::STATE_CANCELED, false);
 
         if (empty($statuses)) {
             $statuses = [0];

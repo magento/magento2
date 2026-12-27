@@ -12,6 +12,7 @@ use Magento\MediaContentApi\Api\Data\ContentIdentityInterface;
 use Magento\MediaContentApi\Api\Data\ContentAssetLinkInterface;
 use Magento\MediaContentApi\Api\GetAssetIdsByContentIdentityInterface;
 use Magento\MediaContentApi\Api\GetContentByAssetIdsInterface;
+use Magento\MediaContentApi\Api\DeleteContentAssetLinksByAssetIdsInterface;
 use Magento\MediaContentApi\Api\DeleteContentAssetLinksInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -100,5 +101,30 @@ class SaveDeleteContentAssetLinksTest extends TestCase
 
         $this->assertEmpty($this->getContentByAssetIds->execute($assetIds));
         $this->assertEmpty($this->getAssetIdsByContentIdentity->execute($contentIdentity));
+    }
+
+    /**
+     * Links of all given assets are deleted, not only of the first one
+     */
+    public function testDeleteLinksOfSeveralAssets(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $contentIdentity = $objectManager->create(
+            ContentIdentityInterface::class,
+            ['entityType' => 'catalog_product', 'entityId' => 43, 'field' => 'description']
+        );
+        $links = [];
+        foreach ([156, 178, 190] as $assetId) {
+            $links[] = $objectManager->create(
+                ContentAssetLinkInterface::class,
+                ['assetId' => $assetId, 'contentIdentity' => $contentIdentity]
+            );
+        }
+        $this->saveContentAssetLinks->execute($links);
+
+        $objectManager->get(DeleteContentAssetLinksByAssetIdsInterface::class)->execute([156, 178]);
+
+        $this->assertEquals([190], $this->getAssetIdsByContentIdentity->execute($contentIdentity));
+        $this->deleteContentAssetLinks->execute($links);
     }
 }
