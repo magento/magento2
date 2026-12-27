@@ -414,6 +414,25 @@ class EncryptorTest extends TestCase
     }
 
     /**
+     * Hashing without a configured encryption key must fail with a clear message.
+     *
+     * @return void
+     */
+    public function testHashWithEmptyKey(): void
+    {
+        $deploymentConfigMock = $this->createMock(DeploymentConfig::class);
+        $deploymentConfigMock->expects($this->any())
+            ->method('get')
+            ->with(Encryptor::PARAM_CRYPT_KEY)
+            ->willReturn('');
+        $encryptor = new Encryptor($this->randomGeneratorMock, $deploymentConfigMock, $this->keyValidatorMock);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('No encryption key available');
+        $encryptor->hash('data');
+    }
+
+    /**
      * Test hashing working as promised.
      *
      * @return void
