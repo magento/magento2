@@ -235,7 +235,7 @@ class Createdat extends \Magento\Sales\Model\ResourceModel\Report\AbstractReport
 
             // INSERT ... SELECT would lock orders and their items, which can deadlock with an order being placed.
             foreach (array_chunk($connection->fetchAll($select), self::INSERT_BATCH_SIZE) as $rows) {
-                $connection->insertArray($this->getMainTable(), array_keys($columns), $rows);
+                $connection->insertOnDuplicate($this->getMainTable(), $rows, array_keys($columns));
             }
 
             // setup all columns to select SUM() except period, store_id and order_status

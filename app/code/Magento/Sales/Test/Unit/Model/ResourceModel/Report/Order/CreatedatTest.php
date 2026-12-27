@@ -124,7 +124,7 @@ class CreatedatTest extends TestCase
         $query->expects($this->once())->method('fetchAll')->willReturn($randomDates);
         $connection->expects($this->exactly(2))->method('query')->willReturn($query);
         $connection->expects($this->once())->method('fetchAll')->willReturn([['period' => '2026-01-01']]);
-        $connection->expects($this->once())->method('insertArray');
+        $connection->expects($this->once())->method('insertOnDuplicate');
         $resource = $this->createMock(ResourceConnection::class);
         $resource->expects($this->any())
             ->method('getConnection')
