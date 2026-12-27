@@ -20,7 +20,7 @@ define([
         defaults: {
             bodyTmpl: 'ui/grid/cells/actions',
             sortable: false,
-            draggable: false,
+            draggable: true,
             actions: [],
             rows: [],
             rowsProvider: '${ $.parentName }',
