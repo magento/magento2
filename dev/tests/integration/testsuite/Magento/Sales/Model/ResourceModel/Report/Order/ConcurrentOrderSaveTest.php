@@ -5,15 +5,13 @@
  */
 declare(strict_types=1);
 
-namespace Magento\Sales\Test\Integration\Report\Order;
+namespace Magento\Sales\Model\ResourceModel\Report\Order;
 
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\ResourceConnection\ConnectionFactory;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Sales\Model\Order;
-use Magento\Sales\Model\ResourceModel\Report\Order\Createdat;
-use Magento\Sales\Model\ResourceModel\Report\Order\Updatedat;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
