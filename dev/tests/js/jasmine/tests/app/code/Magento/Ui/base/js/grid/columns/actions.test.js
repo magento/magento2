@@ -39,6 +39,23 @@ define([
             expect(model.addAction('delete', action)).toBe(model);
         });
 
+        it('Check that actions column is draggable by default', function () {
+            expect(model.draggable).toBe(true);
+        });
+
+        it('Check that draggable can still be disabled by config', function () {
+            var fixedModel = new Actions({
+                index: 'actions',
+                name: 'listing_action_fixed',
+                indexField: 'id',
+                dataScope: '',
+                draggable: false,
+                rows: []
+            });
+
+            expect(fixedModel.draggable).toBe(false);
+        });
+
         it('Check getAction function', function () {
             var someAction = _.clone(action);
 
