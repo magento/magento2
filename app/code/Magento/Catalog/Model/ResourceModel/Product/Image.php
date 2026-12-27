@@ -86,7 +86,7 @@ class Image
     public function getUsedProductImages(): \Generator
     {
         $batchSelectIterator = $this->batchQueryGenerator->generate(
-            'value_id',
+            'value',
             $this->getUsedImagesSelect(),
             $this->batchSize,
             \Magento\Framework\DB\Query\BatchIteratorInterface::NON_UNIQUE_FIELD_ITERATOR
@@ -125,7 +125,7 @@ class Image
     {
         $select = $this->getUsedImagesSelect()
             ->reset('columns')
-            ->reset('distinct')
+            ->reset('group')
             ->columns(
                 new \Zend_Db_Expr('count(distinct value)')
             );
@@ -160,7 +160,7 @@ class Image
         $linkField = $productMetadata->getLinkField();
         $identifierField = $productMetadata->getIdentifierField();
 
-        $select = $this->connection->select()->distinct()
+        $select = $this->connection->select()
             ->from(
                 ['images' => $this->resourceConnection->getTableName(Gallery::GALLERY_TABLE)],
                 'value as filepath'
@@ -175,11 +175,11 @@ class Image
             )->joinInner(
                 ['websites' => $this->resourceConnection->getTableName('catalog_product_website')],
                 "products.$identifierField = websites.product_id",
-                ['GROUP_CONCAT(websites.website_id SEPARATOR \',\') AS website_ids']
+                ['GROUP_CONCAT(DISTINCT websites.website_id SEPARATOR \',\') AS website_ids']
             )->where(
                 'images.disabled = 0 AND image_value.disabled = 0'
             )->group(
-                'websites.product_id'
+                'images.value'
             );
 
         return $select;

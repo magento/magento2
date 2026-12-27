@@ -96,9 +96,6 @@ class ImageTest extends TestCase
     {
         $selectMock = $this->createMock(Select::class);
         $selectMock->expects($this->once())
-            ->method('distinct')
-            ->willReturnSelf();
-        $selectMock->expects($this->once())
             ->method('from')
             ->with(['images' => Gallery::GALLERY_TABLE], 'value as filepath')
             ->willReturnSelf();
@@ -111,6 +108,7 @@ class ImageTest extends TestCase
             ->willReturnSelf();
         $selectMock->expects($this->once())
             ->method('group')
+            ->with('images.value')
             ->willReturnSelf();
 
         return $selectMock;
@@ -168,7 +166,7 @@ class ImageTest extends TestCase
                 function ($arg) use ($selectMock) {
                     if ($arg == 'columns') {
                         return $selectMock;
-                    } elseif ($arg == 'distinct') {
+                    } elseif ($arg == 'group') {
                         return $selectMock;
                     }
                 }
@@ -250,7 +248,7 @@ class ImageTest extends TestCase
         $this->generatorMock->expects($this->once())
             ->method('generate')
             ->with(
-                'value_id',
+                'value',
                 $selectMock,
                 $batchSize,
                 BatchIteratorInterface::NON_UNIQUE_FIELD_ITERATOR
