@@ -54,9 +54,11 @@ class PathValidator implements PathValidatorInterface
             $actualPath = $this->driver->getRealPathSafety($path);
         }
 
+        $directoryPrefix = rtrim($realDirectoryPath, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         if (preg_match('/(?:^-|\s-\S|[\t\r\n\f])/', $path)
             || (
-                mb_strpos($actualPath, $realDirectoryPath) !== 0
+                $actualPath !== $realDirectoryPath
+                && mb_strpos($actualPath, $directoryPrefix) !== 0
                 && rtrim($path, DIRECTORY_SEPARATOR) !== $realDirectoryPath
             )
         ) {
