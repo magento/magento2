@@ -12,6 +12,7 @@ use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Eav\Model\Entity\Attribute\Backend\AbstractBackend;
 use Magento\Eav\Model\ResourceModel\ReadHandler;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Select;
 use Magento\Framework\EntityManager\EntityMetadataInterface;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -97,7 +98,9 @@ class ReadHandlerTest extends TestCase
         $entityData = ['linkField' => 'theLinkField'];
         $this->metadataMock->method('getEavEntityType')
             ->willReturn($eavEntityType);
-        $connectionMock = $this->createMock(AdapterInterface::class);
+        $connectionMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $selectMock = $this->createMock(Select::class);
         $selectMock->method('from')
             ->willReturnSelf();
@@ -160,7 +163,9 @@ class ReadHandlerTest extends TestCase
         $entityData = ['linkField' => 'theLinkField'];
         $this->metadataMock->method('getEavEntityType')
             ->willReturn($eavEntityType);
-        $connectionMock = $this->createMock(AdapterInterface::class);
+        $connectionMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $selectMock = $this->createMock(Select::class);
         $selectMock->method('from')
             ->willReturnSelf();

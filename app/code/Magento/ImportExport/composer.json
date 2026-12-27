@@ -8,6 +8,7 @@
         "php": "~8.3.0||~8.4.0||~8.5.0",
         "ext-ctype": "*",
         "magento/framework": "*",
+        "magento/framework-message-queue": "*",
         "magento/module-backend": "*",
         "magento/module-catalog": "*",
         "magento/module-eav": "*",

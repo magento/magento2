@@ -16,8 +16,8 @@ use Magento\Framework\DB\Adapter\AdapterInterface;
  */
 class TemporaryTableService
 {
-    public const INDEX_METHOD_HASH = 'HASH';
-    public const DB_ENGINE_INNODB = 'INNODB';
+    const INDEX_METHOD_HASH = 'HASH';
+    const DB_ENGINE_INNODB = 'INNODB';
 
     /**
      * @var string[]

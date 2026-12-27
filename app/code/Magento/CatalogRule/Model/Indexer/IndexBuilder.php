@@ -407,6 +407,8 @@ class IndexBuilder
         foreach ($activeRules as $rule) {
             $rule->setProductsFilter($ids);
             $this->reindexRuleProduct->execute($rule, $this->batchCount);
+            // reset products filter to avoid accumulation of product ids in the rule object to free memory
+            $rule->setProductsFilter([]);
         }
 
         // batch products together, using configurable batch size parameter
@@ -545,7 +547,10 @@ class IndexBuilder
         $sql->from(
             $tableName,
             new Expression(
-                sprintf('COUNT(*) / (SELECT COUNT(*) FROM `%s`) as count', $tableName)
+                sprintf(
+                    'COUNT(*) * 1.0 / NULLIF((SELECT COUNT(*) FROM %s), 0) as count',
+                    $this->connection->quoteIdentifier($tableName)
+                )
             )
         );
         $sql->where('product_id IN (?)', $productIds);

@@ -203,8 +203,18 @@ class PriceTest extends TestCase
             ->method('insertFromSelect')
             ->with(
                 $select,
-                $this->isType('string'),
-                $this->isType('array'),
+                'catalog_product_index_price_bundle_sel_temp',
+                [
+                    'entity_id',
+                    'customer_group_id',
+                    'website_id',
+                    'option_id',
+                    'selection_id',
+                    'group_type',
+                    'is_required',
+                    'price',
+                    'tier_price',
+                ],
                 AdapterInterface::INSERT_ON_DUPLICATE
             )
             ->willReturn($insertSql);

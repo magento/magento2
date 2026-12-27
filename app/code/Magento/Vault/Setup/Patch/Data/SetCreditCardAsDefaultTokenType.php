@@ -8,11 +8,13 @@ namespace Magento\Vault\Setup\Patch\Data;
 
 use Magento\Vault\Api\Data\PaymentTokenInterface;
 use Magento\Vault\Model\CreditCardTokenFactory;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\Framework\Setup\Patch\PatchVersionInterface;
 
 /**
- * Sets credit card as the default vault payment token type for rows upgraded from Vault < 2.0.1.
+ * Class SetCreditCardAsDefaultTokenType
+ * @package Magento\Vault\Setup\Patch
  */
 class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersionInterface
 {
@@ -22,6 +24,7 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
     private $moduleDataSetup;
 
     /**
+     * SetCreditCardAsDefaultTokenType constructor.
      * @param \Magento\Framework\Setup\ModuleDataSetupInterface $moduleDataSetup
      */
     public function __construct(
@@ -31,7 +34,7 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
     }
 
     /**
-     * @inheritdoc
+     * {@inheritdoc}
      */
     public function apply()
     {
@@ -39,9 +42,6 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
 
         // data update for Vault module < 2.0.1
         // update sets credit card as default token type
-        // (ANSI_QUOTES-off syntax); Postgres double quotes always mean an identifier, so
-        // this rendered as a zero-length identifier reference instead of comparing
-        // against an empty string. Single-quoted is valid on both.
         $this->moduleDataSetup->getConnection()->update(
             $this->moduleDataSetup->getTable('vault_payment_token'),
             [
@@ -51,11 +51,10 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
         );
 
         $this->moduleDataSetup->getConnection()->endSetup();
-        return $this;
     }
 
     /**
-     * @inheritdoc
+     * {@inheritdoc}
      */
     public static function getDependencies()
     {
@@ -63,7 +62,7 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
     }
 
     /**
-     * @inheritdoc
+     * {@inheritdoc}
      */
     public static function getVersion()
     {
@@ -71,7 +70,7 @@ class SetCreditCardAsDefaultTokenType implements DataPatchInterface, PatchVersio
     }
 
     /**
-     * @inheritdoc
+     * {@inheritdoc}
      */
     public function getAliases()
     {

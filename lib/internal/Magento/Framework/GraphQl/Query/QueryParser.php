@@ -12,11 +12,12 @@ use GraphQL\Language\Parser;
 use GraphQL\Language\Source;
 use Magento\Framework\App\State\ReloadProcessorInterface;
 use Magento\Framework\GraphQl\Exception\GraphQlInputException;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 
 /**
  * Wrapper for GraphQl query parser. It parses query string into a `GraphQL\Language\AST\DocumentNode`
  */
-class QueryParser implements ReloadProcessorInterface
+class QueryParser implements ReloadProcessorInterface, ResetAfterRequestInterface
 {
     private const DEFAULT_MAX_NESTING_DEPTH = 200;
 
@@ -138,6 +139,14 @@ class QueryParser implements ReloadProcessorInterface
      * @inheritDoc
      */
     public function reloadState(): void
+    {
+        $this->_resetState();
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function _resetState(): void
     {
         $this->parsedQueries = [];
     }

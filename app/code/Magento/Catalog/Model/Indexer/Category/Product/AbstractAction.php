@@ -639,7 +639,6 @@ abstract class AbstractAction implements ResetAfterRequestInterface
             [
                 'category_id' => 'cc.entity_id',
                 'product_id' => 'ccp.product_id',
-                // MySQL (one ccp2 row per group here) and required by Postgres.
                 'position' => new \Zend_Db_Expr(
                     $this->connection->getIfNullSql('MAX(ccp2.position)', 'MIN(ccp.position) + 10000')
                 ),
@@ -880,7 +879,6 @@ abstract class AbstractAction implements ResetAfterRequestInterface
                 [
                     'category_id' => new \Zend_Db_Expr($store->getRootCategoryId()),
                     'product_id' => 'cp.entity_id',
-                    // MySQL-tolerated condition).
                     'position' => new \Zend_Db_Expr(
                         $this->connection->getCheckSql('COUNT(ccp.product_id) > 0', 'MIN(ccp.position)', '10000')
                     ),

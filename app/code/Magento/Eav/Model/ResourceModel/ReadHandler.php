@@ -153,9 +153,6 @@ class ReadHandler implements AttributeInterface
         if (count($attributeTables)) {
             $identifiers = null;
             foreach ($attributeTables as $attributeTable => $attributeIds) {
-                // Same fix as the other two EAV union-cast sites (see
-                // union-cast-eav-abstract-collection.patch and
-                // Catalog\Model\ResourceModel\Collection\AbstractCollection's override).
                 $select = $connection->select()
                     ->from(
                         ['t' => $attributeTable],

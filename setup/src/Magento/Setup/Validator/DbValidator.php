@@ -74,8 +74,7 @@ class DbValidator
      * @param string $dbPass
      * @return bool
      * @throws \Magento\Setup\Exception
-     * @deprecated Use checkDatabaseConnectionWithDriverOptions() to pass PDO driver options.
-     * @see checkDatabaseConnectionWithDriverOptions()
+     * @deprecated
      */
     public function checkDatabaseConnection($dbName, $dbHost, $dbUser, $dbPass = '')
     {
@@ -90,7 +89,6 @@ class DbValidator
      * @param string $dbUser
      * @param string $dbPass
      * @param array $driverOptions
-     * @param string|null $engine Database engine (mysql, postgresql)
      * @return bool
      * @throws \Magento\Setup\Exception
      */
@@ -99,47 +97,78 @@ class DbValidator
         $dbHost,
         $dbUser,
         $dbPass = '',
-        $driverOptions = [],
-        $engine = null
+        $driverOptions = []
     ) {
         // establish connection to information_schema view to retrieve information about user and table privileges
-        $connectionConfig = [
-            ConfigOptionsListConstants::KEY_NAME => 'information_schema',
-            ConfigOptionsListConstants::KEY_HOST => $dbHost,
-            ConfigOptionsListConstants::KEY_USER => $dbUser,
-            ConfigOptionsListConstants::KEY_PASSWORD => $dbPass,
-            ConfigOptionsListConstants::KEY_ACTIVE => true,
-            ConfigOptionsListConstants::KEY_DRIVER_OPTIONS => $driverOptions,
-        ];
-        if ($engine !== null && $engine !== '') {
-            $connectionConfig[ConfigOptionsListConstants::KEY_ENGINE] = $engine;
-        }
-        $connection = $this->connectionFactory->create($connectionConfig);
+        $connection = $this->connectionFactory->create(
+            [
+                ConfigOptionsListConstants::KEY_NAME => 'information_schema',
+                ConfigOptionsListConstants::KEY_HOST => $dbHost,
+                ConfigOptionsListConstants::KEY_USER => $dbUser,
+                ConfigOptionsListConstants::KEY_PASSWORD => $dbPass,
+                ConfigOptionsListConstants::KEY_ACTIVE => true,
+                ConfigOptionsListConstants::KEY_DRIVER_OPTIONS => $driverOptions,
+            ]
+        );
 
         if (!$connection) {
             throw new \Magento\Setup\Exception('Database connection failure.');
         }
 
-        $this->assertSupportedMysqlVersion((string) $connection->fetchOne('SELECT version()'));
+        $mysqlVersion = $connection->fetchOne('SELECT version()');
+        if ($mysqlVersion) {
+            if (preg_match('/^([0-9\.]+)/', $mysqlVersion, $matches)) {
+                if (isset($matches[1]) && !empty($matches[1])) {
+                    if (version_compare($matches[1], Installer::MYSQL_VERSION_REQUIRED) < 0) {
+                        throw new \Magento\Setup\Exception(
+                            'Sorry, but we support MySQL version ' . Installer::MYSQL_VERSION_REQUIRED . ' or later.'
+                        );
+                    }
+                }
+            }
+        }
 
         return $this->checkDatabaseName($connection, $dbName) && $this->checkDatabasePrivileges($connection, $dbName);
     }
 
     /**
-     * Reject MySQL servers older than Magento's minimum version.
+     * Checks that a database served by a module's own adapter can be reached
      *
+     * The version and privilege checks of the other methods read MySQL system tables, so they do not apply here.
+     *
+     * @param string $engine Name given to \Magento\Framework\Setup\ConnectionAdapterRegistrar
+     * @param string $dbName
+     * @param string $dbHost
+     * @param string $dbUser
+     * @param string $dbPass
+     * @param array $driverOptions
+     * @return bool
      * @throws \Magento\Setup\Exception
      */
-    private function assertSupportedMysqlVersion(string $mysqlVersion): void
-    {
-        if ($mysqlVersion === '' || !preg_match('/^([0-9\.]+)/', $mysqlVersion, $matches)) {
-            return;
+    public function checkRegisteredEngineConnection(
+        $engine,
+        $dbName,
+        $dbHost,
+        $dbUser,
+        $dbPass = '',
+        $driverOptions = []
+    ) {
+        try {
+            $this->connectionFactory->create(
+                [
+                    ConfigOptionsListConstants::KEY_NAME => $dbName,
+                    ConfigOptionsListConstants::KEY_HOST => $dbHost,
+                    ConfigOptionsListConstants::KEY_USER => $dbUser,
+                    ConfigOptionsListConstants::KEY_PASSWORD => $dbPass,
+                    ConfigOptionsListConstants::KEY_ACTIVE => true,
+                    ConfigOptionsListConstants::KEY_DRIVER_OPTIONS => $driverOptions,
+                    ConfigOptionsListConstants::KEY_ENGINE => $engine,
+                ]
+            )->fetchOne('SELECT 1');
+        } catch (\Exception $e) {
+            throw new \Magento\Setup\Exception('Database connection failure: ' . $e->getMessage(), 0, $e);
         }
-        if (version_compare($matches[1], Installer::MYSQL_VERSION_REQUIRED) < 0) {
-            throw new \Magento\Setup\Exception(
-                'Sorry, but we support MySQL version ' . Installer::MYSQL_VERSION_REQUIRED . ' or later.'
-            );
-        }
+        return true;
     }
 
     /**

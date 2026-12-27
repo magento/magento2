@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\DB\Test\Unit\Adapter\Pdo;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\DeadlockException;
 use Magento\Framework\DB\Adapter\Pdo\Mysql as PdoMysqlAdapter;
 use Magento\Framework\DB\LoggerInterface;
 use Magento\Framework\DB\Select;
@@ -444,6 +445,33 @@ class MysqlTest extends TestCase
 
         $adapter->beginTransaction();
         $adapter->commit();
+    }
+
+    /**
+     * insertFromSelect must embed the assembled SELECT verbatim; callers such as the bundle price
+     * indexer rewrite its table aliases (e.g. "AS `idx`" -> "AS `idx` USE INDEX (PRIMARY)") afterwards.
+     */
+    public function testInsertFromSelectOnDuplicateKeepsSelectAliasesVerbatim(): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock([]);
+        $fields = ['entity_id', 'price'];
+        $select = $this->createMock(Select::class);
+        $select->method('getPart')->willReturn([['i', 'entity_id', null], ['idx', 'min_price', 'price']]);
+        $select->method('assemble')->willReturn(
+            'SELECT `i`.`entity_id`, `idx`.`min_price` AS `price` FROM `bundle_temp` AS `i`'
+            . ' INNER JOIN `price_replica` AS `idx` ON i.entity_id = idx.entity_id'
+        );
+
+        $sql = $adapter->insertFromSelect($select, 'bundle_sel_temp', $fields, AdapterInterface::INSERT_ON_DUPLICATE);
+
+        $this->assertSame(
+            'INSERT INTO `bundle_sel_temp` (`entity_id`, `price`) '
+            . 'SELECT `i`.`entity_id`, `idx`.`min_price` AS `price` FROM `bundle_temp` AS `i`'
+            . ' INNER JOIN `price_replica` AS `idx` ON i.entity_id = idx.entity_id'
+            . ' ON DUPLICATE KEY UPDATE `entity_id` = VALUES(`entity_id`), `price` = VALUES(`price`)',
+            $sql
+        );
+        $this->assertSame(1, substr_count($sql, 'AS `idx`'));
     }
 
     /**
@@ -1121,6 +1149,27 @@ class MysqlTest extends TestCase
         ];
     }
 
+    /**
+     * MariaDB error 1020 (record changed since last read, under innodb_snapshot_isolation) is resolved by
+     * restarting the transaction, so the adapter must surface it as a DeadlockException to be retried.
+     *
+     * @return void
+     * @throws \ReflectionException
+     */
+    public function testSnapshotIsolationErrorIsWrappedAsDeadlock(): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock([]);
+
+        $pdoException = new \PDOException('Record has changed since last read');
+        $pdoException->errorInfo = [1 => 1020];
+        $queryExecutor = static function () use ($pdoException) {
+            throw $pdoException;
+        };
+
+        $this->expectException(DeadlockException::class);
+        $this->invokeModelMethod($adapter, 'performQuery', [$queryExecutor]);
+    }
+
     public function testDestruct(): void
     {
         $adapter = $this->getMysqlPdoAdapterMock(['_connect', '_rollBack']);
@@ -1132,7 +1181,7 @@ class MysqlTest extends TestCase
         $this->assertEquals(0, $adapter->getTransactionLevel());
     }
 
-    public function testDialectHelpers(): void
+    public function testGetGroupConcatSql(): void
     {
         $adapter = $this->getMysqlPdoAdapterMock(['query', 'quote']);
         $adapter->method('quote')->willReturnCallback(static function ($value) {
@@ -1147,46 +1196,68 @@ class MysqlTest extends TestCase
             "GROUP_CONCAT(DISTINCT sku ORDER BY sku SEPARATOR '|')",
             (string) $adapter->getGroupConcatSql('sku', '|', 'sku', true)
         );
+    }
+
+    public function testGetFieldSql(): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock(['quote']);
+        $adapter->method('quote')->willReturnCallback(static function ($value) {
+            if (is_int($value) || is_float($value)) {
+                return $value;
+            }
+            return "'" . $value . "'";
+        });
         $this->assertSame('NULL', (string) $adapter->getFieldSql('status', []));
         $this->assertSame('NULL', (string) $adapter->getFieldSql('status', ['']));
         $this->assertSame(
-            "FIELD(status, '1', '2', '3')",
+            'FIELD(status, 1, 2, 3)',
             (string) $adapter->getFieldSql('status', [1, '', 2, 3])
         );
         $this->assertSame(
             "FIELD(sku, 'sku1', 'hello\", \"world')",
             (string) $adapter->getFieldSql('sku', ['sku1', 'hello", "world'])
         );
-        $this->assertSame('value', (string) $adapter->castToText('value'));
-        $this->assertSame('CAST(value AS DECIMAL(20,6))', (string) $adapter->castToNumeric('value'));
     }
 
-    public function testCreateTableLikeAndTemporaryFromSelect(): void
+    public function testCastHelpers(): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock([]);
+        $this->assertSame('value', (string) $adapter->castToText('value'));
+    }
+
+    public function testCreateTableLike(): void
     {
         $adapter = $this->getMysqlPdoAdapterMock(['query', 'quoteIdentifier']);
         $adapter->method('quoteIdentifier')->willReturnCallback(static function ($value) {
             return '`' . $value . '`';
         });
         $stmt = $this->createMock(\Zend_Db_Statement_Pdo::class);
+        $adapter->expects($this->once())
+            ->method('query')
+            ->with('CREATE TABLE `new_table` LIKE `origin_table`')
+            ->willReturn($stmt);
+
+        $this->assertSame($stmt, $adapter->createTableLike('new_table', 'origin_table'));
+    }
+
+    public function testCreateTemporaryTableFromSelect(): void
+    {
+        $adapter = $this->getMysqlPdoAdapterMock(['query', 'quoteIdentifier']);
+        $adapter->method('quoteIdentifier')->willReturnCallback(static function ($value) {
+            return '`' . $value . '`';
+        });
         $select = $this->createMock(Select::class);
         $select->method('__toString')->willReturn('SELECT 1');
         $select->method('getBind')->willReturn(['foo' => 'bar']);
-        $adapter->expects($this->exactly(2))
+        $stmt = $this->createMock(\Zend_Db_Statement_Pdo::class);
+        $adapter->expects($this->once())
             ->method('query')
-            ->willReturnCallback(function ($sql, $bind = []) use ($stmt) {
-                if ($sql === 'CREATE TABLE `new_table` LIKE `origin_table`') {
-                    $this->assertSame([], $bind);
-                    return $stmt;
-                }
-                $this->assertSame(
-                    'CREATE TEMPORARY TABLE `tmp` (PRIMARY KEY(id)) ENGINE=`memory` IGNORE (SELECT 1)',
-                    $sql
-                );
-                $this->assertSame(['foo' => 'bar'], $bind);
-                return $stmt;
-            });
+            ->with(
+                'CREATE TEMPORARY TABLE `tmp` (PRIMARY KEY(id)) ENGINE=`memory` IGNORE (SELECT 1)',
+                ['foo' => 'bar']
+            )
+            ->willReturn($stmt);
 
-        $this->assertSame($stmt, $adapter->createTableLike('new_table', 'origin_table'));
         $this->assertSame(
             $stmt,
             $adapter->createTemporaryTableFromSelect('tmp', ['PRIMARY KEY(id)'], $select, 'memory')

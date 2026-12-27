@@ -2,6 +2,7 @@
 /**
  * Copyright 2026 Adobe
  * All Rights Reserved.
+ * See COPYING.txt for license details.
  */
 declare(strict_types=1);
 
@@ -22,6 +23,7 @@ class SessionIDColumnCleanUpTest extends TestCase
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
         $select->expects($this->exactly(2))->method('limit')->with(1000)->willReturnSelf();
+        $select->expects($this->exactly(2))->method('forUpdate')->with(true)->willReturnSelf();
 
         $connection = $this->createMock(AdapterInterface::class);
         $connection->method('select')->willReturn($select);

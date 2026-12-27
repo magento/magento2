@@ -227,9 +227,6 @@ class AbstractCollection extends \Magento\Eav\Model\Entity\Collection\AbstractCo
         $storeId = $this->getStoreId();
         if ($storeId) {
             $connection = $this->getConnection();
-            // (union-cast-eav-abstract-collection.patch) this override replaces - that
-            // patch only touched the parent method, missing this store-fallback
-            // override entirely since it never calls parent in the $storeId branch.
             $valueExpr = $connection->getCheckSql(
                 't_s.value_id IS NULL',
                 $connection->castToText('t_d.value'),

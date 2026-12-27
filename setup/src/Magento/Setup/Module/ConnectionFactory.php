@@ -7,6 +7,7 @@
 namespace Magento\Setup\Module;
 
 use Magento\Framework\Model\ResourceModel\Type\Db\Pdo\Mysql;
+use Magento\Framework\Setup\ConnectionAdapterRegistrar;
 use Laminas\ServiceManager\ServiceLocatorInterface;
 
 /**
@@ -36,7 +37,8 @@ class ConnectionFactory implements \Magento\Framework\Model\ResourceModel\Type\D
      */
     public function create(array $connectionConfig)
     {
-        $quote = new \Magento\Framework\DB\Platform\Quote();
+        $engine = ConnectionAdapterRegistrar::get((string)($connectionConfig['engine'] ?? ''));
+        $quote = $engine ? $engine['quote']() : new \Magento\Framework\DB\Platform\Quote();
         $selectFactory = new \Magento\Framework\DB\SelectFactory(
             new \Magento\Framework\DB\Select\SelectRenderer(
                 [
@@ -94,8 +96,10 @@ class ConnectionFactory implements \Magento\Framework\Model\ResourceModel\Type\D
             )
         );
         $objectManagerProvider = $this->serviceLocator->get(\Magento\Setup\Model\ObjectManagerProvider::class);
-        $mysqlFactory = new \Magento\Framework\DB\Adapter\Pdo\MysqlFactory($objectManagerProvider->get());
-        $resourceInstance = new Mysql($connectionConfig, $mysqlFactory);
+        $objectManager = $objectManagerProvider->get();
+        $resourceInstance = $engine
+            ? $engine['adapter']($objectManager, $connectionConfig)
+            : new Mysql($connectionConfig, new \Magento\Framework\DB\Adapter\Pdo\MysqlFactory($objectManager));
         return $resourceInstance->getConnection(
             $this->serviceLocator->get(\Magento\Framework\DB\Logger\Quiet::class),
             $selectFactory

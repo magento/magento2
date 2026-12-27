@@ -2,6 +2,7 @@
 /**
  * Copyright 2026 Adobe
  * All Rights Reserved.
+ * See COPYING.txt for license details.
  */
 declare(strict_types=1);
 
@@ -10,6 +11,7 @@ namespace Magento\Eav\Test\Unit\Model\Mview\ChangelogBatchWalker;
 use Magento\Eav\Model\Mview\ChangelogBatchWalker\IdsSelectBuilder;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\DB\Select;
 use Magento\Framework\Mview\View\ChangelogInterface;
@@ -48,7 +50,9 @@ class IdsSelectBuilderTest extends TestCase
 
     public function testOtherEnginesSkipGroupConcatSessionVariable(): void
     {
-        $connection = $this->createMock(AdapterInterface::class);
+        $connection = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $attributeSelect = $this->fluentSelect();
         $batchSelect = $this->fluentSelect();
         $connection->method('getTableName')->willReturnArgument(0);

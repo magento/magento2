@@ -178,7 +178,7 @@ class Helper extends \Magento\Framework\DB\Helper
     {
         $dbConfig = $this->getConnection()->getConfig();
 
-        $versionRow = ['Value' => $this->getConnection()->getServerVersion()];
+        $versionRow = $this->getConnection()->fetchRow('SHOW VARIABLES LIKE \'version\'');
         $hostName = !empty($dbConfig['unix_socket'])
             ? $dbConfig['unix_socket']
             : (!empty($dbConfig['host']) ? $dbConfig['host'] : 'localhost');

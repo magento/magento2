@@ -1382,9 +1382,6 @@ abstract class AbstractCollection extends AbstractDb implements SourceProviderIn
      */
     protected function _addLoadAttributesSelectValues($select, $table, $type)
     {
-        // (varchar/int/decimal/text/datetime) in _loadAttributes() below - MySQL
-        // coerces the differently-typed "value" columns across branches implicitly,
-        // Postgres requires them to already share one type before the UNION.
         $select->columns(['value' => $this->getConnection()->castToText('t_d.value')]);
         return $select;
     }

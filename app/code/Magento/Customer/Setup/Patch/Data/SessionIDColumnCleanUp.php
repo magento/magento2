@@ -72,6 +72,7 @@ class SessionIDColumnCleanUp implements DataPatchInterface
                     ->from($tableName, 'visitor_id')
                     ->where('session_id IS NOT NULL')
                     ->limit(1000)
+                    ->forUpdate(true)
             );
             if (!$ids) {
                 break;

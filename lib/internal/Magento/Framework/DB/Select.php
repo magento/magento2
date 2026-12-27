@@ -57,8 +57,7 @@ class Select extends \Zend_Db_Select
      * Class constructor
      * Add straight join support
      *
-     * Typed as Zend_Db_Adapter_Abstract (parent constructor requirement) rather than
-     * Pdo\Mysql so any AdapterInterface implementation can call select().
+     * Accepts any Zend DB adapter, not only Pdo\Mysql.
      *
      * @param \Zend_Db_Adapter_Abstract $adapter
      * @param Select\SelectRenderer $selectRenderer

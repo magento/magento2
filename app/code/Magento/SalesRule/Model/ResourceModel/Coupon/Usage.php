@@ -46,7 +46,7 @@ class Usage extends \Magento\Framework\Model\ResourceModel\Db\AbstractDb
         if ($timesUsed !== false) {
             $this->getConnection()->update(
                 $this->getMainTable(),
-                ['times_used' => $timesUsed + ($increment ? 1 : -1)],
+                ['times_used' => max(0, $timesUsed + ($increment ? 1 : -1))],
                 ['coupon_id = ?' => $couponId, 'customer_id = ?' => $customerId]
             );
         } elseif ($increment) {

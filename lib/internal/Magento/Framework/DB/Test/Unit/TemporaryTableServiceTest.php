@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\DB\Test\Unit;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Select;
 use Magento\Framework\DB\TemporaryTableService;
 use Magento\Framework\Math\Random;
@@ -45,7 +46,9 @@ class TemporaryTableServiceTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->adapterMock = $this->createMock(AdapterInterface::class);
+        $this->adapterMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $this->selectMock = $this->createMock(Select::class);
         $this->randomMock = $this->createMock(Random::class);
         $this->temporaryTableService = (new ObjectManager($this))->getObject(

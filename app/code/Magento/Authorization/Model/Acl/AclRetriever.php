@@ -120,6 +120,10 @@ class AclRetriever
      */
     public function getAllowedResourcesByRole($roleId)
     {
+        if ((int) $roleId <= 0) {
+            return [];
+        }
+
         try {
             $allowedResources = [];
             $rulesCollection = $this->rulesCollectionFactory->create();
@@ -138,6 +142,7 @@ class AclRetriever
             }
         } finally {
             $this->currentRoleContext->_resetState();
+            $this->aclBuilder->resetRuntimeAcl();
         }
 
         return $allowedResources;

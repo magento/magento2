@@ -17,6 +17,7 @@ use Magento\AsynchronousOperations\Model\ResourceModel\Operation\Collection as O
 use Magento\AsynchronousOperations\Model\ResourceModel\Operation\CollectionFactory as OperationCollectionFactory;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Select;
 use Magento\Framework\EntityManager\EntityMetadataInterface;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -94,7 +95,9 @@ class BulkStatusTest extends TestCase
         $this->calculatedStatusSqlMock = $this->createMock(CalculatedStatusSql::class);
         $this->metadataPoolMock = $this->createMock(MetadataPool::class);
         $this->entityMetadataMock = $this->createMock(EntityMetadataInterface::class);
-        $this->connectionMock = $this->createMock(AdapterInterface::class);
+        $this->connectionMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
 
         $this->model = new BulkStatus(
             $this->bulkCollectionFactory,

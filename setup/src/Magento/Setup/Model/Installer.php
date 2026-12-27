@@ -33,6 +33,7 @@ use Magento\Framework\Module\ModuleList\Loader as ModuleLoader;
 use Magento\Framework\Module\ModuleListInterface;
 use Magento\Framework\Module\ModuleResource;
 use Magento\Framework\Mview\TriggerCleaner;
+use Magento\Framework\Setup\ConnectionAdapterRegistrar;
 use Magento\Framework\Setup\ConsoleLoggerInterface;
 use Magento\Framework\Setup\Declaration\Schema\DryRunLogger;
 use Magento\Framework\Setup\FilePermissions;
@@ -1650,7 +1651,7 @@ class Installer
             }
         }
 
-        $this->dbValidator->checkDatabaseConnectionWithDriverOptions(
+        $database = [
             $this->deploymentConfig->get(
                 ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT .
                 '/' . ConfigOptionsListConstants::KEY_NAME
@@ -1667,12 +1668,17 @@ class Installer
                 ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT .
                 '/' . ConfigOptionsListConstants::KEY_PASSWORD
             ),
-            $driverOptions,
-            $this->deploymentConfig->get(
-                ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT .
-                '/' . ConfigOptionsListConstants::KEY_ENGINE
-            )
+            $driverOptions
+        ];
+        $engine = (string)$this->deploymentConfig->get(
+            ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT .
+            '/' . ConfigOptionsListConstants::KEY_ENGINE
         );
+        if (ConnectionAdapterRegistrar::get($engine)) {
+            $this->dbValidator->checkRegisteredEngineConnection($engine, ...$database);
+        } else {
+            $this->dbValidator->checkDatabaseConnectionWithDriverOptions(...$database);
+        }
         $prefix = $this->deploymentConfig->get(
             ConfigOptionsListConstants::CONFIG_PATH_DB_CONNECTION_DEFAULT .
             '/' . ConfigOptionsListConstants::KEY_PREFIX

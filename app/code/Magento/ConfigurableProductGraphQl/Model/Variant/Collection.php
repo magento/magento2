@@ -161,8 +161,16 @@ class Collection implements ResetAfterRequestInterface
         $linkField = $this->metadataPool->getMetadata(ProductInterface::class)->getLinkField();
         $childCollection->getSelect()->group('e.' . $linkField);
         $select = $childCollection->getSelect();
-        $this->excludeRawParentIdFromGroupedSelect($select);
+        // A variant can have several parents, so parent_id is one of them and parent_ids has all
+        $select->setPart(
+            \Magento\Framework\DB\Select::COLUMNS,
+            array_values(array_filter(
+                $select->getPart(\Magento\Framework\DB\Select::COLUMNS),
+                static fn(array $column) => !($column[0] === 'link_table' && $column[1] === 'parent_id')
+            ))
+        );
         $select->columns([
+            'parent_id' => new \Zend_Db_Expr('MIN(link_table.parent_id)'),
             'parent_ids' => $select->getAdapter()->getGroupConcatSql('link_table.parent_id')
         ]);
 
@@ -191,20 +199,6 @@ class Collection implements ResetAfterRequestInterface
             }
         }
         return $this->childrenMap;
-    }
-
-    /**
-     * Drop ungrouped link_table.parent_id so GROUP BY e.linkField is valid SQL.
-     */
-    private function excludeRawParentIdFromGroupedSelect(\Magento\Framework\DB\Select $select): void
-    {
-        $select->setPart(
-            \Magento\Framework\DB\Select::COLUMNS,
-            array_values(array_filter(
-                $select->getPart(\Magento\Framework\DB\Select::COLUMNS),
-                static fn (array $column) => !($column[0] === 'link_table' && $column[1] === 'parent_id')
-            ))
-        );
     }
 
     /**

@@ -9,7 +9,6 @@ namespace Magento\Framework\Cache\Test\Unit\Backend;
 
 use Magento\Framework\Cache\Backend\Database;
 use Magento\Framework\Cache\CacheConstants;
-use Magento\Framework\Cache\Exception\CacheException;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\DB\Select;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -44,7 +43,7 @@ class DatabaseTest extends TestCase
         if ($options['adapter']!='' && is_callable($options['adapter'])) {
             $options['adapter'] = $options['adapter']($this);
         }
-        $this->expectException(CacheException::class);
+        $this->expectException(\Zend_Cache_Exception::class);
         $this->objectManager->getObject(
             Database::class,
             ['options' => $options]
@@ -273,23 +272,20 @@ class DatabaseTest extends TestCase
     protected function getSaveAdapterMock($result): Mysql
     {
         $connectionMock = $this->getMockBuilder(Mysql::class)
-            ->onlyMethods(['quoteIdentifier', 'query'])
+            ->onlyMethods(['insertOnDuplicate'])
             ->disableOriginalConstructor()
             ->getMock();
 
-        $dbStatementMock = $this->createMock(\Zend_Db_Statement_Interface::class);
-
-        $dbStatementMock->expects($this->any())
-            ->method('rowCount')
+        $connectionMock->expects($this->once())
+            ->method('insertOnDuplicate')
+            ->with(
+                'data_table',
+                $this->callback(static function (array $row): bool {
+                    return $row['id'] === 4 && $row['data'] === 'data';
+                }),
+                ['data', 'update_time', 'expire_time']
+            )
             ->willReturn($result);
-
-        $connectionMock->expects($this->any())
-            ->method('quoteIdentifier')
-            ->willReturn('data');
-
-        $connectionMock->expects($this->any())
-            ->method('query')
-            ->willReturn($dbStatementMock);
 
         return $connectionMock;
     }
@@ -436,7 +432,7 @@ class DatabaseTest extends TestCase
      */
     public function testCleanException(): void
     {
-        $this->expectException(CacheException::class);
+        $this->expectException(\Zend_Cache_Exception::class);
         /** @var Database $database */
         $database = $this->objectManager->getObject(
             Database::class,

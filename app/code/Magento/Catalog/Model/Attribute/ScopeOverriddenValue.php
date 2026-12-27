@@ -144,7 +144,6 @@ class ScopeOverriddenValue
                 $storeIds[] = $storeId;
             }
             $selects = [];
-            // Eav\Model\ResourceModel\ReadHandler::execute(), ReadSnapshotPlugin).
             foreach ($attributeTables as $attributeTable => $attributeCodes) {
                 $select = $metadata->getEntityConnection()->select()
                     ->from(
