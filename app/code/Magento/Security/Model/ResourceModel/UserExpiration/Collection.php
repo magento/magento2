@@ -41,7 +41,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
         $currentTime->format('Y-m-d H:i:s');
         $this->getSelect()->joinLeft(
             ['user' => $this->getTable('admin_user')],
-            'main_table.user_id = user.user_id',
+            'main_table.user_id = ' . $this->getConnection()->quoteIdentifier('user.user_id'),
             ['is_active']
         );
         $this->addFieldToFilter('expires_at', ['lt' => $currentTime])

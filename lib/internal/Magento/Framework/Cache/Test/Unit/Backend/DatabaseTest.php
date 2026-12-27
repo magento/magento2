@@ -272,23 +272,20 @@ class DatabaseTest extends TestCase
     protected function getSaveAdapterMock($result): Mysql
     {
         $connectionMock = $this->getMockBuilder(Mysql::class)
-            ->onlyMethods(['quoteIdentifier', 'query'])
+            ->onlyMethods(['insertOnDuplicate'])
             ->disableOriginalConstructor()
             ->getMock();
 
-        $dbStatementMock = $this->createMock(\Zend_Db_Statement_Interface::class);
-
-        $dbStatementMock->expects($this->any())
-            ->method('rowCount')
+        $connectionMock->expects($this->once())
+            ->method('insertOnDuplicate')
+            ->with(
+                'data_table',
+                $this->callback(static function (array $row): bool {
+                    return $row['id'] === 4 && $row['data'] === 'data';
+                }),
+                ['data', 'update_time', 'expire_time']
+            )
             ->willReturn($result);
-
-        $connectionMock->expects($this->any())
-            ->method('quoteIdentifier')
-            ->willReturn('data');
-
-        $connectionMock->expects($this->any())
-            ->method('query')
-            ->willReturn($dbStatementMock);
 
         return $connectionMock;
     }

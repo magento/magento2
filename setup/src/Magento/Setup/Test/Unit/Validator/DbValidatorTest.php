@@ -179,4 +179,36 @@ class DbValidatorTest extends TestCase
             ->willReturn('5.5.40-0ubuntu0.12.04.1');
         $this->dbValidator->checkDatabaseConnection('name', 'host', 'user', 'password');
     }
+
+    /**
+     * MySQL system tables must not be queried for an engine that a module registered.
+     *
+     * @return void
+     */
+    public function testRegisteredEngineOnlyChecksTheConnection(): void
+    {
+        $factory = $this->createMock(ConnectionFactory::class);
+        $factory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(static fn (array $config): bool => $config['engine'] === 'unit-test-db'))
+            ->willReturn($this->connection);
+        $this->connection->expects($this->once())->method('fetchOne')->with('SELECT 1')->willReturn('1');
+        $this->connection->expects($this->never())->method('query');
+
+        $this->assertTrue(
+            (new DbValidator($factory))->checkRegisteredEngineConnection('unit-test-db', 'n', 'h', 'u', 'p')
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testRegisteredEngineReportsConnectionFailure(): void
+    {
+        $this->connection->method('fetchOne')->willThrowException(new \RuntimeException('no route'));
+
+        $this->expectException(\Magento\Setup\Exception::class);
+        $this->expectExceptionMessage('Database connection failure: no route');
+        $this->dbValidator->checkRegisteredEngineConnection('unit-test-db', 'n', 'h', 'u', 'p');
+    }
 }

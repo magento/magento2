@@ -10,6 +10,7 @@ namespace Magento\Setup\Model;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\Config\ConfigOptionsListConstants;
 use Magento\Framework\Encryption\KeyValidator;
+use Magento\Framework\Setup\ConnectionAdapterRegistrar;
 use Magento\Framework\Setup\ConfigOptionsListInterface;
 use Magento\Framework\Setup\Option\FlagConfigOption;
 use Magento\Framework\Setup\Option\TextConfigOption;
@@ -383,13 +384,19 @@ class ConfigOptionsList implements ConfigOptionsListInterface
                 $options = $this->getDbSettings($options, $deploymentConfig);
                 $driverOptions = $this->driverOptions->getDriverOptions($options);
 
-                $this->dbValidator->checkDatabaseConnectionWithDriverOptions(
+                $database = [
                     $options[ConfigOptionsListConstants::INPUT_KEY_DB_NAME],
                     $options[ConfigOptionsListConstants::INPUT_KEY_DB_HOST],
                     $options[ConfigOptionsListConstants::INPUT_KEY_DB_USER],
                     $options[ConfigOptionsListConstants::INPUT_KEY_DB_PASSWORD],
                     $driverOptions
-                );
+                ];
+                $engine = (string)($options[ConfigOptionsListConstants::INPUT_KEY_DB_ENGINE] ?? '');
+                if (ConnectionAdapterRegistrar::get($engine)) {
+                    $this->dbValidator->checkRegisteredEngineConnection($engine, ...$database);
+                } else {
+                    $this->dbValidator->checkDatabaseConnectionWithDriverOptions(...$database);
+                }
             } catch (\Exception $exception) {
                 $errors[] = $exception->getMessage();
             }

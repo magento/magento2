@@ -19,6 +19,7 @@ use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Select;
 use Magento\Framework\EntityManager\EntityMetadataInterface;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -308,11 +309,22 @@ class ScopeOverriddenValueTest extends TestCase
         $resourceConnectionMock = $this->createMock(ResourceConnection::class);
 
         // Setup database connection and select
-        $connectionMock = $this->createMock(AdapterInterface::class);
+        $connectionMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $selectMock = $this->createMock(Select::class);
 
         $connectionMock->method('select')->willReturn($selectMock);
-        $selectMock->method('from')->willReturnSelf();
+        $connectionMock->method('castToText')->willReturnCallback(static fn ($expression) => $expression);
+        $selectMock->expects($this->atLeastOnce())
+            ->method('from')
+            ->with(
+                $this->anything(),
+                $this->callback(static function ($columns): bool {
+                    return is_array($columns) && ($columns['value'] ?? null) === 't.value';
+                })
+            )
+            ->willReturnSelf();
         $selectMock->method('join')->willReturnSelf();
         $selectMock->method('where')->willReturnSelf();
 

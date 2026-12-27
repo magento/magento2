@@ -10,6 +10,7 @@ namespace Magento\CatalogRule\Test\Unit\Model\Indexer;
 use Magento\CatalogRule\Model\Indexer\IndexerTableSwapper;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Ddl\Table;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -45,7 +46,9 @@ class IndexerTableSwapperTest extends TestCase
     protected function setUp(): void
     {
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
-        $this->adapterInterfaceMock = $this->createMock(AdapterInterface::class);
+        $this->adapterInterfaceMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
         $zendDbStatementInterfaceMock = $this->createMock(\Zend_Db_Statement_Interface::class);
         $this->adapterInterfaceMock->method('query')->willReturn($zendDbStatementInterfaceMock);
         
@@ -97,6 +100,10 @@ class IndexerTableSwapperTest extends TestCase
                     return $temporaryTableName;
                 }
             });
+
+        $this->adapterInterfaceMock->expects($this->once())
+            ->method('createTableLike')
+            ->with($temporaryTableName, $originalTableName);
 
         $this->assertEquals(
             $temporaryTableName,

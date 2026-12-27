@@ -92,9 +92,12 @@ class AreBundleOptionsSalable
             . " AND child_status_store.store_id = {$storeId}",
             []
         );
+        $childStatus = $connection->getIfNullSql('child_status_store.value', 'child_status_global.value');
+        // No ELSE branch: a null status stays null, matching MAX(IFNULL(...) != disabled).
         $isOptionSalableExpr = new \Zend_Db_Expr(
             sprintf(
-                'MAX(IFNULL(child_status_store.value, child_status_global.value) != %s)',
+                'MAX(CASE WHEN %1$s != %2$s THEN 1 WHEN %1$s = %2$s THEN 0 END)',
+                $childStatus,
                 ProductStatus::STATUS_DISABLED
             )
         );

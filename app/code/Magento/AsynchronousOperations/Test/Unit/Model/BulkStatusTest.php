@@ -17,6 +17,7 @@ use Magento\AsynchronousOperations\Model\ResourceModel\Operation\Collection as O
 use Magento\AsynchronousOperations\Model\ResourceModel\Operation\CollectionFactory as OperationCollectionFactory;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Adapter\SqlDialectInterface;
 use Magento\Framework\DB\Select;
 use Magento\Framework\EntityManager\EntityMetadataInterface;
 use Magento\Framework\EntityManager\MetadataPool;
@@ -94,7 +95,9 @@ class BulkStatusTest extends TestCase
         $this->calculatedStatusSqlMock = $this->createMock(CalculatedStatusSql::class);
         $this->metadataPoolMock = $this->createMock(MetadataPool::class);
         $this->entityMetadataMock = $this->createMock(EntityMetadataInterface::class);
-        $this->connectionMock = $this->createMock(AdapterInterface::class);
+        $this->connectionMock = $this->createMockForIntersectionOfInterfaces(
+            [AdapterInterface::class, SqlDialectInterface::class]
+        );
 
         $this->model = new BulkStatus(
             $this->bulkCollectionFactory,
@@ -284,6 +287,10 @@ class BulkStatusTest extends TestCase
         $bulkCollection->expects($this->once())->method('getSelect')->willReturn($selectMock);
         $selectMock->expects($this->once())->method('columns')->willReturnSelf();
         $selectMock->expects($this->once())->method('order')->willReturnSelf();
+        $this->resourceConnectionMock->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($this->connectionMock);
+        $this->connectionMock->expects($this->once())->method('getFieldSql')->willReturn('FIELD(status, 1, 2)');
         $this->bulkCollectionFactory->expects($this->once())->method('create')->willReturn($bulkCollection);
         $bulkCollection->expects($this->once())->method('addFieldToFilter')->with('user_id', $userId)->willReturnSelf();
         $bulkCollection->expects($this->once())->method('getItems')->willReturn([$this->bulkMock]);

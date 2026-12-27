@@ -89,11 +89,16 @@ class AddSecurityTrackingAttributes implements DataPatchInterface, PatchVersionI
         );
         $configTable = $this->moduleDataSetup->getTable('core_config_data');
 
-        $this->moduleDataSetup->getConnection()->update(
-            $configTable,
-            ['value' => new \Zend_Db_Expr('value*24')],
-            ['path = ?' => Customer::XML_PATH_CUSTOMER_RESET_PASSWORD_LINK_EXPIRATION_PERIOD]
+        $connection = $this->moduleDataSetup->getConnection();
+        $days = $connection->fetchPairs(
+            $connection->select()
+                ->from($configTable, ['config_id', 'value'])
+                ->where('path = ?', Customer::XML_PATH_CUSTOMER_RESET_PASSWORD_LINK_EXPIRATION_PERIOD)
+                ->where('value IS NOT NULL')
         );
+        foreach ($days as $id => $value) {
+            $connection->update($configTable, ['value' => (string)((float)$value * 24)], ['config_id = ?' => $id]);
+        }
 
         return $this;
     }

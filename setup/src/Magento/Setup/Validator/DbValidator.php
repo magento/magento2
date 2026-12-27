@@ -132,6 +132,46 @@ class DbValidator
     }
 
     /**
+     * Checks that a database served by a module's own adapter can be reached
+     *
+     * The version and privilege checks of the other methods read MySQL system tables, so they do not apply here.
+     *
+     * @param string $engine Name given to \Magento\Framework\Setup\ConnectionAdapterRegistrar
+     * @param string $dbName
+     * @param string $dbHost
+     * @param string $dbUser
+     * @param string $dbPass
+     * @param array $driverOptions
+     * @return bool
+     * @throws \Magento\Setup\Exception
+     */
+    public function checkRegisteredEngineConnection(
+        $engine,
+        $dbName,
+        $dbHost,
+        $dbUser,
+        $dbPass = '',
+        $driverOptions = []
+    ) {
+        try {
+            $this->connectionFactory->create(
+                [
+                    ConfigOptionsListConstants::KEY_NAME => $dbName,
+                    ConfigOptionsListConstants::KEY_HOST => $dbHost,
+                    ConfigOptionsListConstants::KEY_USER => $dbUser,
+                    ConfigOptionsListConstants::KEY_PASSWORD => $dbPass,
+                    ConfigOptionsListConstants::KEY_ACTIVE => true,
+                    ConfigOptionsListConstants::KEY_DRIVER_OPTIONS => $driverOptions,
+                    ConfigOptionsListConstants::KEY_ENGINE => $engine,
+                ]
+            )->fetchOne('SELECT 1');
+        } catch (\Exception $e) {
+            throw new \Magento\Setup\Exception('Database connection failure: ' . $e->getMessage(), 0, $e);
+        }
+        return true;
+    }
+
+    /**
      * Checks if specified database exists and visible to current user
      *
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection

@@ -547,7 +547,10 @@ class IndexBuilder
         $sql->from(
             $tableName,
             new Expression(
-                sprintf('COUNT(*) / (SELECT COUNT(*) FROM `%s`) as count', $tableName)
+                sprintf(
+                    'COUNT(*) * 1.0 / NULLIF((SELECT COUNT(*) FROM %s), 0) as count',
+                    $this->connection->quoteIdentifier($tableName)
+                )
             )
         );
         $sql->where('product_id IN (?)', $productIds);
