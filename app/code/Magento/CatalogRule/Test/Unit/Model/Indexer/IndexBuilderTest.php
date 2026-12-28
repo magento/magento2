@@ -33,6 +33,7 @@ use Magento\Customer\Api\GroupExcludedWebsiteRepositoryInterface;
 use Magento\Eav\Model\Config;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Ddl\Table;
 use Magento\Framework\DB\Select;
 use Magento\Framework\Indexer\IndexerInterface;
 use Magento\Framework\Indexer\IndexerRegistry;
@@ -41,6 +42,7 @@ use Magento\Framework\Stdlib\DateTime;
 use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -217,5 +219,64 @@ class IndexBuilderTest extends TestCase
         foreach ($rules as $rule) {
             $this->assertSame([], $rule->getProductsFilter());
         }
+    }
+
+    /**
+     * Verifies that rows are counted only up to the limit that decides between the two cleanup strategies.
+     *
+     * @param int $rowsToDelete
+     * @param int|null $expectedLimit
+     * @param int $rowsCount
+     * @param bool $isTableSwapped
+     */
+    #[DataProvider('cleanupStrategyDataProvider')]
+    public function testCleanupStrategy(
+        int $rowsToDelete,
+        ?int $expectedLimit,
+        int $rowsCount,
+        bool $isTableSwapped
+    ): void {
+        $ruleCollection = $this->createMock(Collection::class);
+        $ruleCollection->method('addFieldToFilter')->willReturnSelf();
+        $ruleCollection->method('getItems')->willReturn([]);
+        $this->collectionFactory->method('create')->willReturn($ruleCollection);
+        $this->resource->method('getTableName')->willReturnArgument(0);
+
+        $limits = [];
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $select->method('limit')->willReturnCallback(
+            function (int $limit) use (&$limits, $select): Select {
+                $limits[] = $limit;
+                return $select;
+            }
+        );
+        $connection = $this->resource->getConnection();
+        $connection->method('select')->willReturn($select);
+        $connection->method('fetchOne')->willReturnOnConsecutiveCalls($rowsToDelete, $rowsCount);
+        $connection->method('createTableByDdl')->willReturn($this->createMock(Table::class));
+        $connection->expects($isTableSwapped ? $this->once() : $this->never())->method('renameTablesBatch');
+
+        $indexer = $this->createMock(IndexerInterface::class);
+        $indexer->method('isScheduled')->willReturn(true);
+        $this->indexerRegistry->method('get')->willReturn($indexer);
+
+        $this->builder->reindexByIds([11, 22]);
+
+        $this->assertSame($expectedLimit === null ? [] : [$expectedLimit], $limits);
+    }
+
+    /**
+     * @return array
+     */
+    public static function cleanupStrategyDataProvider(): array
+    {
+        return [
+            'nothing to delete' => [0, null, 0, false],
+            'exactly a quarter' => [10, 40, 40, false],
+            'more than a quarter' => [10, 40, 39, true],
+            'table emptied in the meantime' => [10, 40, 0, false],
+        ];
     }
 }

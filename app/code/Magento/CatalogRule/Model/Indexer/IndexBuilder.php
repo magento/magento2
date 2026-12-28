@@ -49,6 +49,11 @@ class IndexBuilder
     public const SECONDS_IN_DAY = 86400;
 
     /**
+     * Share of the table rows to delete above which the table is copied and swapped
+     */
+    private const COPY_AND_SWAP_RATIO = 0.25;
+
+    /**
      * @var \Magento\Framework\EntityManager\MetadataPool
      * @deprecated 101.0.0
      * @see MAGETWO-64518
@@ -513,13 +518,13 @@ class IndexBuilder
 
         $tableName = $this->getTable('catalogrule_product');
 
-        $this->deleteRatio($tableName, $productIds) > 0.25
+        $this->deleteRatio($tableName, $productIds) > self::COPY_AND_SWAP_RATIO
             ? $this->copyAndSwapTable($tableName, $productIds)
             : $this->batchRowsDelete($tableName, $productIds);
     }
 
     /**
-     * Calculate deletion ratio for the table.
+     * Calculate deletion ratio for the table, exact only above COPY_AND_SWAP_RATIO.
      *
      * Alternatively, information_schema can be used:
      * ```
@@ -543,18 +548,23 @@ class IndexBuilder
             return 0.0;
         }
 
-        $sql = $this->connection->select();
-        $sql->from(
-            $tableName,
-            new Expression(
-                sprintf('COUNT(*) / (SELECT COUNT(*) FROM `%s`) as count', $tableName)
-            )
+        $rowsToDelete = (int)$this->connection->fetchOne(
+            $this->connection->select()
+                ->from($tableName, new Expression('COUNT(*)'))
+                ->where('product_id IN (?)', $productIds, \Zend_Db::INT_TYPE)
         );
-        $sql->where('product_id IN (?)', $productIds);
+        if ($rowsToDelete === 0) {
+            return 0.0;
+        }
 
-        $ratio = (float) $this->connection->fetchOne($sql);
+        $rows = $this->connection->select()
+            ->from($tableName, ['product_id'])
+            ->limit((int)ceil($rowsToDelete / self::COPY_AND_SWAP_RATIO));
+        $rowsCount = (int)$this->connection->fetchOne(
+            $this->connection->select()->from(['rows_sample' => $rows], new Expression('COUNT(*)'))
+        );
 
-        return is_nan($ratio) ? 0.0 : $ratio;
+        return $rowsCount === 0 ? 0.0 : $rowsToDelete / $rowsCount;
     }
 
     /**
