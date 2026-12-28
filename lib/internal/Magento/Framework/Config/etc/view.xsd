@@ -62,6 +62,17 @@
                                 </xs:restriction>
                             </xs:simpleType>
                         </xs:element>
+                        <xs:element name="quality" minOccurs="0" nillable="true">
+                            <xs:annotation>
+                                <xs:documentation>JPEG quality, 1-100. The quality from the store configuration is used if it is not set.</xs:documentation>
+                            </xs:annotation>
+                            <xs:simpleType>
+                                <xs:restriction base="xs:integer">
+                                    <xs:minInclusive value="1"/>
+                                    <xs:maxInclusive value="100"/>
+                                </xs:restriction>
+                            </xs:simpleType>
+                        </xs:element>
                     </xs:sequence>
                     <xs:attribute name="id" type="xs:string" use="required"/>
                     <xs:attribute name="type">

@@ -157,6 +157,7 @@ class ImageTest extends TestCase
                     'aspect_ratio' => 1,
                     'transparency' => 0,
                     'background' => [255, 255, 255],
+                    'quality' => 60,
                     'watermark' => 'watermark_file',
                     'watermark_opacity' => 100,
                     'watermark_position' => 1,
@@ -288,6 +289,10 @@ class ImageTest extends TestCase
         $this->image->expects($this->any())
             ->method('setBackgroundColor')
             ->with($data['background'])
+            ->willReturnSelf();
+        $this->image->expects(isset($data['quality']) ? $this->once() : $this->never())
+            ->method('setQuality')
+            ->with($data['quality'] ?? null)
             ->willReturnSelf();
     }
 

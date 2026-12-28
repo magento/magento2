@@ -238,6 +238,12 @@ class Image extends AbstractHelper implements ArgumentInterface
             $this->_getModel()->setBackgroundColor($background);
         }
 
+        // Set quality of the image role, the store configuration is used without it
+        $quality = $this->getAttribute('quality');
+        if (null !== $quality) {
+            $this->_getModel()->setQuality($quality);
+        }
+
         return $this;
     }
 

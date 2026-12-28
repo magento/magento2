@@ -25,6 +25,7 @@
                 <frame>true</frame>
                 <transparency>true</transparency>
                 <background>[255, 25, 2]</background>
+                <quality>60</quality>
             </image>
             <image id="swatch_thumb_large" type="swatch_large">
                 <width>1080</width>

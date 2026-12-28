@@ -153,7 +153,7 @@ class ParamsBuilder
         $transparency = $imageArguments['transparency'] ?? $this->defaultKeepTransparency;
         $background = $imageArguments['background'] ?? $this->defaultBackground;
         $angle = $imageArguments['angle'] ?? $this->defaultAngle;
-        $quality = (int) $this->scopeConfig->getValue(Image::XML_PATH_JPEG_QUALITY);
+        $quality = (int) ($imageArguments['quality'] ?? $this->scopeConfig->getValue(Image::XML_PATH_JPEG_QUALITY));
 
         return [
             'background' => (array) $background,
