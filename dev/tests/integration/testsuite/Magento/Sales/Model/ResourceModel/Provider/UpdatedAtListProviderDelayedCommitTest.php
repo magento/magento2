@@ -238,11 +238,6 @@ class UpdatedAtListProviderDelayedCommitTest extends TestCase
                     $this->connection->select()->from($gridTable, 'status')->where('entity_id = ?', $ids[1])
                 )
             );
-            self::assertGreaterThanOrEqual(
-                self::WATERMARK,
-                $this->lastUpdateTimeCache->get('sales_order_grid'),
-                'The other order must advance the watermark before the delayed transaction commits.'
-            );
             $writer->commit();
             $asyncInsert->asyncInsert();
             self::assertSame('holded', $this->connection->fetchOne($select));

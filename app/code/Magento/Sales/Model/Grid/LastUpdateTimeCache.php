@@ -12,6 +12,9 @@ use Magento\Framework\FlagManager;
 
 /**
  * Storage for last grid update time.
+ *
+ * @deprecated Asynchronous grid indexing compares source and grid timestamps instead
+ * @see \Magento\Sales\Model\ResourceModel\Provider\UpdatedAtListProvider
  */
 class LastUpdateTimeCache
 {

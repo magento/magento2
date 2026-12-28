@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace Magento\Sales\Model\ResourceModel;
 
 use Magento\Framework\ObjectManagerInterface;
-use Magento\Sales\Model\Grid\LastUpdateTimeCache;
 use Magento\Sales\Model\ResourceModel\Provider\UpdatedAtListProvider;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,17 +25,11 @@ class GridTest extends TestCase
     private $objectManager;
 
     /**
-     * @var LastUpdateTimeCache
-     */
-    private $lastUpdateTimeCache;
-
-    /**
      * @inheritdoc
      */
     protected function setUp(): void
     {
         $this->objectManager = Bootstrap::getObjectManager();
-        $this->lastUpdateTimeCache = $this->objectManager->get(LastUpdateTimeCache::class);
     }
 
     /**
@@ -64,9 +57,6 @@ class GridTest extends TestCase
         $data = $connection->fetchRow($select);
         $this->assertNotEmpty($data);
 
-        //refresh data without cached updated_at
-        $this->lastUpdateTimeCache->remove($constructorArgs['gridTableName']);
-        $this->assertEmpty($this->lastUpdateTimeCache->get($constructorArgs['gridTableName']));
         $stamp = '2026-01-01 12:00:00';
         $data['created_at'] = $data['updated_at'] = $stamp;
         $connection->update(
@@ -89,8 +79,7 @@ class GridTest extends TestCase
         $gridData = $connection->fetchRow($select);
         $this->assertGridTimestampsMatch($indexerProjection, $gridData);
 
-        //refresh data with cached updated_at
-        $this->assertNotEmpty($this->lastUpdateTimeCache->get($constructorArgs['gridTableName']));
+        //refresh data updated since the last run
         $stamp = '2026-01-01 12:00:10';
         $data['created_at'] = $data['updated_at'] = $stamp;
         $connection->update(

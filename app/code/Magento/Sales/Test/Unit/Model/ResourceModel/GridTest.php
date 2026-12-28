@@ -39,11 +39,6 @@ class GridTest extends TestCase
     private $connection;
 
     /**
-     * @var LastUpdateTimeCache|MockObject
-     */
-    private $lastUpdateTimeCache;
-
-    /**
      * @var string
      */
     private $mainTable = 'sales_order';
@@ -70,7 +65,8 @@ class GridTest extends TestCase
         $objectManager = new ObjectManager($this);
         $this->notSyncedDataProvider = $this->createMock(NotSyncedDataProviderWithCutoffInterface::class);
         $this->connection = $this->createMock(ConnectionAdapterInterface::class);
-        $this->lastUpdateTimeCache = $this->createMock(LastUpdateTimeCache::class);
+        $lastUpdateTimeCache = $this->createMock(LastUpdateTimeCache::class);
+        $lastUpdateTimeCache->expects($this->never())->method('save');
 
         $resourceConnection = $this->createStub(\Magento\Framework\App\ResourceConnection::class);
         $transactionManager =
@@ -91,7 +87,7 @@ class GridTest extends TestCase
                 'objectRelationProcessor' => $objectRelationProcessor,
                 '_tables' => ['sales_order' => $this->mainTable, 'sales_order_grid' => $this->gridTable],
                 'columns' => $this->columns,
-                'lastUpdateTimeCache' => $this->lastUpdateTimeCache,
+                'lastUpdateTimeCache' => $lastUpdateTimeCache,
             ]
         );
     }
@@ -103,15 +99,13 @@ class GridTest extends TestCase
     {
         $notSyncedIds = ['1', '2', '3'];
         $fetchResult = [];
-        for ($i = 1; $i <= 220; $i++) {
+        foreach ($notSyncedIds as $entityId) {
             $fetchResult[] = [
-                'entity_id' => $i,
+                'entity_id' => $entityId,
                 'status' => 1,
                 'updated_at' => '2021-01-01 01:02:03',
             ];
         }
-        $fetchResult[50]['updated_at'] = '2021-02-03 01:02:03';
-        $fetchResult[150]['updated_at'] = '2021-03-04 01:02:03';
 
         $cutoffMatcher = static function ($cutoff): bool {
             return is_string($cutoff)
@@ -146,10 +140,6 @@ class GridTest extends TestCase
             ->method('insertOnDuplicate')
             ->with($this->gridTable, $fetchResult, array_keys($this->columns))
             ->willReturn(array_count_values($notSyncedIds));
-
-        $this->lastUpdateTimeCache->expects($this->once())
-            ->method('save')
-            ->with($this->gridTable, '2021-03-04 01:02:03');
 
         $this->grid->refreshBySchedule();
     }
@@ -193,9 +183,6 @@ class GridTest extends TestCase
             ->method('insertOnDuplicate')
             ->with($this->gridTable, $fetchResult, array_keys($this->columns))
             ->willReturn(1);
-        $this->lastUpdateTimeCache->expects($this->exactly(self::MAX_REFRESH_ITERATIONS))
-            ->method('save')
-            ->with($this->gridTable, '2021-01-01 01:02:03');
 
         $this->grid->refreshBySchedule();
     }
