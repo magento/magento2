@@ -19,13 +19,24 @@ $mainImageData = $block->getViewModel()->getMainProductImage();
 ?>
 
 <div class="gallery-placeholder _block-content-loading" data-gallery-role="gallery-placeholder">
+    <div data-gallery-start="gallery">
+    <div data-gallery-start="wrap">
+    <div data-gallery-start="stage">
+    <div data-gallery-start="shaft">
+    <div data-gallery-start="frame">
     <img
         alt="main product photo"
+        fetchpriority="high"
         class="gallery-placeholder__image"
         src="<?= /* @noEscape */ $mainImageData ?>"
         <?= $imageWidth ? 'width="'. $escaper->escapeHtmlAttr($imageWidth) .'"' : '' ?>
         <?= $imageHeight ? 'height="'. $escaper->escapeHtmlAttr($imageHeight) .'"' : '' ?>
     />
+    </div>
+    </div>
+    </div>
+    </div>
+    </div>
     <link itemprop="image" href="<?= /* @noEscape */ $mainImageData ?>">
 </div>
 <?php // phpcs:ignore Magento2.Legacy.PhtmlTemplate ?>
