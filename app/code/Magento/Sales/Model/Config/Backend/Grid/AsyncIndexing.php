@@ -14,8 +14,7 @@ use Magento\Framework\App\Cache\Type\Config;
 class AsyncIndexing extends \Magento\Framework\App\Config\Value
 {
     /**
-     * Dispatches corresponding event after saving of configuration
-     * value if it was changed.
+     * Dispatches corresponding event after saving of configuration value if it was changed.
      *
      * Dispatches next events:
      *
