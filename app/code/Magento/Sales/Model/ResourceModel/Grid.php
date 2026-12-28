@@ -153,7 +153,16 @@ class Grid extends AbstractGrid
                 break;
             }
             foreach (array_chunk($notSyncedIds, self::BATCH_SIZE) as $bunch) {
-                $timestamps = array_column($this->refreshBunch($bunch), 'updated_at');
+                $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch);
+                $fetchResult = $this->getConnection()->fetchAll($select);
+
+                $this->getConnection()->insertOnDuplicate(
+                    $this->getTable($this->gridTableName),
+                    $fetchResult,
+                    array_keys($this->columns)
+                );
+
+                $timestamps = array_column($fetchResult, 'updated_at');
                 if ($timestamps) {
                     $lastUpdatedAt = max(max($timestamps), $lastUpdatedAt);
                     $this->lastUpdateTimeCache->save($this->gridTableName, $lastUpdatedAt);
@@ -188,29 +197,18 @@ class Grid extends AbstractGrid
                 ->limit(self::BATCH_SIZE);
             $bunch = $this->getConnection()->fetchCol($select);
             if ($bunch) {
-                $this->refreshBunch($bunch);
+                // One statement, so that an entity saved at the same time is not overwritten with its previous values.
+                $this->getConnection()->query(
+                    $this->getConnection()->insertFromSelect(
+                        $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch),
+                        $this->getTable($this->gridTableName),
+                        array_keys($this->columns),
+                        AdapterInterface::INSERT_ON_DUPLICATE
+                    )
+                );
                 $entityId = end($bunch);
             }
         } while ($bunch);
-    }
-
-    /**
-     * Copies the given entities to the grid.
-     *
-     * @param array $entityIds
-     * @return array The rows written to the grid
-     */
-    private function refreshBunch(array $entityIds): array
-    {
-        $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $entityIds);
-        $rows = $this->getConnection()->fetchAll($select);
-        $this->getConnection()->insertOnDuplicate(
-            $this->getTable($this->gridTableName),
-            $rows,
-            array_keys($this->columns)
-        );
-
-        return $rows;
     }
 
     /**

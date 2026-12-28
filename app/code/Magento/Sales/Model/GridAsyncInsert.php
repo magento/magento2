@@ -82,16 +82,17 @@ class GridAsyncInsert
      */
     public function asyncInsert()
     {
-        $this->execute(0, function (): void {
-            $this->entityGrid->refreshBySchedule();
-        });
+        if ($this->globalConfig->getValue('dev/grid/async_indexing')) {
+            $this->execute(0, function (): void {
+                $this->entityGrid->refreshBySchedule();
+            });
+        }
     }
 
     /**
      * Syncs the grid completely when asynchronous indexing is disabled, as no scheduled run follows.
      *
-     * Waits for a scheduled run that is in progress. Used in the config_data_dev_grid_async_indexing_disabled event,
-     * when asynchronous grid indexing is still enabled in the loaded configuration.
+     * Waits for a scheduled run that is in progress.
      *
      * @return void
      */
@@ -107,7 +108,7 @@ class GridAsyncInsert
     }
 
     /**
-     * Refreshes the grid under its lock if asynchronous grid indexing is enabled.
+     * Refreshes the grid under its lock.
      *
      * @param int $lockTimeout
      * @param callable $refresh
@@ -115,9 +116,6 @@ class GridAsyncInsert
      */
     private function execute(int $lockTimeout, callable $refresh): void
     {
-        if (!$this->globalConfig->getValue('dev/grid/async_indexing')) {
-            return;
-        }
         if (!$this->lockManager || $this->lockName === '') {
             $refresh();
             return;

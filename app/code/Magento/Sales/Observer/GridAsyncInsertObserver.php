@@ -36,9 +36,6 @@ class GridAsyncInsertObserver implements ObserverInterface
      *
      * - config_data_dev_grid_async_indexing_disabled
      *
-     * Works only if asynchronous grid indexing is enabled
-     * in global settings.
-     *
      * Runs after the setting is committed. Within its transaction, changes made by a scheduled run
      * that was waited for would not be visible.
      *
