@@ -27,6 +27,11 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
     private const GRID_CURSOR_FLAG_PREFIX = 'sales_grid_async_last_entity_id_';
 
     /**
+     * Prefix for persisted per-grid position of the recovery scan behind the cursor.
+     */
+    private const GRID_RECOVERY_FLAG_PREFIX = 'sales_grid_async_recovery_entity_id_';
+
+    /**
      * @var ResourceConnection
      */
     private $resourceConnection;
@@ -45,6 +50,13 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
      * @var FlagManager
      */
     private $flagManager;
+
+    /**
+     * Grids whose recovery range was already scanned by this instance.
+     *
+     * @var bool[]
+     */
+    private $recoveredGrids = [];
 
     /**
      * NotSyncedDataProvider constructor.
@@ -76,19 +88,66 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
 
         $cursorFlagCode = self::GRID_CURSOR_FLAG_PREFIX . $gridTableName;
         $lastProcessedEntityId = $this->getLastProcessedEntityId($cursorFlagCode, $maxEntityId);
-        if ($lastProcessedEntityId >= $maxEntityId) {
+        if ($lastProcessedEntityId < $maxEntityId) {
+            $scanUntilEntityId = min($lastProcessedEntityId + self::ENTITY_ID_SCAN_RANGE, $maxEntityId);
+            $select = $this->idListQueryBuilder->build(
+                $mainTableName,
+                $gridTableName,
+                $lastProcessedEntityId,
+                $scanUntilEntityId
+            );
+            $ids = $this->getConnection()->fetchAll($select, [], \Zend_Db::FETCH_COLUMN);
+            if (!empty($ids)) {
+                return $ids;
+            }
+            $this->flagManager->saveFlag($cursorFlagCode, $scanUntilEntityId);
+            $lastProcessedEntityId = $scanUntilEntityId;
+        }
+
+        return $this->getMissingIdsBehindCursor($mainTableName, $gridTableName, $lastProcessedEntityId);
+    }
+
+    /**
+     * Returns missing entity IDs from the next range behind the cursor, starting over once the cursor is reached.
+     *
+     * A scheduled run calls the provider until nothing is left to sync. The position moves on once the range has no
+     * missing rows, so that rows which could not be written are found again by the next run. Only one range is
+     * completed per instance.
+     *
+     * @param string $mainTableName
+     * @param string $gridTableName
+     * @param int $lastProcessedEntityId
+     * @return array
+     */
+    private function getMissingIdsBehindCursor(
+        string $mainTableName,
+        string $gridTableName,
+        int $lastProcessedEntityId
+    ): array {
+        if (isset($this->recoveredGrids[$gridTableName])) {
             return [];
         }
-        $scanUntilEntityId = min($lastProcessedEntityId + self::ENTITY_ID_SCAN_RANGE, $maxEntityId);
+
+        $recoveryFlagCode = self::GRID_RECOVERY_FLAG_PREFIX . $gridTableName;
+        $scanFromEntityId = (int)$this->flagManager->getFlagData($recoveryFlagCode);
+        if ($scanFromEntityId >= $lastProcessedEntityId) {
+            $scanFromEntityId = 0;
+        }
+        $scanUntilEntityId = min($scanFromEntityId + self::ENTITY_ID_SCAN_RANGE, $lastProcessedEntityId);
         $select = $this->idListQueryBuilder->build(
             $mainTableName,
             $gridTableName,
-            $lastProcessedEntityId,
+            $scanFromEntityId,
             $scanUntilEntityId
         );
         $ids = $this->getConnection()->fetchAll($select, [], \Zend_Db::FETCH_COLUMN);
         if (empty($ids)) {
-            $this->flagManager->saveFlag($cursorFlagCode, $scanUntilEntityId);
+            // Start over right away, or new entities would keep the scan at the end of the table.
+            $this->flagManager->saveFlag(
+                $recoveryFlagCode,
+                $scanUntilEntityId < $lastProcessedEntityId ? $scanUntilEntityId : 0
+            );
+            $this->recoveredGrids[$gridTableName] = true;
         }
 
         return $ids;
