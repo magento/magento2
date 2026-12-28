@@ -79,6 +79,124 @@ define([
                 sidebar._removeItemAfter(elem);
                 expect(jQuery('body').trigger).not.toHaveBeenCalled();
             });
+
+            it('Redirects to shopping cart when removing the item currently being configured', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl')
+                    .and.returnValue('https://example.com/checkout/cart/configure/id/5/product_id/5/');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._redirect).toHaveBeenCalledWith('https://example.com/checkout/cart/');
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
+
+            it('Redirects to cart when removing configured item even if cart data already cleared', function () {
+                var elem = $('<input>').data('cart-item', 100);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl')
+                    .and.returnValue('https://example.com/checkout/cart/configure/product_id/9/id/100/?foo=1');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(jQuery('body').trigger).not.toHaveBeenCalled();
+                expect(sidebar._redirect).toHaveBeenCalledWith('https://example.com/checkout/cart/');
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
+
+            it('Redirects to shopping cart when configure URL uses query parameter id', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl')
+                    .and.returnValue('https://example.com/checkout/cart/configure/?product_id=9&id=5#top');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._redirect).toHaveBeenCalledWith('https://example.com/checkout/cart/');
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
+
+            it('Does not reload or redirect when removing a different item on configure page', function () {
+                var elem = $('<input>').data('cart-item', 7);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl')
+                    .and.returnValue('https://example.com/checkout/cart/configure/id/5/product_id/5/');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
+
+            it('Does not treat partial id prefix as matching configured item', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl')
+                    .and.returnValue('https://example.com/checkout/cart/configure/id/50/product_id/5/');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
+
+            it('Reloads when removing an item on the shopping cart page', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl').and.returnValue('https://example.com/checkout/cart/');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._reload).toHaveBeenCalled();
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+            });
+
+            it('Reloads when removing an item on the shopping cart index URL with query string', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl').and.returnValue('https://example.com/checkout/cart/index/?p=1');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._reload).toHaveBeenCalled();
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+            });
+
+            it('Does not reload or redirect when removing an item on a non-cart page', function () {
+                var elem = $('<input>').data('cart-item', 5);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl').and.returnValue('https://example.com/some-product.html');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+                expect(sidebar._reload).not.toHaveBeenCalled();
+            });
         });
 
         describe('Check update item quantity callback.', function () {

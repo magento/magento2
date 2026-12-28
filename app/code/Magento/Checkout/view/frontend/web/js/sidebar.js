@@ -253,7 +253,9 @@ define([
          * @private
          */
         _removeItemAfter: function (elem) {
-            var productData = this._getProductById(Number(elem.data('cart-item')));
+            var itemId = Number(elem.data('cart-item')),
+                productData = this._getProductById(itemId),
+                currentUrl = this._getCurrentUrl();
 
             if (!_.isUndefined(productData)) {
                 $(document).trigger('ajax:removeFromCart', {
@@ -264,11 +266,94 @@ define([
                         }
                     ]
                 });
-
-                if (window.location.href.indexOf(this.shoppingCartUrl) === 0) {
-                    window.location.reload();
-                }
             }
+
+            if (this._isConfiguringItem(currentUrl, itemId)) {
+                this._redirect(this.shoppingCartUrl);
+            } else if (!_.isUndefined(productData) && this._isShoppingCartPage(currentUrl)) {
+                this._reload();
+            }
+        },
+
+        /**
+         * Check if current URL is the shopping cart page
+         *
+         * @param {String} url
+         * @returns {Boolean}
+         * @private
+         */
+        _isShoppingCartPage: function (url) {
+            var cartUrl, pathUrl;
+
+            if (!this.shoppingCartUrl || typeof url !== 'string') {
+                return false;
+            }
+
+            cartUrl = this.shoppingCartUrl.split(/[?#]/)[0].replace(/\/+$/, '');
+            pathUrl = url.split(/[?#]/)[0];
+
+            return pathUrl === cartUrl ||
+                pathUrl === cartUrl + '/' ||
+                pathUrl === cartUrl + '/index' ||
+                pathUrl === cartUrl + '/index/';
+        },
+
+        /**
+         * Check if current URL is the configure page for the given quote item ID
+         *
+         * @param {String} url
+         * @param {Number} itemId
+         * @returns {Boolean}
+         * @private
+         */
+        _isConfiguringItem: function (url, itemId) {
+            var cartUrl, configureUrl, urlWithoutHash, pathUrl, match;
+
+            if (!this.shoppingCartUrl || typeof url !== 'string') {
+                return false;
+            }
+
+            cartUrl = this.shoppingCartUrl.split(/[?#]/)[0].replace(/\/+$/, '');
+            configureUrl = cartUrl + '/configure';
+            urlWithoutHash = url.split('#')[0];
+            pathUrl = urlWithoutHash.split('?')[0];
+
+            if (pathUrl !== configureUrl && pathUrl.indexOf(configureUrl + '/') !== 0) {
+                return false;
+            }
+
+            match = pathUrl.match(/\/id\/(\d+)(?:\/|$)/) || urlWithoutHash.match(/[?&]id=(\d+)(?:&|$)/);
+
+            return Boolean(match && Number(match[1]) === itemId);
+        },
+
+        /**
+         * Get current page URL
+         *
+         * @returns {String}
+         * @private
+         */
+        _getCurrentUrl: function () {
+            return window.location.href;
+        },
+
+        /**
+         * Redirect browser to the given URL
+         *
+         * @param {String} url
+         * @private
+         */
+        _redirect: function (url) {
+            window.location.href = url;
+        },
+
+        /**
+         * Reload current browser page
+         *
+         * @private
+         */
+        _reload: function () {
+            window.location.reload();
         },
 
         /**
