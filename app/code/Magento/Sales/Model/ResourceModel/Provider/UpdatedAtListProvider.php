@@ -138,7 +138,8 @@ class UpdatedAtListProvider implements NotSyncedDataProviderInterface, NotSynced
             ->limit(self::ENTITY_ID_SCAN_RANGE);
         $ids = $this->getMismatchedIds($range, $gridTableName);
         if (empty($ids)) {
-            $this->flagManager->saveFlag($flagCode, $scanUntilEntityId);
+            // Start over right away, or new entities would keep the scan at the end of the table.
+            $this->flagManager->saveFlag($flagCode, $scanUntilEntityId < $maxEntityId ? $scanUntilEntityId : 0);
             $this->scannedCutoffs[$gridTableName] = $cutoff;
         }
 

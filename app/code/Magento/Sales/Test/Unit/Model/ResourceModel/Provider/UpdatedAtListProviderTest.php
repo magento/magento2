@@ -41,6 +41,15 @@ class UpdatedAtListProviderTest extends TestCase
         self::assertSame(['2', '3'], $this->getIds($provider, '2026-01-01 12:01:00'));
     }
 
+    public function testGetIdsWithCutoffStartsOverOnceTheLastRangeHasNoMismatches(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->method('getFlagData')->willReturn(20000);
+        $flagManager->expects($this->once())->method('saveFlag')->with(self::FLAG, 0);
+
+        self::assertSame([], $this->getIds($this->createProvider($flagManager, [[], []])));
+    }
+
     public function testGetIdsWithCutoffSkipsRangeIfLatestUpdatesCoverTheTable(): void
     {
         $flagManager = $this->createMock(FlagManager::class);
