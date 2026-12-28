@@ -209,4 +209,77 @@ define([
             expect(element.find('[data-gallery-role="gallery"]').length).toBe(0);
         });
     });
+    describe('Gallery with the image of the page', function () {
+        var good = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+            broken = 'data:image/gif;base64,AAAA',
+            start;
+
+        /**
+         * Starts the gallery on a page whose image has the address "src" and is loaded, or has failed, already
+         */
+        start = function (src, callback) {
+            var image = new Image();
+
+            options.data = [
+                {img: src, thumb: good, full: src, type: 'image', isMain: true},
+                {img: good + '#2', thumb: good + '#2', full: good + '#2', type: 'image'}
+            ];
+            element = $('<div class="gallery-placeholder" data-gallery-role="gallery-placeholder">' +
+                '<div data-gallery-start="gallery"><div data-gallery-start="wrap"><div data-gallery-start="stage">' +
+                '<div data-gallery-start="shaft"><div data-gallery-start="frame"></div></div></div></div></div>' +
+                '</div>').appendTo('body');
+            image.className = 'gallery-placeholder__image';
+            image.onload = image.onerror = function () {
+                image.onload = image.onerror = null;
+                gallery = new Gallery(options, element);
+                callback(image);
+            };
+            element.find('[data-gallery-start="frame"]').append(image);
+            image.src = src;
+        };
+
+        afterEach(function () {
+            element.remove();
+        });
+
+        it('Keeps the image and never hides it', function (done) {
+            start(good, function (image) {
+                var hidden = 0,
+                    timer = setInterval(function () {
+                        var $image = $(image);
+
+                        if ($image.is('.fotorama__img') && !$image.closest('.fotorama__loaded--img').length) {
+                            hidden++;
+                        }
+                    }, 0),
+                    observer = new MutationObserver(function () {
+                        if (!$(image).closest('.fotorama__loaded--img').length) {
+                            hidden++;
+                        }
+                    });
+
+                observer.observe(image, {attributes: true, attributeFilter: ['aria-hidden']});
+                setTimeout(function () {
+                    clearInterval(timer);
+                    observer.disconnect();
+                    expect(element.find('.fotorama__active .fotorama__img')[0]).toBe(image);
+                    expect(hidden).toBe(0);
+                    done();
+                }, 500);
+            });
+        });
+
+        it('Shows the thumbnail when the image of the page is broken', function (done) {
+            start(broken, function (image) {
+                setTimeout(function () {
+                    var $frame = element.find('.fotorama__active');
+
+                    expect($frame.is('.fotorama__loaded--img')).toBe(true);
+                    expect($frame.find('.fotorama__img').attr('src')).toBe(good);
+                    expect($frame.find('.fotorama__img')[0]).not.toBe(image);
+                    done();
+                }, 1000);
+            });
+        });
+    });
 });
