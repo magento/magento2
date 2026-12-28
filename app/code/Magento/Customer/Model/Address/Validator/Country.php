@@ -104,7 +104,7 @@ class Country implements ValidatorInterface
         $countryModel = $address->getCountryModel();
         $regionCollection = $countryModel->getRegionCollection();
         $region = $address->getRegion();
-        $regionId = (string)$address->getRegionId();
+        $regionId = $address->getRegionId() ? (string)$address->getRegionId() : '';
         $allowedRegions = $regionCollection->getAllIds();
         $isRegionRequired = $this->directoryData->isRegionRequired($countryId);
         if ($isRegionRequired && empty($allowedRegions) && !ValidatorChain::is($region, NotEmpty::class)) {
