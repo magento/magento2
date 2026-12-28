@@ -30,22 +30,25 @@ class GridAsyncInsertObserver implements ObserverInterface
     }
 
     /**
-     * Handles asynchronous insertion of the new entity into
-     * corresponding grid during cron job.
+     * Syncs the corresponding grid completely when asynchronous indexing is disabled.
      *
-     * Also method is used in the next events:
+     * Used in the next events:
      *
      * - config_data_dev_grid_async_indexing_disabled
      *
-     * Works only if asynchronous grid indexing is enabled
-     * in global settings.
+     * Runs after the setting is committed. Within its transaction, changes made by a scheduled run
+     * that was waited for would not be visible.
      *
      * @param \Magento\Framework\Event\Observer $observer
      * @return void
-     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function execute(\Magento\Framework\Event\Observer $observer)
     {
-        $this->asyncInsert->asyncInsert();
+        $resource = $observer->getEvent()->getDataObject()?->getResource();
+        if ($resource && $resource->getConnection()->getTransactionLevel() > 0) {
+            $resource->addCommitCallback([$this->asyncInsert, 'asyncInsertAll']);
+        } else {
+            $this->asyncInsert->asyncInsertAll();
+        }
     }
 }

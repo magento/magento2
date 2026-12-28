@@ -172,6 +172,46 @@ class Grid extends AbstractGrid
     }
 
     /**
+     * Syncs the grid completely, for when no scheduled run will follow.
+     *
+     * A scheduled run looks for timestamp mismatches in a limited number of rows only. This also checks all others.
+     *
+     * @return void
+     */
+    public function refreshAll(): void
+    {
+        $this->refreshBySchedule();
+
+        $entityId = 0;
+        do {
+            $select = $this->getConnection()->select()
+                ->from(['main_table' => $this->getTable($this->mainTableName)], ['entity_id'])
+                ->joinInner(
+                    ['grid_table' => $this->getTable($this->gridTableName)],
+                    'main_table.entity_id = grid_table.entity_id'
+                    . ' AND (main_table.updated_at <> grid_table.updated_at OR grid_table.updated_at IS NULL)',
+                    []
+                )
+                ->where('main_table.entity_id > ?', $entityId)
+                ->order('main_table.entity_id')
+                ->limit(self::BATCH_SIZE);
+            $bunch = $this->getConnection()->fetchCol($select);
+            if ($bunch) {
+                // One statement, so that an entity saved at the same time is not overwritten with its previous values.
+                $this->getConnection()->query(
+                    $this->getConnection()->insertFromSelect(
+                        $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch),
+                        $this->getTable($this->gridTableName),
+                        array_keys($this->columns),
+                        AdapterInterface::INSERT_ON_DUPLICATE
+                    )
+                );
+                $entityId = end($bunch);
+            }
+        } while ($bunch);
+    }
+
+    /**
      * Get order id field.
      *
      * @return string

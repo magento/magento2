@@ -10,6 +10,7 @@ namespace Magento\Sales\Test\Unit\Model;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Sales\Model\GridAsyncInsert;
+use Magento\Sales\Model\ResourceModel\Grid;
 use Magento\Sales\Model\ResourceModel\GridInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -70,5 +71,19 @@ class GridAsyncInsertTest extends TestCase
             $this->scopeConfig
         );
         $model->asyncInsert();
+    }
+
+    public function testAsyncInsertAllWaitsForScheduledRunAndSyncsCompletely(): void
+    {
+        $grid = $this->createMock(Grid::class);
+        $grid->expects($this->once())->method('refreshAll');
+        $this->lockManager->expects($this->once())
+            ->method('lock')
+            ->with('lock_name', $this->greaterThan(0))
+            ->willReturn(true);
+        $this->lockManager->expects($this->once())->method('unlock')->with('lock_name');
+
+        $model = new GridAsyncInsert($grid, $this->scopeConfig, $this->lockManager, $this->logger, 'lock_name');
+        $model->asyncInsertAll();
     }
 }

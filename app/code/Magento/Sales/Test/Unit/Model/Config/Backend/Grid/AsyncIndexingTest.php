@@ -7,10 +7,13 @@ declare(strict_types=1);
 
 namespace Magento\Sales\Test\Unit\Model\Config\Backend\Grid;
 
+use Magento\Framework\App\Cache\Type\Config as ConfigCache;
+use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Event\Manager;
 use Magento\Framework\Model\Context;
+use Magento\Framework\Model\ResourceModel\Db\AbstractDb;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Sales\Model\Config\Backend\Grid\AsyncIndexing;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -18,8 +21,7 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Unit test of backend model for global configuration value
- * 'dev/grid/async_indexing'.
+ * Unit test of backend model for global configuration value 'dev/grid/async_indexing'.
  */
 class AsyncIndexingTest extends TestCase
 {
@@ -43,6 +45,16 @@ class AsyncIndexingTest extends TestCase
      */
     protected $eventManager;
 
+    /**
+     * @var AbstractDb|MockObject
+     */
+    private $resource;
+
+    /**
+     * @var TypeListInterface|MockObject
+     */
+    private $cacheTypeList;
+
     protected function setUp(): void
     {
         $objectManager = new ObjectManager($this);
@@ -54,11 +66,16 @@ class AsyncIndexingTest extends TestCase
         $this->context = $this->createPartialMock(Context::class, ['getEventDispatcher']);
         $this->context->expects($this->any())->method('getEventDispatcher')->willReturn($this->eventManager);
 
+        $this->resource = $this->createMock(AbstractDb::class);
+        $this->cacheTypeList = $this->createMock(TypeListInterface::class);
+
         $this->object = $objectManager->getObject(
             AsyncIndexing::class,
             [
                 'config' => $this->config,
-                'context' => $this->context
+                'context' => $this->context,
+                'cacheTypeList' => $this->cacheTypeList,
+                'resource' => $this->resource
             ]
         );
     }
@@ -87,6 +104,21 @@ class AsyncIndexingTest extends TestCase
 
         $object = $this->object->afterSave();
         $this->assertEquals($this->object, $object);
+    }
+
+    public function testDisablingCleansConfigCacheOnceCommitted(): void
+    {
+        $this->object->setData(['value' => 0, 'path' => 'dev/grid/async_indexing']);
+        $this->config->method('getValue')->willReturn(1);
+        $this->resource->expects($this->once())->method('addCommitCallback')->willReturnCallback(
+            function (callable $callback): AbstractDb {
+                $this->cacheTypeList->expects($this->once())->method('cleanType')->with(ConfigCache::TYPE_IDENTIFIER);
+                $callback();
+                return $this->resource;
+            }
+        );
+
+        $this->object->afterSave();
     }
 
     /**

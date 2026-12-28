@@ -10,47 +10,81 @@ namespace Magento\Sales\Test\Unit\Model\ResourceModel\Provider;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
-use Magento\Sales\Model\Grid\LastUpdateTimeCache;
+use Magento\Framework\FlagManager;
 use Magento\Sales\Model\ResourceModel\Provider\UpdatedAtListProvider;
 use PHPUnit\Framework\TestCase;
 
 class UpdatedAtListProviderTest extends TestCase
 {
-    public function testGetIdsWithCutoffDoesNotExcludeTimestampMismatchesBehindWatermark(): void
-    {
-        $cutoff = '2026-01-01 12:00:00';
-        $select = $this->createMock(Select::class);
-        $select->expects($this->once())
-            ->method('from')
-            ->with(['main_table' => 'prefix_sales_order'], ['main_table.entity_id'])
-            ->willReturnSelf();
-        $select->expects($this->once())
-            ->method('joinInner')
-            ->with(
-                ['grid_table' => 'prefix_sales_order_grid'],
-                'main_table.entity_id = grid_table.entity_id'
-                . ' AND (main_table.updated_at <> grid_table.updated_at OR grid_table.updated_at IS NULL)',
-                []
-            )
-            ->willReturnSelf();
-        $select->expects($this->once())
-            ->method('where')
-            ->with('main_table.updated_at <= ?', $cutoff)
-            ->willReturnSelf();
+    private const CUTOFF = '2026-01-01 12:00:00';
 
+    private const FLAG = 'sales_grid_async_timestamp_entity_id_sales_order_grid';
+
+    public function testGetIdsWithCutoffKeepsPositionUntilRangeHasNoMismatches(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->expects($this->never())->method('saveFlag');
+        $provider = $this->createProvider($flagManager, [['1', '2'], ['2', '3'], [], ['3']]);
+
+        self::assertSame(['1', '2', '3'], $this->getIds($provider));
+        self::assertSame(['3'], $this->getIds($provider));
+    }
+
+    public function testGetIdsWithCutoffCompletesOneRangePerCutoff(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->expects($this->once())->method('saveFlag')->with(self::FLAG, 10000);
+        $provider = $this->createProvider($flagManager, [['1'], [], [], ['2'], ['3']]);
+
+        self::assertSame(['1'], $this->getIds($provider));
+        self::assertSame([], $this->getIds($provider), 'Only the latest updates are checked again.');
+        self::assertSame(['2', '3'], $this->getIds($provider, '2026-01-01 12:01:00'));
+    }
+
+    public function testGetIdsWithCutoffStartsOverOnceTheLastRangeHasNoMismatches(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->method('getFlagData')->willReturn(20000);
+        $flagManager->expects($this->once())->method('saveFlag')->with(self::FLAG, 0);
+
+        self::assertSame([], $this->getIds($this->createProvider($flagManager, [[], []])));
+    }
+
+    public function testGetIdsWithCutoffSkipsRangeIfLatestUpdatesCoverTheTable(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->expects($this->never())->method('saveFlag');
+
+        self::assertSame(['1'], $this->getIds($this->createProvider($flagManager, [['1']], 10000)));
+    }
+
+    private function getIds(UpdatedAtListProvider $provider, string $cutoff = self::CUTOFF): array
+    {
+        return $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', $cutoff);
+    }
+
+    /**
+     * Creates a provider whose queries for mismatches return the given results in turn.
+     */
+    private function createProvider(
+        FlagManager $flagManager,
+        array $results,
+        int $maxEntityId = 25000
+    ): UpdatedAtListProvider {
+        $select = $this->createStub(Select::class);
+        foreach (['from', 'joinInner', 'where', 'order', 'limit'] as $method) {
+            $select->method($method)->willReturnSelf();
+        }
         $connection = $this->createMock(AdapterInterface::class);
         $connection->method('select')->willReturn($select);
-        $connection->expects($this->once())
+        $connection->method('fetchOne')->willReturn($maxEntityId);
+        $connection->expects($this->exactly(count($results)))
             ->method('fetchAll')
-            ->with($select, [], \Zend_Db::FETCH_COLUMN)
-            ->willReturn(['42']);
+            ->willReturnOnConsecutiveCalls(...$results);
         $resourceConnection = $this->createStub(ResourceConnection::class);
         $resourceConnection->method('getConnection')->willReturn($connection);
-        $resourceConnection->method('getTableName')
-            ->willReturnCallback(static fn(string $table): string => 'prefix_' . $table);
+        $resourceConnection->method('getTableName')->willReturnArgument(0);
 
-        $provider = new UpdatedAtListProvider($resourceConnection);
-
-        self::assertSame(['42'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', $cutoff));
+        return new UpdatedAtListProvider($resourceConnection, $flagManager);
     }
 }
