@@ -39,24 +39,20 @@ class UpdatedAtListProviderTest extends TestCase
         $flagManager = $this->createMock(FlagManager::class);
         $flagManager->method('getFlagData')->with(self::FLAG)->willReturn($position);
         $flagManager->expects($this->once())->method('saveFlag')->with(self::FLAG, $scanUntil);
-        $provider = $this->createProvider($flagManager, [['42', '7'], ['7', '3']]);
+        $provider = $this->createProvider($flagManager, [['42', '7'], ['7', '3'], [], []]);
+        $range = [
+            'entity_id > ?' => $scanFrom,
+            'entity_id <= ?' => $scanUntil,
+            'updated_at <= ?' => self::CUTOFF,
+            'limit' => 10000
+        ];
 
         self::assertSame(
             ['42', '7', '3'],
             $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF)
         );
-        self::assertSame(
-            [
-                self::LATEST_UPDATES,
-                [
-                    'entity_id > ?' => $scanFrom,
-                    'entity_id <= ?' => $scanUntil,
-                    'updated_at <= ?' => self::CUTOFF,
-                    'limit' => 10000
-                ]
-            ],
-            $this->queries
-        );
+        self::assertSame([], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
+        self::assertSame([self::LATEST_UPDATES, $range, self::LATEST_UPDATES, $range], $this->queries);
     }
 
     public static function rangeDataProvider(): array
@@ -69,13 +65,23 @@ class UpdatedAtListProviderTest extends TestCase
         ];
     }
 
-    public function testGetIdsWithCutoffScansOneRangePerCutoff(): void
+    public function testGetIdsWithCutoffKeepsPositionUntilRangeHasNoMismatches(): void
     {
         $flagManager = $this->createMock(FlagManager::class);
-        $flagManager->expects($this->exactly(2))->method('saveFlag');
-        $provider = $this->createProvider($flagManager, [['1'], ['2'], [], ['3'], ['4']]);
+        $flagManager->expects($this->never())->method('saveFlag');
+        $provider = $this->createProvider($flagManager, [[], ['2'], [], ['2']]);
 
-        self::assertSame(['1', '2'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
+        self::assertSame(['2'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
+        self::assertSame(['2'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
+    }
+
+    public function testGetIdsWithCutoffCompletesOneRangePerCutoff(): void
+    {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->expects($this->once())->method('saveFlag');
+        $provider = $this->createProvider($flagManager, [['1'], [], [], ['3'], ['4']]);
+
+        self::assertSame(['1'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
         self::assertSame([], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
         self::assertSame(self::LATEST_UPDATES, $this->queries[2]);
         self::assertSame(
@@ -84,8 +90,21 @@ class UpdatedAtListProviderTest extends TestCase
         );
     }
 
-    private function createProvider(FlagManager $flagManager, array $results): UpdatedAtListProvider
+    public function testGetIdsWithCutoffSkipsRangeIfLatestUpdatesCoverTheTable(): void
     {
+        $flagManager = $this->createMock(FlagManager::class);
+        $flagManager->expects($this->never())->method('saveFlag');
+        $provider = $this->createProvider($flagManager, [['1']], '10000');
+
+        self::assertSame(['1'], $provider->getIdsWithCutoff('sales_order', 'sales_order_grid', self::CUTOFF));
+        self::assertSame([self::LATEST_UPDATES], $this->queries);
+    }
+
+    private function createProvider(
+        FlagManager $flagManager,
+        array $results,
+        string $maxEntityId = '25000'
+    ): UpdatedAtListProvider {
         $bounds = new \SplObjectStorage();
         $connection = $this->createStub(AdapterInterface::class);
         $connection->method('select')->willReturnCallback(function () use ($bounds): Select {
@@ -125,7 +144,7 @@ class UpdatedAtListProviderTest extends TestCase
             );
             return $select;
         });
-        $connection->method('fetchOne')->willReturn('25000');
+        $connection->method('fetchOne')->willReturn($maxEntityId);
         $connection->method('fetchAll')->willReturnCallback(
             function (Select $select) use (&$results, $bounds): array {
                 $this->queries[] = $bounds[$select];

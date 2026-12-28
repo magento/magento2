@@ -6,6 +6,7 @@
 namespace Magento\Sales\Model;
 
 use Magento\Framework\Lock\LockManagerInterface;
+use Magento\Sales\Model\ResourceModel\Grid;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -16,6 +17,11 @@ use Psr\Log\LoggerInterface;
  */
 class GridAsyncInsert
 {
+    /**
+     * Seconds to wait for a scheduled run when asynchronous indexing is disabled.
+     */
+    private const DISABLE_LOCK_TIMEOUT = 60;
+
     /**
      * Entity grid model.
      *
@@ -69,10 +75,6 @@ class GridAsyncInsert
     /**
      * Handles asynchronous insertion of the new entity into corresponding grid during cron job.
      *
-     * Also, method is used in the next events:
-     *
-     * - config_data_dev_grid_async_indexing_disabled
-     *
      * Works only if asynchronous grid indexing is enabled
      * in global settings.
      *
@@ -80,24 +82,58 @@ class GridAsyncInsert
      */
     public function asyncInsert()
     {
-        if ($this->globalConfig->getValue('dev/grid/async_indexing')) {
-            if ($this->lockManager && $this->lockName !== '') {
-                if (!$this->lockManager->lock($this->lockName, 0)) {
-                    if ($this->logger) {
-                        $this->logger->warning(
-                            sprintf('Grid async insert is locked: %s, skipping run', $this->lockName)
-                        );
-                    }
-                    return;
-                }
-                try {
-                    $this->entityGrid->refreshBySchedule();
-                } finally {
-                    $this->lockManager->unlock($this->lockName);
-                }
+        $this->execute(0, function (): void {
+            $this->entityGrid->refreshBySchedule();
+        });
+    }
+
+    /**
+     * Syncs the grid completely before asynchronous indexing is disabled, as no scheduled run follows.
+     *
+     * Waits for a scheduled run that is in progress. Used in the config_data_dev_grid_async_indexing_disabled event,
+     * when asynchronous grid indexing is still enabled in the loaded configuration.
+     *
+     * @return void
+     */
+    public function asyncInsertAll(): void
+    {
+        $this->execute(self::DISABLE_LOCK_TIMEOUT, function (): void {
+            if ($this->entityGrid instanceof Grid) {
+                $this->entityGrid->refreshAll();
             } else {
                 $this->entityGrid->refreshBySchedule();
             }
+        });
+    }
+
+    /**
+     * Refreshes the grid under its lock if asynchronous grid indexing is enabled.
+     *
+     * @param int $lockTimeout
+     * @param callable $refresh
+     * @return void
+     */
+    private function execute(int $lockTimeout, callable $refresh): void
+    {
+        if (!$this->globalConfig->getValue('dev/grid/async_indexing')) {
+            return;
+        }
+        if (!$this->lockManager || $this->lockName === '') {
+            $refresh();
+            return;
+        }
+        if (!$this->lockManager->lock($this->lockName, $lockTimeout)) {
+            if ($this->logger) {
+                $this->logger->warning(
+                    sprintf('Grid async insert is locked: %s, skipping run', $this->lockName)
+                );
+            }
+            return;
+        }
+        try {
+            $refresh();
+        } finally {
+            $this->lockManager->unlock($this->lockName);
         }
     }
 }

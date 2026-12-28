@@ -9,9 +9,12 @@ namespace Magento\Sales\Model\ResourceModel\Provider;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\FlagManager;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Sales\Model\ResourceModel\Grid;
+use Magento\TestFramework\Fixture\AppArea;
+use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -42,17 +45,17 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     #[DataFixture('Magento/Sales/_files/order.php')]
     public function testOlderMismatchesAreFoundOneRangePerRunWithoutDelayingLatestUpdates(): void
     {
-        $first = (int)$this->connection->fetchOne(
-            $this->connection->select()->from($this->connection->getTableName('sales_order'), 'entity_id')
-                ->where('increment_id = ?', '100000001')
-        );
-        $last = $first + 2 * self::RANGE;
+        [$first, $last] = $this->createOrdersWithOldMismatches();
         $latest = $first + self::RANGE + 1;
-        $this->createOrders($first + 1, $last);
-        $this->objectManager->get(FlagManager::class)
-            ->saveFlag('sales_grid_async_timestamp_entity_id_' . self::GRID, $first - 1);
-        $this->makeGridRowStale($first, self::OLD_TIMESTAMP);
-        $this->makeGridRowStale($last, self::OLD_TIMESTAMP);
+
+        // A run that finds the first order but fails to write it does not move the scan.
+        self::assertContains(
+            $first,
+            array_map(
+                'intval',
+                $this->objectManager->create(UpdatedAtListProvider::class)->getIds('sales_order', self::GRID)
+            )
+        );
 
         // The scan starts at the first order, so the last order is in the third range.
         foreach ([[$first], [], [$last]] as $run => $expected) {
@@ -74,6 +77,42 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
             $this->runSchedule();
         }
         self::assertFalse($this->isStale($first));
+    }
+
+    #[
+        AppArea('adminhtml'),
+        Config('dev/grid/async_indexing', 1),
+        DataFixture('Magento/Sales/_files/order.php')
+    ]
+    public function testDisablingAsyncIndexingSyncsAllMismatches(): void
+    {
+        [$first, $last] = $this->createOrdersWithOldMismatches();
+
+        $this->objectManager->get(ManagerInterface::class)->dispatch('config_data_dev_grid_async_indexing_disabled');
+
+        self::assertFalse($this->isStale($first));
+        self::assertFalse($this->isStale($last), 'No scheduled run follows, so all orders must be synced.');
+    }
+
+    /**
+     * Creates orders in three scan ranges. The first and the last one differ from the grid.
+     *
+     * @return int[] IDs of the first and the last order
+     */
+    private function createOrdersWithOldMismatches(): array
+    {
+        $first = (int)$this->connection->fetchOne(
+            $this->connection->select()->from($this->connection->getTableName('sales_order'), 'entity_id')
+                ->where('increment_id = ?', '100000001')
+        );
+        $last = $first + 2 * self::RANGE;
+        $this->createOrders($first + 1, $last);
+        $this->objectManager->get(FlagManager::class)
+            ->saveFlag('sales_grid_async_timestamp_entity_id_' . self::GRID, $first - 1);
+        $this->makeGridRowStale($first, self::OLD_TIMESTAMP);
+        $this->makeGridRowStale($last, self::OLD_TIMESTAMP);
+
+        return [$first, $last];
     }
 
     /**

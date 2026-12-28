@@ -153,22 +153,64 @@ class Grid extends AbstractGrid
                 break;
             }
             foreach (array_chunk($notSyncedIds, self::BATCH_SIZE) as $bunch) {
-                $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $bunch);
-                $fetchResult = $this->getConnection()->fetchAll($select);
-
-                $this->getConnection()->insertOnDuplicate(
-                    $this->getTable($this->gridTableName),
-                    $fetchResult,
-                    array_keys($this->columns)
-                );
-
-                $timestamps = array_column($fetchResult, 'updated_at');
+                $timestamps = array_column($this->refreshBunch($bunch), 'updated_at');
                 if ($timestamps) {
                     $lastUpdatedAt = max(max($timestamps), $lastUpdatedAt);
                     $this->lastUpdateTimeCache->save($this->gridTableName, $lastUpdatedAt);
                 }
             }
         }
+    }
+
+    /**
+     * Syncs the grid completely, for when no scheduled run will follow.
+     *
+     * A scheduled run looks for timestamp mismatches in a limited number of rows only. This also checks all others.
+     *
+     * @return void
+     */
+    public function refreshAll(): void
+    {
+        $this->refreshBySchedule();
+
+        $entityId = 0;
+        do {
+            $select = $this->getConnection()->select()
+                ->from(['main_table' => $this->getTable($this->mainTableName)], ['entity_id'])
+                ->joinInner(
+                    ['grid_table' => $this->getTable($this->gridTableName)],
+                    'main_table.entity_id = grid_table.entity_id'
+                    . ' AND (main_table.updated_at <> grid_table.updated_at OR grid_table.updated_at IS NULL)',
+                    []
+                )
+                ->where('main_table.entity_id > ?', $entityId)
+                ->order('main_table.entity_id')
+                ->limit(self::BATCH_SIZE);
+            $bunch = $this->getConnection()->fetchCol($select);
+            if ($bunch) {
+                $this->refreshBunch($bunch);
+                $entityId = end($bunch);
+            }
+        } while ($bunch);
+    }
+
+    /**
+     * Copies the given entities to the grid.
+     *
+     * @param array $entityIds
+     * @return array The rows written to the grid
+     */
+    private function refreshBunch(array $entityIds): array
+    {
+        $select = $this->getGridOriginSelect()->where($this->mainTableName . '.entity_id IN (?)', $entityIds);
+        $rows = $this->getConnection()->fetchAll($select);
+        $this->getConnection()->insertOnDuplicate(
+            $this->getTable($this->gridTableName),
+            $rows,
+            array_keys($this->columns)
+        );
+
+        return $rows;
     }
 
     /**

@@ -90,7 +90,7 @@ class UpdatedAtListProvider implements NotSyncedDataProviderInterface, NotSynced
         $latestUpdates = $this->connection->select()
             ->from($mainTableName, ['entity_id', 'updated_at'])
             ->where('updated_at <= ?', $cutoff)
-            ->order('updated_at ' . Select::SQL_DESC)
+            ->order(['updated_at ' . Select::SQL_DESC, 'entity_id ' . Select::SQL_DESC])
             ->limit(self::LATEST_UPDATES_LIMIT);
 
         return array_values(array_unique(array_merge(
@@ -102,8 +102,9 @@ class UpdatedAtListProvider implements NotSyncedDataProviderInterface, NotSynced
     /**
      * Returns mismatches from the next range of entity IDs, starting over once the last entity is reached.
      *
-     * A scheduled run calls the provider with the same cutoff until nothing is left to sync, so only one range is
-     * scanned per cutoff.
+     * A scheduled run calls the provider with the same cutoff until nothing is left to sync. The position moves on once
+     * the range has no mismatches, so that rows which could not be written are found again by the next run. Only one
+     * range is completed per cutoff.
      *
      * @param string $mainTableName
      * @param string $gridTableName
@@ -115,11 +116,14 @@ class UpdatedAtListProvider implements NotSyncedDataProviderInterface, NotSynced
         if (($this->scannedCutoffs[$gridTableName] ?? null) === $cutoff) {
             return [];
         }
-        $this->scannedCutoffs[$gridTableName] = $cutoff;
 
         $maxEntityId = (int)$this->connection->fetchOne(
             $this->connection->select()->from($mainTableName, [new \Zend_Db_Expr('MAX(entity_id)')])
         );
+        if ($maxEntityId <= self::LATEST_UPDATES_LIMIT) {
+            // The check of the latest updates covers the whole table.
+            return [];
+        }
         $flagCode = self::GRID_SCAN_FLAG_PREFIX . $gridTableName;
         $scanFromEntityId = (int)$this->flagManager->getFlagData($flagCode);
         if ($scanFromEntityId >= $maxEntityId) {
@@ -133,7 +137,10 @@ class UpdatedAtListProvider implements NotSyncedDataProviderInterface, NotSynced
             ->where('updated_at <= ?', $cutoff)
             ->limit(self::ENTITY_ID_SCAN_RANGE);
         $ids = $this->getMismatchedIds($range, $gridTableName);
-        $this->flagManager->saveFlag($flagCode, $scanUntilEntityId);
+        if (empty($ids)) {
+            $this->flagManager->saveFlag($flagCode, $scanUntilEntityId);
+            $this->scannedCutoffs[$gridTableName] = $cutoff;
+        }
 
         return $ids;
     }
