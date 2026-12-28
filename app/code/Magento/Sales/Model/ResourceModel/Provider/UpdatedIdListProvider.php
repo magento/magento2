@@ -140,7 +140,6 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
             $scanFromEntityId,
             $scanUntilEntityId
         );
-        $select->limit(self::ENTITY_ID_SCAN_RANGE);
         $ids = $this->getConnection()->fetchAll($select, [], \Zend_Db::FETCH_COLUMN);
         if (empty($ids)) {
             $this->flagManager->saveFlag($recoveryFlagCode, $scanUntilEntityId);
