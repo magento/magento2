@@ -24,8 +24,6 @@ use PHPUnit\Framework\TestCase;
  */
 class UpdatedAtListProviderBoundedScanTest extends TestCase
 {
-    private const GRID = 'sales_order_grid';
-
     private const RANGE = 10000;
 
     private const OLD_TIMESTAMP = '2020-01-01 12:00:00';
@@ -36,10 +34,19 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     /** @var AdapterInterface */
     private AdapterInterface $connection;
 
+    /** @var string */
+    private string $orderTable;
+
+    /** @var string */
+    private string $gridTable;
+
     protected function setUp(): void
     {
         $this->objectManager = Bootstrap::getObjectManager();
-        $this->connection = $this->objectManager->get(ResourceConnection::class)->getConnection('sales');
+        $resource = $this->objectManager->get(ResourceConnection::class);
+        $this->connection = $resource->getConnection('sales');
+        $this->orderTable = $resource->getTableName('sales_order', 'sales');
+        $this->gridTable = $resource->getTableName('sales_order_grid', 'sales');
     }
 
     #[DataFixture('Magento/Sales/_files/order.php')]
@@ -53,7 +60,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
             $first,
             array_map(
                 'intval',
-                $this->objectManager->create(UpdatedAtListProvider::class)->getIds('sales_order', self::GRID)
+                $this->objectManager->create(UpdatedAtListProvider::class)->getIds($this->orderTable, $this->gridTable)
             )
         );
 
@@ -102,13 +109,13 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     private function createOrdersWithOldMismatches(): array
     {
         $first = (int)$this->connection->fetchOne(
-            $this->connection->select()->from($this->connection->getTableName('sales_order'), 'entity_id')
+            $this->connection->select()->from($this->orderTable, 'entity_id')
                 ->where('increment_id = ?', '100000001')
         );
         $last = $first + 2 * self::RANGE;
         $this->createOrders([...range($first + 1, $first + self::RANGE), $last]);
         $this->objectManager->get(FlagManager::class)
-            ->saveFlag('sales_grid_async_timestamp_entity_id_' . self::GRID, $first - 1);
+            ->saveFlag('sales_grid_async_timestamp_entity_id_' . $this->gridTable, $first - 1);
         $this->makeGridRowStale($first, self::OLD_TIMESTAMP);
         $this->makeGridRowStale($last, self::OLD_TIMESTAMP);
 
@@ -136,7 +143,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
         $updatedAt = gmdate('Y-m-d H:i:s', time() - 60);
         foreach (array_chunk($entityIds, 5000) as $chunk) {
             $this->connection->insertMultiple(
-                $this->connection->getTableName('sales_order'),
+                $this->orderTable,
                 array_map(
                     static fn(int $entityId): array => [
                         'entity_id' => $entityId,
@@ -156,12 +163,12 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     private function makeGridRowStale(int $entityId, string $updatedAt): void
     {
         $this->connection->update(
-            $this->connection->getTableName('sales_order'),
+            $this->orderTable,
             ['status' => 'holded', 'updated_at' => $updatedAt],
             ['entity_id = ?' => $entityId]
         );
         $this->connection->insertOnDuplicate(
-            $this->connection->getTableName(self::GRID),
+            $this->gridTable,
             ['entity_id' => $entityId, 'status' => 'pending', 'updated_at' => null],
             ['status', 'updated_at']
         );
@@ -170,7 +177,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     private function isStale(int $entityId): bool
     {
         return $this->connection->fetchOne(
-            $this->connection->select()->from($this->connection->getTableName(self::GRID), 'status')
+            $this->connection->select()->from($this->gridTable, 'status')
                 ->where('entity_id = ?', $entityId)
         ) !== 'holded';
     }

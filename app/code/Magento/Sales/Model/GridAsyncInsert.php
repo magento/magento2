@@ -88,7 +88,7 @@ class GridAsyncInsert
     }
 
     /**
-     * Syncs the grid completely before asynchronous indexing is disabled, as no scheduled run follows.
+     * Syncs the grid completely when asynchronous indexing is disabled, as no scheduled run follows.
      *
      * Waits for a scheduled run that is in progress. Used in the config_data_dev_grid_async_indexing_disabled event,
      * when asynchronous grid indexing is still enabled in the loaded configuration.
