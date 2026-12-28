@@ -25,5 +25,34 @@
         "constraint": {
             "PRIMARY": true
         }
+    },
+    "importexport_export_attempt": {
+        "column": {
+            "attempt_id": true,
+            "owner_token": true,
+            "run_token": true,
+            "owner_host": true,
+            "message_id": true,
+            "queue_lock_id": true,
+            "message_code": true,
+            "file_name": true,
+            "entity": true,
+            "temp_path": true,
+            "state": true,
+            "owner_stopped": true,
+            "cleanup_state": true,
+            "notified_state": true,
+            "created_at": true,
+            "updated_at": true,
+            "cleanup_checked_at": true
+        },
+        "index": {
+            "IMPORTEXPORT_EXPORT_ATTEMPT_RUN_TOKEN": true,
+            "IMPORTEXPORT_EXPORT_ATTEMPT_STATE_UPDATED_AT": true,
+            "IMPORTEXPORT_EXPORT_ATTEMPT_OWNER_STOPPED_CLEANUP_STATE": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
     }
 }

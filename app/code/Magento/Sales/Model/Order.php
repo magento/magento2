@@ -890,12 +890,7 @@ class Order extends AbstractModel implements EntityInterface, OrderInterface
             if (!$item->getParentItem() || $item->getParentItem()->getProductType() !== Type::TYPE_BUNDLE) {
                 $qtyToShip = $item->getQtyToShip();
             } else {
-                if ($item->getParentItem()->getProductType() === Type::TYPE_BUNDLE &&
-                    $item->getParentItem()->getProduct()->getShipmentType() == Type\AbstractType::SHIPMENT_TOGETHER) {
-                    $qtyToShip = $item->getParentItem()->getQtyToShip();
-                } else {
-                    $qtyToShip = $item->getSimpleQtyToShip();
-                }
+                $qtyToShip = $this->getBundleChildQtyToShip($item);
             }
 
             if ($qtyToShip > 0 && !$item->getIsVirtual() && !$item->getLockedDoShip()) {
@@ -904,6 +899,31 @@ class Order extends AbstractModel implements EntityInterface, OrderInterface
         }
 
         return false;
+    }
+
+    /**
+     * Use saved shipment metadata when the bundle product has been deleted
+     *
+     * @param Item $item
+     * @return float|int
+     */
+    private function getBundleChildQtyToShip($item)
+    {
+        $parentItem = $item->getParentItem();
+        $productOptions = $parentItem->getProductOptions();
+        $shipmentType = is_array($productOptions) ? ($productOptions['shipment_type'] ?? null) : null;
+        if ($shipmentType === null) {
+            $parentProduct = $parentItem->getProduct();
+            $shipmentType = $parentProduct ? $parentProduct->getShipmentType() : null;
+        }
+
+        if ($shipmentType === null) {
+            return 0;
+        }
+        if ($shipmentType == Type\AbstractType::SHIPMENT_TOGETHER) {
+            return $parentItem->getQtyToShip();
+        }
+        return $item->getSimpleQtyToShip();
     }
 
     /**
