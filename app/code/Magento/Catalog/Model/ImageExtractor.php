@@ -39,7 +39,7 @@ class ImageExtractor implements TypeDataExtractorInterface
                 if ((bool)$attribute->getAttribute('xsi:nil') !== true) {
                     if ($attributeTagName === 'background') {
                         $nodeValue = $this->processImageBackground($attribute->nodeValue ?? '');
-                    } elseif ($attributeTagName === 'width' || $attributeTagName === 'height') {
+                    } elseif (in_array($attributeTagName, ['width', 'height', 'quality'], true)) {
                         $nodeValue = (int) $attribute->nodeValue;
                     } elseif ($attributeTagName === 'constrain'
                         || $attributeTagName === 'aspect_ratio'

@@ -28,6 +28,7 @@ return [
                     "frame" => true,
                     "transparency" => true,
                     "background" => [255, 25, 2],
+                    "quality" => 60,
                 ],
                 "swatch_thumb_large" => [
                     "type" => "swatch_large",

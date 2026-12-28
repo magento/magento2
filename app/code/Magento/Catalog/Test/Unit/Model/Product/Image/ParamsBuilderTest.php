@@ -227,6 +227,34 @@ class ParamsBuilderTest extends TestCase
                     'watermark_height' => null,
                     'keep_frame' => false
                 ]
+            ],
+            'quality of the image role' => [
+                1,
+                '1',
+                true,
+                [],
+                [
+                    'type' => 'small_image',
+                    'quality' => 60
+                ],
+                [
+                    'quality' => 60,
+                    'keep_frame' => true
+                ]
+            ],
+            'image role with an empty quality' => [
+                1,
+                '1',
+                true,
+                [],
+                [
+                    'type' => 'small_image',
+                    'quality' => null
+                ],
+                [
+                    'quality' => 80,
+                    'keep_frame' => true
+                ]
             ]
         ];
     }
