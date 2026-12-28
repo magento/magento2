@@ -139,8 +139,11 @@ class Grid extends AbstractGrid
         });
 
         if ($field === null) {
+            // A document save locks the document, then its order. Locking them the other way round here could deadlock.
+            $inTransaction = $this->getConnection()->getTransactionLevel() > 0;
             foreach ($this->dependentGrids as $grid) {
-                $grid->refresh($value, $grid->getOrderIdField());
+                $refresh = static fn () => $grid->refresh($value, $grid->getOrderIdField());
+                $inTransaction ? $this->addCommitCallback($refresh) : $refresh();
             }
         }
 

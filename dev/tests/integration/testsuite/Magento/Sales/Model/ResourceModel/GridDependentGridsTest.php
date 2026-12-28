@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace Magento\Sales\Model\ResourceModel;
 
+use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\ResourceConnection\ConnectionFactory;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\ObjectManagerInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
@@ -126,16 +128,66 @@ class GridDependentGridsTest extends TestCase
     }
 
     /**
-     * Saving an order refreshes its document grid rows when grids are indexed synchronously.
+     * Saving an order refreshes its document grid rows after the commit when grids are indexed synchronously.
+     *
+     * A document save locks the document, then its order, so the open order save must not lock the documents.
      *
      * @magentoConfigFixture default/dev/grid/async_indexing 0
+     * @magentoDbIsolation disabled
      */
-    public function testOrderSaveRefreshesDocumentGrids(): void
+    public function testOrderSaveRefreshesDocumentGridsWithoutLockingDocuments(): void
     {
+        $otherConnection = $this->objectManager->get(ConnectionFactory::class)->create(
+            $this->objectManager->get(DeploymentConfig::class)->get('db/connection/default')
+        );
         $orderRepository = $this->objectManager->get(OrderRepositoryInterface::class);
-        $orderRepository->save($orderRepository->get($this->orderId)->setCustomerEmail('changed@example.com'));
+        $this->connection->beginTransaction();
+        try {
+            $orderRepository->save($orderRepository->get($this->orderId)->setCustomerEmail('changed@example.com'));
+            foreach (array_keys(self::DOCUMENT_TABLES) as $table) {
+                $select = $otherConnection->select()
+                    ->from($this->connection->getTableName($table), ['entity_id'])
+                    ->where('order_id = ?', $this->orderId);
+                $this->assertNotEmpty($otherConnection->fetchCol($select . ' FOR UPDATE NOWAIT'));
+            }
+            $this->connection->commit();
+        } finally {
+            if ($this->connection->getTransactionLevel() > 0) {
+                $this->connection->rollBack();
+            }
+        }
 
         $this->assertDocumentGridEmails(array_fill_keys(self::DOCUMENT_TABLES, 'changed@example.com'));
+    }
+
+    /**
+     * A document grid that fails to refresh after the order is committed does not stop the others.
+     *
+     * @magentoDbIsolation disabled
+     */
+    public function testFailedDocumentGridDoesNotStopTheOthers(): void
+    {
+        $failingGrid = $this->createMock(Grid::class);
+        $failingGrid->expects($this->once())->method('refresh')
+            ->willThrowException(new \RuntimeException('Lost connection'));
+        $orderGrid = $this->objectManager->create(
+            self::ORDER_GRID,
+            ['dependentGrids' => [$failingGrid, $this->objectManager->get('ShipmentGridAggregator')]]
+        );
+
+        $this->connection->beginTransaction();
+        try {
+            $this->connection->update(
+                $this->connection->getTableName('sales_order'),
+                ['customer_email' => 'changed@example.com'],
+                ['entity_id = ?' => $this->orderId]
+            );
+            $orderGrid->refresh($this->orderId);
+        } finally {
+            $this->connection->commit();
+        }
+
+        $this->assertDocumentGridEmails(['sales_shipment_grid' => 'changed@example.com']);
     }
 
     /**
