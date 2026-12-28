@@ -13,6 +13,7 @@ use Magento\Checkout\Test\Fixture\SetGuestEmail as SetGuestEmailFixture;
 use Magento\Checkout\Test\Fixture\SetPaymentMethod as SetPaymentMethodFixture;
 use Magento\Checkout\Test\Fixture\SetShippingAddress as SetShippingAddressFixture;
 use Magento\Customer\Api\CustomerRepositoryInterface;
+use Magento\Customer\Model\CustomerRegistry;
 use Magento\Customer\Test\Fixture\Customer;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -144,6 +145,9 @@ class MergeGuestOrderTest extends GraphQlAbstract
         $customer = $customerRepository->get($guestEmail);
         $confirmationKey = (string) $customer->getConfirmation();
         $this->graphQlMutation($this->getConfirmEmailQuery($guestEmail, $confirmationKey));
+
+        // Clear in-process CustomerRegistry cache so authentication reads the confirmed state from DB
+        $objectManager->get(CustomerRegistry::class)->remove((int) $customer->getId());
 
         // After confirmation, guest order should be linked to the customer
         $query = $this->getCustomerOrderQuery($orderNumber);
