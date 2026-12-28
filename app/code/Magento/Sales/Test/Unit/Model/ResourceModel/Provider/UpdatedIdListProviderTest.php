@@ -171,8 +171,22 @@ class UpdatedIdListProviderTest extends TestCase
         self::assertSame([50001], $provider->getIds('sales_order', 'sales_order_grid'));
         self::assertSame([5, 42], $provider->getIds('sales_order', 'sales_order_grid'));
         self::assertSame([], $provider->getIds('sales_order', 'sales_order_grid'));
-        self::assertSame([[50000, 50001], [50000, 50001], [0, 10000]], $ranges);
+        self::assertSame([[50000, 50001], [50000, 50001], [0, 10000], [0, 10000]], $ranges);
         self::assertSame([self::CURSOR_FLAG => 50001, self::RECOVERY_FLAG => 10000], $flags);
+    }
+
+    public function testGetIdsReturnsMissingEntitiesAgainIfTheyWereNotWritten(): void
+    {
+        $ranges = [];
+        $flags = [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 10000];
+        $this->mockStorage(50000, $flags, $ranges, [[10005], [10005]]);
+
+        foreach (['failed run', 'next run'] as $run) {
+            $provider = new UpdatedIdListProvider($this->resourceConnection, $this->idListBuilder, $this->flagManager);
+            self::assertSame([10005], $provider->getIds('sales_order', 'sales_order_grid'), $run);
+        }
+        self::assertSame([[10000, 20000], [10000, 20000]], $ranges);
+        self::assertSame(10000, $flags[self::RECOVERY_FLAG]);
     }
 
     /**

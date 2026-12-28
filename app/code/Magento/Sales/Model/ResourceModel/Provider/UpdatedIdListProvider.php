@@ -110,7 +110,9 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
     /**
      * Returns missing entity IDs from the next range behind the cursor, starting over once the cursor is reached.
      *
-     * A scheduled run calls the provider until nothing is left to sync, so only one range is scanned per instance.
+     * A scheduled run calls the provider until nothing is left to sync. The position moves on once the range has no
+     * missing rows, so that rows which could not be written are found again by the next run. Only one range is
+     * completed per instance.
      *
      * @param string $mainTableName
      * @param string $gridTableName
@@ -125,7 +127,6 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
         if (isset($this->recoveredGrids[$gridTableName])) {
             return [];
         }
-        $this->recoveredGrids[$gridTableName] = true;
 
         $recoveryFlagCode = self::GRID_RECOVERY_FLAG_PREFIX . $gridTableName;
         $scanFromEntityId = (int)$this->flagManager->getFlagData($recoveryFlagCode);
@@ -141,7 +142,10 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
         );
         $select->limit(self::ENTITY_ID_SCAN_RANGE);
         $ids = $this->getConnection()->fetchAll($select, [], \Zend_Db::FETCH_COLUMN);
-        $this->flagManager->saveFlag($recoveryFlagCode, $scanUntilEntityId);
+        if (empty($ids)) {
+            $this->flagManager->saveFlag($recoveryFlagCode, $scanUntilEntityId);
+            $this->recoveredGrids[$gridTableName] = true;
+        }
 
         return $ids;
     }
