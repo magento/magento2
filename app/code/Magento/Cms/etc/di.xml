@@ -306,6 +306,8 @@
                 </item>
                 <item name="img" xsi:type="array">
                     <item name="src" xsi:type="string">src</item>
+                    <item name="loading" xsi:type="string">loading</item>
+                    <item name="fetchpriority" xsi:type="string">fetchpriority</item>
                 </item>
                 <item name="button" xsi:type="array">
                     <item name="type" xsi:type="string">type</item>
