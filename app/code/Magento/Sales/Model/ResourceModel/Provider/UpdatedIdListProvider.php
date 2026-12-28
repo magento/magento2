@@ -142,7 +142,11 @@ class UpdatedIdListProvider implements NotSyncedDataProviderInterface
         );
         $ids = $this->getConnection()->fetchAll($select, [], \Zend_Db::FETCH_COLUMN);
         if (empty($ids)) {
-            $this->flagManager->saveFlag($recoveryFlagCode, $scanUntilEntityId);
+            // Start over right away, or new entities would keep the scan at the end of the table.
+            $this->flagManager->saveFlag(
+                $recoveryFlagCode,
+                $scanUntilEntityId < $lastProcessedEntityId ? $scanUntilEntityId : 0
+            );
             $this->recoveredGrids[$gridTableName] = true;
         }
 

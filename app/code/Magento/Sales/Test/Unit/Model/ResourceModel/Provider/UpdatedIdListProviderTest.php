@@ -143,7 +143,7 @@ class UpdatedIdListProviderTest extends TestCase
                 50000,
                 [self::CURSOR_FLAG => 60000, self::RECOVERY_FLAG => 45000],
                 [[45000, 50000]],
-                [self::CURSOR_FLAG => 60000, self::RECOVERY_FLAG => 50000],
+                [self::CURSOR_FLAG => 60000, self::RECOVERY_FLAG => 0],
             ],
             'recovery resumes from its own position' => [
                 50000,
@@ -151,9 +151,15 @@ class UpdatedIdListProviderTest extends TestCase
                 [[10000, 20000]],
                 [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 20000],
             ],
-            'recovery starts over at the cursor' => [
+            'recovery starts over once it reaches the cursor' => [
                 50000,
-                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 50000],
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 40000],
+                [[40000, 50000]],
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 0],
+            ],
+            'position above the cursor starts over' => [
+                50000,
+                [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 60000],
                 [[0, 10000]],
                 [self::CURSOR_FLAG => 50000, self::RECOVERY_FLAG => 10000],
             ],
