@@ -30,6 +30,24 @@
             > p {
                 display: none;
             }
+
+            > .loader-spinner {
+                .lib-loading-mask();
+                animation: loader-spinner 1s linear infinite;
+                border: 6px solid rgba(0, 0, 0, .15);
+                border-radius: 50%;
+                border-top-color: rgba(0, 0, 0, .5);
+                box-sizing: border-box;
+                height: 64px;
+                position: absolute;
+                width: 64px;
+            }
+        }
+    }
+
+    @keyframes loader-spinner {
+        to {
+            transform: rotate(360deg);
         }
     }
 

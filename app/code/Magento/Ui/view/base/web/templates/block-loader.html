@@ -6,6 +6,10 @@
 -->
 <div data-role="loader" class="loading-mask" style="position: absolute;">
     <div class="loader">
+        <% if (loaderImageHref) { %>
         <img src="<%= loaderImageHref %>" alt="Loading..." title="Loading..." style="position: absolute;">
+        <% } else { %>
+        <span class="loader-spinner" role="img" aria-label="Loading..."></span>
+        <% } %>
     </div>
 </div>

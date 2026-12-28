@@ -11,11 +11,10 @@
 <div id="checkout" data-bind="scope:'checkout'" class="checkout-container">
     <div id="checkout-loader" data-role="checkout-loader" class="loading-mask" data-mage-init='{"checkoutLoader": {}}'>
         <div class="loader">
-            <img src="<?= $block->escapeUrl($block->getViewFileUrl('images/loader-1.gif')) ?>"
-                 alt="<?= $block->escapeHtmlAttr(__('Loading...')) ?>">
+            <span class="loader-spinner" role="img"
+                  aria-label="<?= $block->escapeHtmlAttr(__('Loading...')) ?>"></span>
         </div>
     </div>
-    <?= /* @noEscape */ $secureRenderer->renderStyleAsTag("position: absolute;", "#checkout-loader img") ?>
     <!-- ko template: getTemplate() --><!-- /ko -->
     <script type="text/x-magento-init">
         {
@@ -38,7 +37,7 @@ script;
             'mage/url',
             'Magento_Ui/js/block-loader'
         ], function(url, blockLoader) {
-            blockLoader("{$block->escapeJs($block->escapeUrl($block->getViewFileUrl('images/loader-1.gif')))}");
+            blockLoader();
             return url.setBaseUrl('{$block->escapeJs($block->escapeUrl($block->getBaseUrl()))}');
         })
 script;

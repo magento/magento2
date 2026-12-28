@@ -20,9 +20,7 @@ $viewModel = $block->getViewModel();
                 "Magento_Ui/js/core/app": <?= /* @noEscape */ $block->getJsLayout() ?>
             },
             "*": {
-                "Magento_Ui/js/block-loader": "<?= $block->escapeJs($block->escapeUrl($block->getViewFileUrl(
-                    'images/loader-1.gif'
-                ))) ?>"
+                "Magento_Ui/js/block-loader": {}
                 <?php if ($viewModel->isGlobalScopeEnabled()): ?>
                 ,
                 "Magento_Customer/js/customer-global-session-loader": {}
