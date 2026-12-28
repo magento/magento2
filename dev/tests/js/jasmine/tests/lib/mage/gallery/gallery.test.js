@@ -6,8 +6,9 @@
 /* eslint-disable max-nested-callbacks */
 define([
     'mage/gallery/gallery',
-    'jquery'
-], function (Gallery, $) {
+    'jquery',
+    'text!mage/gallery/gallery.html'
+], function (Gallery, $, galleryTpl) {
     'use strict';
 
     var gallery,
@@ -148,5 +149,64 @@ define([
             $.fn.data = originSpy;
         });
 
+    });
+    describe('"_useStartFrame" method', function () {
+        it('Builds the gallery around the image of the page and leaves the image where it is', function () {
+            var image, frame, stage;
+
+            element = $('<div class="gallery-placeholder _block-content-loading"' +
+                ' data-gallery-role="gallery-placeholder">' +
+                '<div data-gallery-start="gallery"><div data-gallery-start="wrap"><div data-gallery-start="stage">' +
+                '<div data-gallery-start="shaft"><div data-gallery-start="frame">' +
+                '<img alt="main product photo" class="gallery-placeholder__image" src="">' +
+                '</div></div></div></div></div>' +
+                '</div>');
+            image = element.find('img')[0];
+            frame = Gallery.prototype._useStartFrame(element, galleryTpl);
+            stage = element.find('.fotorama__stage');
+
+            expect(frame).toBe(element.find('[data-gallery-start="frame"]')[0]);
+            expect(image.parentNode).toBe(frame);
+            expect($(frame).parent().is('.fotorama__stage__shaft[data-gallery-start="shaft"]')).toBe(true);
+            expect($(frame).closest('.fotorama__wrap').parent().is('[data-gallery-role="gallery"]')).toBe(true);
+            expect(element.find('.fotorama__wrap').length).toBe(1);
+            expect(element.find('[data-gallery-role="gallery"]').length).toBe(1);
+            expect(stage.children('.fotorama__arr--prev').nextAll('.fotorama__stage__shaft').length).toBe(1);
+            expect(stage.children('.fotorama__stage__shaft').nextAll('.fotorama__arr--next').length).toBe(1);
+            expect(element.find('.fotorama__nav-wrap').length).toBe(1);
+            expect(element.children('[data-gallery-role="magnifier"]').length).toBe(1);
+        });
+
+        it('Takes an image that stands in a picture element', function () {
+            var frame;
+
+            element = $('<div data-gallery-role="gallery-placeholder">' +
+                '<div data-gallery-start="gallery"><div data-gallery-start="wrap"><div data-gallery-start="stage">' +
+                '<div data-gallery-start="shaft"><div data-gallery-start="frame">' +
+                '<picture><source media="(max-width: 600px)" srcset="">' +
+                '<img class="gallery-placeholder__image" src=""></picture>' +
+                '</div></div></div></div></div>' +
+                '</div>');
+            frame = Gallery.prototype._useStartFrame(element, galleryTpl);
+
+            expect(frame).toBe(element.find('[data-gallery-start="frame"]')[0]);
+            expect(element.find('img')[0].parentNode.nodeName).toBe('PICTURE');
+            expect($(frame).parent().is('.fotorama__stage__shaft')).toBe(true);
+        });
+
+        it('Leaves a page without a place for the first frame as it is', function () {
+            expect(Gallery.prototype._useStartFrame(element, galleryTpl)).toBe(null);
+            expect(element.children().length).toBe(1);
+            expect(element.children('img.gallery-placeholder__image').length).toBe(1);
+        });
+
+        it('Leaves the page as it is when the template has no stage shaft', function () {
+            element = $('<div><div data-gallery-start="gallery"><div data-gallery-start="wrap">' +
+                '<div data-gallery-start="stage"><div data-gallery-start="shaft"><div data-gallery-start="frame">' +
+                '<img class="gallery-placeholder__image" src=""></div></div></div></div></div></div>');
+
+            expect(Gallery.prototype._useStartFrame(element, '<div data-gallery-role="gallery"></div>')).toBe(null);
+            expect(element.find('[data-gallery-role="gallery"]').length).toBe(0);
+        });
     });
 });
