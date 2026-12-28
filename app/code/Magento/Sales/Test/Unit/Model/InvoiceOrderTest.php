@@ -418,7 +418,7 @@ class InvoiceOrderTest extends TestCase
         $this->adapterInterface->expects($this->once())
             ->method('select')
             ->willReturn($select);
-        $this->resourceConnectionMock->expects($this->once())
+        $this->resourceConnectionMock->expects($this->exactly(2))
             ->method('getConnection')
             ->with('sales')
             ->willReturn($this->adapterInterface);

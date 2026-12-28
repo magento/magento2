@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace Magento\Tax\Test\Unit\Model\System\Message\Notification;
 
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
-use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\UrlInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\Store;
@@ -63,13 +62,10 @@ class RoundingErrorsTest extends TestCase
 
         $this->urlBuilderMock = $this->createMock(UrlInterface::class);
         $this->taxConfigMock = $this->createMock(TaxConfig::class);
-        $this->roundingErrorsNotification = (new ObjectManager($this))->getObject(
-            RoundingErrorsNotification::class,
-            [
-                'storeManager' => $this->storeManagerMock,
-                'urlBuilder' => $this->urlBuilderMock,
-                'taxConfig' => $this->taxConfigMock,
-            ]
+        $this->roundingErrorsNotification = new RoundingErrorsNotification(
+            $this->storeManagerMock,
+            $this->urlBuilderMock,
+            $this->taxConfigMock
         );
     }
 
@@ -120,8 +116,11 @@ class RoundingErrorsTest extends TestCase
 
     public function testIsDisplayedIgnoreWrongConfiguration(): void
     {
-        $this->taxConfigMock->expects($this->any())->method('isWrongDisplaySettingsIgnored')->willReturn(true);
+        $this->storeManagerMock->expects($this->never())->method('getStores');
+        $this->storeManagerMock->expects($this->never())->method('getWebsites');
+        $this->taxConfigMock->expects($this->exactly(2))->method('isWrongDisplaySettingsIgnored')->willReturn(true);
         $this->assertFalse($this->roundingErrorsNotification->isDisplayed());
+        $this->assertSame('', $this->roundingErrorsNotification->getText());
     }
 
     public function testGetText(): void
@@ -141,5 +140,33 @@ class RoundingErrorsTest extends TestCase
             . '<a href="http://example.com">ignore this notification</a></p>',
             $this->roundingErrorsNotification->getText()
         );
+    }
+
+    /**
+     * The website-scoped calculation algorithm must be resolved once per website.
+     */
+    public function testAlgorithmResolvedOncePerWebsiteAndSkipsUnitBased(): void
+    {
+        $websiteId = 1;
+        $storeMocks = [];
+        foreach (['storeA', 'storeB', 'storeC'] as $storeName) {
+            $store = $this->createPartialMockWithReflection(
+                Store::class,
+                ['getWebsiteId', 'getName']
+            );
+            $store->expects($this->any())->method('getWebsiteId')->willReturn($websiteId);
+            $store->expects($this->any())->method('getName')->willReturn($storeName);
+            $storeMocks[] = $store;
+        }
+        $storeManager = $this->createMock(StoreManagerInterface::class);
+        $storeManager->expects($this->any())->method('getStores')->willReturn($storeMocks);
+        $taxConfig = $this->createMock(TaxConfig::class);
+        $taxConfig->expects($this->any())->method('isWrongDisplaySettingsIgnored')->willReturn(false);
+        $taxConfig->expects($this->once())
+            ->method('getAlgorithm')
+            ->willReturn(Calculation::CALC_UNIT_BASE);
+        $taxConfig->expects($this->never())->method('getPriceDisplayType');
+        $notification = new RoundingErrorsNotification($storeManager, $this->urlBuilderMock, $taxConfig);
+        $this->assertFalse($notification->isDisplayed());
     }
 }

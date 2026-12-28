@@ -1186,6 +1186,11 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
             }
         }
 
+        if ($product->isDisabled()) {
+            $this->messageManager->addErrorMessage(__('This product is out of stock.'));
+            throw new LocalizedException(__('This product is disabled.'));
+        }
+
         $item = $this->quoteInitializer->init($this->getQuote(), $product, $config);
 
         if (is_string($item)) {
@@ -2104,8 +2109,9 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      *
      * @param Quote $quote
      * @return array
+     * @throws \Magento\Framework\Exception\NoSuchEntityException
      */
-    private function beforeSubmit(Quote $quote)
+    private function beforeSubmit(Quote $quote): array
     {
         $orderData = [];
         if ($this->getSession()->getOrder()->getId()) {
@@ -2122,6 +2128,12 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                 'increment_id' => $originalId . '-' . ($oldOrder->getEditIncrement() + 1)
             ];
             $quote->setReservedOrderId($orderData['increment_id']);
+        } elseif ($this->getSession()->getReordered()) {
+            $oldOrder = $this->orderRepositoryInterface->get($this->getSession()->getReordered());
+            $orderData = [
+                'relation_parent_id' => $oldOrder->getEntityId(),
+                'relation_parent_real_id' => $oldOrder->getIncrementId()
+            ];
         }
 
         return $orderData;
@@ -2134,14 +2146,18 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
      * @return void
      * @throws \Exception
      */
-    private function afterSubmit(Order $order)
+    private function afterSubmit(Order $order): void
     {
-        if ($this->getSession()->getOrder()->getId()) {
+        if ($this->getSession()->getReordered() || $this->getSession()->getOrder()->getId()) {
             $oldOrder = $this->getSession()->getOrder();
+            $oldOrder = $oldOrder->getId() ?
+                $oldOrder : $this->orderRepositoryInterface->get($this->getSession()->getReordered());
             $oldOrder->setRelationChildId($order->getId());
             $oldOrder->setRelationChildRealId($order->getIncrementId());
             $oldOrder->save();
-            $this->orderManagement->cancel($oldOrder->getEntityId());
+            if ($this->getSession()->getOrder()->getId()) {
+                $this->orderManagement->cancel($oldOrder->getEntityId());
+            }
             $order->save();
         }
     }

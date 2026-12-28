@@ -20,6 +20,7 @@ use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Backend\Block\DataProviders\ImageUploadConfig as ImageUploadConfigDataProvider;
 use Magento\MediaStorage\Helper\File\Storage\Database;
+use Magento\Store\Model\Store;
 
 /**
  * Block for gallery content.
@@ -180,23 +181,30 @@ class Content extends \Magento\Backend\Block\Widget
         ) {
             $mediaDir = $this->_filesystem->getDirectoryRead(DirectoryList::MEDIA);
             $images = $this->sortImagesByPosition($value['images']);
-            foreach ($images as &$image) {
-                $image['url'] = $this->_mediaConfig->getMediaUrl($image['file']);
-                if ($this->fileStorageDatabase->checkDbUsage() &&
-                    !$mediaDir->isFile($this->_mediaConfig->getMediaPath($image['file']))
-                ) {
-                    $this->fileStorageDatabase->saveFileToFilesystem(
-                        $this->_mediaConfig->getMediaPath($image['file'])
-                    );
+            // Build URLs in the admin scope: a store view URL on another domain is blocked by the admin CSP.
+            $currentStore = $this->_storeManager->getStore();
+            $this->_storeManager->setCurrentStore(Store::DEFAULT_STORE_ID);
+            try {
+                foreach ($images as &$image) {
+                    $image['url'] = $this->_mediaConfig->getMediaUrl($image['file']);
+                    if ($this->fileStorageDatabase->checkDbUsage() &&
+                        !$mediaDir->isFile($this->_mediaConfig->getMediaPath($image['file']))
+                    ) {
+                        $this->fileStorageDatabase->saveFileToFilesystem(
+                            $this->_mediaConfig->getMediaPath($image['file'])
+                        );
+                    }
+                    try {
+                        $fileHandler = $mediaDir->stat($this->_mediaConfig->getMediaPath($image['file']));
+                        $image['size'] = $fileHandler['size'];
+                    } catch (FileSystemException $e) {
+                        $image['url'] = $this->imageHelper->getDefaultPlaceholderUrl('small_image');
+                        $image['size'] = 0;
+                        $this->_logger->warning($e);
+                    }
                 }
-                try {
-                    $fileHandler = $mediaDir->stat($this->_mediaConfig->getMediaPath($image['file']));
-                    $image['size'] = $fileHandler['size'];
-                } catch (FileSystemException $e) {
-                    $image['url'] = $this->imageHelper->getDefaultPlaceholderUrl('small_image');
-                    $image['size'] = 0;
-                    $this->_logger->warning($e);
-                }
+            } finally {
+                $this->_storeManager->setCurrentStore($currentStore);
             }
             return $this->_jsonEncoder->encode($images);
         }
