@@ -49,9 +49,9 @@ class IndexBuilder
     public const SECONDS_IN_DAY = 86400;
 
     /**
-     * Share of the table rows to delete above which the table is copied and swapped
+     * Share of the table rows to delete from which the table is copied and swapped: above 25% after rounding to 0.01%
      */
-    private const COPY_AND_SWAP_RATIO = 0.25;
+    private const COPY_AND_SWAP_RATIO = 0.25005;
 
     /**
      * @var \Magento\Framework\EntityManager\MetadataPool
@@ -518,13 +518,13 @@ class IndexBuilder
 
         $tableName = $this->getTable('catalogrule_product');
 
-        $this->deleteRatio($tableName, $productIds) > self::COPY_AND_SWAP_RATIO
+        $this->isCopyAndSwapNeeded($tableName, $productIds)
             ? $this->copyAndSwapTable($tableName, $productIds)
             : $this->batchRowsDelete($tableName, $productIds);
     }
 
     /**
-     * Calculate deletion ratio for the table, exact only above COPY_AND_SWAP_RATIO.
+     * Check whether the share of the table rows to delete reaches COPY_AND_SWAP_RATIO.
      *
      * Alternatively, information_schema can be used:
      * ```
@@ -540,31 +540,26 @@ class IndexBuilder
      *
      * @param string $tableName
      * @param array $productIds
-     * @return float
+     * @return bool
      */
-    private function deleteRatio(string $tableName, array $productIds): float
+    private function isCopyAndSwapNeeded(string $tableName, array $productIds): bool
     {
-        if (empty($productIds)) {
-            return 0.0;
-        }
-
         $rowsToDelete = (int)$this->connection->fetchOne(
             $this->connection->select()
                 ->from($tableName, new Expression('COUNT(*)'))
                 ->where('product_id IN (?)', $productIds, \Zend_Db::INT_TYPE)
         );
         if ($rowsToDelete === 0) {
-            return 0.0;
+            return false;
         }
 
-        $rows = $this->connection->select()
-            ->from($tableName, ['product_id'])
-            ->limit((int)ceil($rowsToDelete / self::COPY_AND_SWAP_RATIO));
-        $rowsCount = (int)$this->connection->fetchOne(
-            $this->connection->select()->from(['rows_sample' => $rows], new Expression('COUNT(*)'))
-        );
+        $select = $this->connection->select()->from($tableName, new Expression('1'));
+        $select->limit(1, (int)floor($rowsToDelete / self::COPY_AND_SWAP_RATIO));
+        if ($this->connection->fetchOne($select)) {
+            return false;
+        }
 
-        return $rowsCount === 0 ? 0.0 : $rowsToDelete / $rowsCount;
+        return (bool)$this->connection->fetchOne($select->limit(1));
     }
 
     /**

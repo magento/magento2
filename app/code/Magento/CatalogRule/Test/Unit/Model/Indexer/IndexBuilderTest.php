@@ -222,49 +222,56 @@ class IndexBuilderTest extends TestCase
     }
 
     /**
-     * Verifies that rows are counted only up to the limit that decides between the two cleanup strategies.
+     * Verifies which cleanup strategy is used and that the table is read only up to the row that decides it.
      *
      * @param int $rowsToDelete
-     * @param int|null $expectedLimit
      * @param int $rowsCount
+     * @param array $expectedLimits
      * @param bool $isTableSwapped
      */
     #[DataProvider('cleanupStrategyDataProvider')]
     public function testCleanupStrategy(
         int $rowsToDelete,
-        ?int $expectedLimit,
         int $rowsCount,
+        array $expectedLimits,
         bool $isTableSwapped
     ): void {
-        $ruleCollection = $this->createMock(Collection::class);
+        $ruleCollection = $this->createStub(Collection::class);
         $ruleCollection->method('addFieldToFilter')->willReturnSelf();
         $ruleCollection->method('getItems')->willReturn([]);
         $this->collectionFactory->method('create')->willReturn($ruleCollection);
         $this->resource->method('getTableName')->willReturnArgument(0);
 
         $limits = [];
-        $select = $this->createMock(Select::class);
+        $select = $this->createStub(Select::class);
         $select->method('from')->willReturnSelf();
         $select->method('where')->willReturnSelf();
         $select->method('limit')->willReturnCallback(
-            function (int $limit) use (&$limits, $select): Select {
-                $limits[] = $limit;
+            function (int $count, ?int $offset = null) use (&$limits, $select): Select {
+                $limits[] = [$count, (int)$offset];
                 return $select;
             }
         );
         $connection = $this->resource->getConnection();
         $connection->method('select')->willReturn($select);
-        $connection->method('fetchOne')->willReturnOnConsecutiveCalls($rowsToDelete, $rowsCount);
-        $connection->method('createTableByDdl')->willReturn($this->createMock(Table::class));
+        $connection->method('fetchOne')->willReturnCallback(
+            function () use (&$limits, $rowsToDelete, $rowsCount): string|false {
+                if (!$limits) {
+                    return (string)$rowsToDelete;
+                }
+                return end($limits)[1] < $rowsCount ? '1' : false;
+            }
+        );
+        $connection->method('createTableByDdl')->willReturn($this->createStub(Table::class));
         $connection->expects($isTableSwapped ? $this->once() : $this->never())->method('renameTablesBatch');
 
-        $indexer = $this->createMock(IndexerInterface::class);
+        $indexer = $this->createStub(IndexerInterface::class);
         $indexer->method('isScheduled')->willReturn(true);
         $this->indexerRegistry->method('get')->willReturn($indexer);
 
         $this->builder->reindexByIds([11, 22]);
 
-        $this->assertSame($expectedLimit === null ? [] : [$expectedLimit], $limits);
+        $this->assertSame($expectedLimits, $limits);
     }
 
     /**
@@ -273,10 +280,12 @@ class IndexBuilderTest extends TestCase
     public static function cleanupStrategyDataProvider(): array
     {
         return [
-            'nothing to delete' => [0, null, 0, false],
-            'exactly a quarter' => [10, 40, 40, false],
-            'more than a quarter' => [10, 40, 39, true],
-            'table emptied in the meantime' => [10, 40, 0, false],
+            'nothing to delete' => [0, 40, [], false],
+            'exactly 25%' => [10, 40, [[1, 39]], false],
+            'more than 25%' => [10, 39, [[1, 39], [1, 0]], true],
+            'more than 25%, but 25.00% after rounding' => [2501, 10003, [[1, 10001]], false],
+            '25.01% after rounding' => [5001, 20000, [[1, 20000], [1, 0]], true],
+            'table emptied in the meantime' => [10, 0, [[1, 39], [1, 0]], false],
         ];
     }
 }
