@@ -82,10 +82,16 @@ class ReindexRuleGroupWebsite
         }
 
         $connection->delete($indexTable);
-        $select = $connection->select()->distinct(
+        $ruleCombinations = $connection->select()->distinct(
             true
         )->from(
             $ruleProductTable,
+            ['rule_id', 'from_time', 'to_time', 'website_id', 'customer_group_id']
+        );
+        $select = $connection->select()->distinct(
+            true
+        )->from(
+            ['rule_combinations' => $ruleCombinations],
             $this->catalogRuleGroupWebsiteColumnsList
         )->where(
             "{$timestamp} >= from_time AND (({$timestamp} <= to_time AND to_time > 0) OR to_time = 0)"
