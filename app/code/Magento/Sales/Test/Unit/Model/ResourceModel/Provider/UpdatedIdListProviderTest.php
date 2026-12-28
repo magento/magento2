@@ -216,8 +216,8 @@ class UpdatedIdListProviderTest extends TestCase
             }
         );
         $this->idListBuilder->method('build')->willReturnCallback(
-            static function (string $main, string $grid, int $from, int $to) use (&$ranges, $select): Select {
-                $ranges[] = [$from, $to];
+            static function (mixed ...$arguments) use (&$ranges, $select): Select {
+                $ranges[] = array_slice($arguments, 2, 2);
                 return $select;
             }
         );
