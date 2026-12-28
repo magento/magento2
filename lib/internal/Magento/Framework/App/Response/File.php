@@ -121,7 +121,7 @@ class File extends Http implements NotCacheableInterface
         if ($this->options['attachment']) {
             $this->response->setHeader(
                 'Content-Disposition',
-                'attachment; filename="' . $this->options['fileName'] . '"',
+                'attachment; filename="' . $this->escapeFileName((string)$this->options['fileName']) . '"',
                 $forceHeaders
             );
         }
@@ -202,6 +202,17 @@ class File extends Http implements NotCacheableInterface
     {
         $this->response->setContent($value);
         return $this;
+    }
+
+    /**
+     * Escape a file name for the quoted-string form of the Content-Disposition header
+     *
+     * @param string $fileName
+     * @return string
+     */
+    private function escapeFileName(string $fileName): string
+    {
+        return str_replace(['\\', '"'], ['\\\\', '\\"'], $fileName);
     }
 
     /**
