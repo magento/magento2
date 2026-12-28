@@ -94,15 +94,30 @@ class ReindexRuleGroupWebsiteTest extends TestCase
                 ]
             );
 
+        $ruleCombinationsMock = $this->createMock(Select::class);
         $selectMock = $this->createMock(Select::class);
 
         $connectionMock->expects($this->once())->method('delete')->with('catalogrule_group_website_replica');
-        $connectionMock->expects($this->once())->method('select')->willReturn($selectMock);
+        $connectionMock->expects($this->exactly(2))
+            ->method('select')
+            ->willReturnOnConsecutiveCalls($ruleCombinationsMock, $selectMock);
+
+        $ruleCombinationsMock->expects($this->once())->method('distinct')->with(true)->willReturnSelf();
+        $ruleCombinationsMock->expects($this->once())
+            ->method('from')
+            ->with(
+                'catalogrule_product_replica',
+                ['rule_id', 'from_time', 'to_time', 'website_id', 'customer_group_id']
+            )
+            ->willReturnSelf();
 
         $selectMock->expects($this->once())->method('distinct')->with(true)->willReturnSelf();
         $selectMock->expects($this->once())
             ->method('from')
-            ->with('catalogrule_product_replica', ['rule_id', 'customer_group_id', 'website_id'])
+            ->with(
+                ['rule_combinations' => $ruleCombinationsMock],
+                ['rule_id', 'customer_group_id', 'website_id']
+            )
             ->willReturnSelf();
         $selectMock->expects($this->once())
             ->method('where')
