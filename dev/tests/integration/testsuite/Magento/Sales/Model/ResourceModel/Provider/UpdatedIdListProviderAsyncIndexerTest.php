@@ -40,6 +40,8 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
 {
     private const CURSOR_FLAG_PREFIX = 'sales_grid_async_last_entity_id_';
 
+    private const SCAN_RANGE = 10000;
+
     private const FIRST_ORDER_INCREMENT_ID = '100000001';
 
     private const SECOND_ORDER_INCREMENT_ID = '100000002';
@@ -284,7 +286,7 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
             $this->grid->purge($firstOrderId);
             self::assertEmpty($this->getGridRow($firstOrderId), 'precondition: ' . $gap);
 
-            $this->runScheduledJob();
+            $this->runScheduledJobsUntilScanned($firstOrderId);
 
             self::assertSame($expectedRow, $this->getGridRow($firstOrderId), $gap);
             self::assertSame($secondOrderId, (int)$this->flagManager->getFlagData($this->cursorFlagCode));
@@ -296,7 +298,7 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
     }
 
     /**
-     * A new order must be indexed by the same run that restores an older missing row.
+     * An older missing row must not delay a new order.
      *
      * @return void
      */
@@ -317,8 +319,9 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
         $this->grid->purge($firstOrderId);
 
         $this->runScheduledJob();
-
         self::assertNotEmpty($this->getGridRow($secondOrderId), 'New order must be indexed by the next run');
+
+        $this->runScheduledJobsUntilScanned($firstOrderId);
         self::assertNotEmpty($this->getGridRow($firstOrderId), 'Older missing order must be restored');
     }
 
@@ -348,7 +351,7 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
         self::assertCount(1, $expectedRows);
         $grid->purge($entityId);
 
-        $this->runScheduledJob($gridType);
+        $this->runScheduledJobsUntilScanned($entityId, $gridType);
 
         self::assertSame($expectedRows, $this->connection->fetchAll($select));
     }
@@ -364,6 +367,22 @@ class UpdatedIdListProviderAsyncIndexerTest extends TestCase
             'shipments' => ['ShipmentGridAggregator'],
             'credit memos' => ['CreditmemoGridAggregator'],
         ];
+    }
+
+    /**
+     * Runs the scheduled job until the scan has passed the entity, as IDs can be above the first range.
+     *
+     * @param int $entityId
+     * @param string $gridType
+     * @return void
+     */
+    private function runScheduledJobsUntilScanned(
+        int $entityId,
+        string $gridType = 'Magento\Sales\Model\ResourceModel\Order\Grid'
+    ): void {
+        for ($scanned = 0; $scanned < $entityId + self::SCAN_RANGE; $scanned += self::SCAN_RANGE) {
+            $this->runScheduledJob($gridType);
+        }
     }
 
     /**
