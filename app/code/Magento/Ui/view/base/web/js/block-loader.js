@@ -23,7 +23,8 @@ define([
             blockLoader = template(blockLoaderTemplate.trim(), {
                 loaderImageHref: loaderHref
             });
-            blockLoader = $(blockLoader);
+            // parseHTML creates the elements outside of the page: an image is requested when the loader is shown
+            blockLoader = $($.parseHTML(blockLoader));
             blockLoaderClass = '.' + blockLoader.attr('class');
             blockLoaderElement.resolve();
         });
@@ -73,8 +74,11 @@ define([
         element.removeClass(blockContentLoadingClass);
     }
 
+    /**
+     * @param {String} [loaderHref] - Address of a loader image, without it the loader is drawn with CSS.
+     */
     return function (loaderHref) {
-        loaderImageHref.resolve(loaderHref);
+        loaderImageHref.resolve(typeof loaderHref === 'string' ? loaderHref : '');
         ko.bindingHandlers.blockLoader = {
             /**
              * Process loader for block
