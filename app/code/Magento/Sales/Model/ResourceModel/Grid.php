@@ -50,11 +50,6 @@ class Grid extends AbstractGrid
     private $notSyncedDataProvider;
 
     /**
-     * @var LastUpdateTimeCache
-     */
-    private $lastUpdateTimeCache;
-
-    /**
      * Order grid rows batch size
      */
     public const BATCH_SIZE = 100;
@@ -73,7 +68,8 @@ class Grid extends AbstractGrid
      * @param array $columns
      * @param string $connectionName
      * @param NotSyncedDataProviderWithCutoffInterface|null $notSyncedDataProvider
-     * @param LastUpdateTimeCache|null $lastUpdateTimeCache
+     * @param LastUpdateTimeCache|null $lastUpdateTimeCache @deprecated No longer used
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         Context $context,
@@ -93,8 +89,6 @@ class Grid extends AbstractGrid
         $this->columns = $columns;
         $this->notSyncedDataProvider = $notSyncedDataProvider ??
             ObjectManager::getInstance()->get(NotSyncedDataProviderWithCutoffInterface::class);
-        $this->lastUpdateTimeCache = $lastUpdateTimeCache ??
-            ObjectManager::getInstance()->get(LastUpdateTimeCache::class);
 
         parent::__construct($context, $connectionName);
 
@@ -143,7 +137,6 @@ class Grid extends AbstractGrid
             ->sub(new \DateInterval('PT1S'))
             ->format('Y-m-d H:i:s');
 
-        $lastUpdatedAt = null;
         $iteration = 0;
         while ($iteration < self::MAX_REFRESH_ITERATIONS) {
             $iteration++;
@@ -161,12 +154,6 @@ class Grid extends AbstractGrid
                     $fetchResult,
                     array_keys($this->columns)
                 );
-
-                $timestamps = array_column($fetchResult, 'updated_at');
-                if ($timestamps) {
-                    $lastUpdatedAt = max(max($timestamps), $lastUpdatedAt);
-                    $this->lastUpdateTimeCache->save($this->gridTableName, $lastUpdatedAt);
-                }
             }
         }
     }
