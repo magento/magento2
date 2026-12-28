@@ -46,7 +46,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     public function testOlderMismatchesAreFoundOneRangePerRunWithoutDelayingLatestUpdates(): void
     {
         [$first, $last] = $this->createOrdersWithOldMismatches();
-        $latest = $first + self::RANGE + 1;
+        $latest = $first + self::RANGE;
 
         // A run that finds the first order but fails to write it does not move the scan.
         self::assertContains(
@@ -95,7 +95,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     }
 
     /**
-     * Creates orders in three scan ranges. The first and the last one differ from the grid.
+     * Creates orders across three scan ranges. The first and the last one differ from the grid.
      *
      * @return int[] IDs of the first and the last order
      */
@@ -106,7 +106,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
                 ->where('increment_id = ?', '100000001')
         );
         $last = $first + 2 * self::RANGE;
-        $this->createOrders($first + 1, $last);
+        $this->createOrders([...range($first + 1, $first + self::RANGE), $last]);
         $this->objectManager->get(FlagManager::class)
             ->saveFlag('sales_grid_async_timestamp_entity_id_' . self::GRID, $first - 1);
         $this->makeGridRowStale($first, self::OLD_TIMESTAMP);
@@ -131,10 +131,10 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
     /**
      * Creates orders updated a minute ago, enough to fill the check of the latest updates.
      */
-    private function createOrders(int $fromEntityId, int $toEntityId): void
+    private function createOrders(array $entityIds): void
     {
         $updatedAt = gmdate('Y-m-d H:i:s', time() - 60);
-        foreach (array_chunk(range($fromEntityId, $toEntityId), 5000) as $entityIds) {
+        foreach (array_chunk($entityIds, 5000) as $chunk) {
             $this->connection->insertMultiple(
                 $this->connection->getTableName('sales_order'),
                 array_map(
@@ -144,7 +144,7 @@ class UpdatedAtListProviderBoundedScanTest extends TestCase
                         'store_id' => 1,
                         'updated_at' => $updatedAt
                     ],
-                    $entityIds
+                    $chunk
                 )
             );
         }
