@@ -99,9 +99,9 @@ class OperationRepositoryTest extends TestCase
     }
 
     /**
-     * Test that OperationRepository uses MessageEncoder with resolved entityParams
+     * Test that OperationRepository stores the original request item.
      */
-    public function testCreateUsesMessageEncoderWithResolvedParams()
+    public function testCreateSerializesRawRequestItem()
     {
         $topicName = 'sales.refund.invoice';
         $groupId = 'test-group-id';
@@ -120,13 +120,14 @@ class OperationRepositoryTest extends TestCase
         // Raw input data with snake_case as received from API
         $rawInputData = [
             $operationId => [
+                'invoiceId' => 123,
                 'items' => [],
                 'is_online' => true,  // snake_case, string
                 'notify' => false,
             ],
         ];
 
-        $encodedMessage = '{"invoiceId":123,"items":[],"isOnline":true,"notify":false,"appendComment":false}';
+        $encodedMessage = '{"invoiceId":123,"items":[],"is_online":true,"notify":false}';
         $serializedData = [
             'entity_id' => null,
             'entity_link' => '',
@@ -134,6 +135,15 @@ class OperationRepositoryTest extends TestCase
             'store_id' => $storeId,
         ];
         $serializedDataJson = json_encode($serializedData);
+        $operationData = [
+            'data' => [
+                OperationInterface::ID => $operationId,
+                OperationInterface::BULK_ID => $groupId,
+                OperationInterface::TOPIC_NAME => $topicName,
+                OperationInterface::SERIALIZED_DATA => $serializedDataJson,
+                OperationInterface::STATUS => OperationInterface::STATUS_TYPE_OPEN,
+            ],
+        ];
 
         $this->inputParamsResolverMock->expects($this->once())
             ->method('getInputData')
@@ -143,10 +153,25 @@ class OperationRepositoryTest extends TestCase
             ->method('validate')
             ->with($topicName, $resolvedEntityParams);
 
-        $this->messageEncoderMock->expects($this->once())
-            ->method('encode')
-            ->with($topicName, $resolvedEntityParams)
-            ->willReturn($encodedMessage);
+        $serializeCalls = 0;
+        $this->jsonSerializerMock->expects($this->exactly(2))
+            ->method('serialize')
+            ->willReturnCallback(function (array $data) use (
+                &$serializeCalls,
+                $rawInputData,
+                $operationId,
+                $serializedData,
+                $encodedMessage,
+                $serializedDataJson
+            ) {
+                $serializeCalls++;
+                if ($serializeCalls === 1) {
+                    $this->assertSame($rawInputData[$operationId], $data);
+                    return $encodedMessage;
+                }
+                $this->assertSame($serializedData, $data);
+                return $serializedDataJson;
+            });
 
         $this->storeManagerMock->expects($this->once())
             ->method('getStore')
@@ -156,13 +181,9 @@ class OperationRepositoryTest extends TestCase
             ->method('getId')
             ->willReturn($storeId);
 
-        $this->jsonSerializerMock->expects($this->once())
-            ->method('serialize')
-            ->with($serializedData)
-            ->willReturn($serializedDataJson);
-
         $this->operationFactoryMock->expects($this->once())
             ->method('create')
+            ->with($operationData)
             ->willReturn($this->operationMock);
 
         $result = $this->operationRepository->create(
@@ -218,13 +239,22 @@ class OperationRepositoryTest extends TestCase
             $operationId => ['items' => []],
         ];
 
-        $encodedMessage = '{"invoiceId":123}';
+        $encodedMessage = '{"items":[]}';
         $serializedData = [
             'entity_id' => null,
             'entity_link' => '',
             'meta_information' => $encodedMessage,
         ];
         $serializedDataJson = json_encode($serializedData);
+        $operationData = [
+            'data' => [
+                OperationInterface::ID => $operationId,
+                OperationInterface::BULK_ID => $groupId,
+                OperationInterface::TOPIC_NAME => $topicName,
+                OperationInterface::SERIALIZED_DATA => $serializedDataJson,
+                OperationInterface::STATUS => OperationInterface::STATUS_TYPE_OPEN,
+            ],
+        ];
 
         $this->inputParamsResolverMock->expects($this->once())
             ->method('getInputData')
@@ -234,22 +264,33 @@ class OperationRepositoryTest extends TestCase
             ->method('validate')
             ->with($topicName, $resolvedEntityParams);
 
-        $this->messageEncoderMock->expects($this->once())
-            ->method('encode')
-            ->with($topicName, $resolvedEntityParams)
-            ->willReturn($encodedMessage);
-
         $this->storeManagerMock->expects($this->once())
             ->method('getStore')
             ->willThrowException(new NoSuchEntityException(__('Store not found')));
 
-        $this->jsonSerializerMock->expects($this->once())
+        $serializeCalls = 0;
+        $this->jsonSerializerMock->expects($this->exactly(2))
             ->method('serialize')
-            ->with($serializedData)
-            ->willReturn($serializedDataJson);
+            ->willReturnCallback(function (array $data) use (
+                &$serializeCalls,
+                $rawInputData,
+                $operationId,
+                $serializedData,
+                $encodedMessage,
+                $serializedDataJson
+            ) {
+                $serializeCalls++;
+                if ($serializeCalls === 1) {
+                    $this->assertSame($rawInputData[$operationId], $data);
+                    return $encodedMessage;
+                }
+                $this->assertSame($serializedData, $data);
+                return $serializedDataJson;
+            });
 
         $this->operationFactoryMock->expects($this->once())
             ->method('create')
+            ->with($operationData)
             ->willReturn($this->operationMock);
 
         $result = $this->operationRepository->create(

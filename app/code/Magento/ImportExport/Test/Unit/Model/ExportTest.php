@@ -15,6 +15,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Filesystem\Io\File;
 use Magento\ImportExport\Model\Export;
+use Magento\ImportExport\Model\Export\Attempt;
 use Magento\ImportExport\Model\Export\FileInfo;
 use Magento\ImportExport\Model\Export\AbstractEntity;
 use Magento\ImportExport\Model\Export\Adapter\AbstractAdapter;
@@ -131,7 +132,11 @@ class ExportTest extends TestCase
         $fileIoMock = $this->createMock(File::class);
         $fileIoMock->method('getPathInfo')
             ->willReturnCallback(fn (string $fileName) => ['extension' => pathinfo($fileName, PATHINFO_EXTENSION)]);
-        $this->fileInfo = new FileInfo($this->exportConfigMock, $fileIoMock);
+        $this->fileInfo = new FileInfo(
+            $this->exportConfigMock,
+            $fileIoMock,
+            $this->createConfiguredMock(Attempt::class, ['temporaryPath' => null])
+        );
 
         $this->model = new Export(
             $logger,

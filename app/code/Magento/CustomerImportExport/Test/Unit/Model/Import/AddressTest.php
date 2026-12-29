@@ -14,6 +14,7 @@ use Magento\Customer\Model\Indexer\Processor;
 use Magento\Customer\Model\ResourceModel\Address\Attribute as AddressAttribute;
 use Magento\CustomerImportExport\Model\Import\CountryWithWebsites;
 use Magento\CustomerImportExport\Model\Import\Address;
+use Magento\CustomerImportExport\Model\ResourceModel\Import\Address\Storage as AddressStorage;
 use Magento\CustomerImportExport\Model\ResourceModel\Import\Customer\Storage;
 use Magento\CustomerImportExport\Model\ResourceModel\Import\Customer\StorageFactory;
 use Magento\Directory\Model\ResourceModel\Region\CollectionFactory;
@@ -26,6 +27,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Data\Collection;
 use Magento\Framework\Data\Collection\EntityFactory;
 use Magento\Framework\DataObject;
+use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\Model\Context;
 use Magento\Framework\Registry;
 use Magento\Framework\Stdlib\DateTime;
@@ -497,6 +499,87 @@ class AddressTest extends TestCase
             '_address_default_shipping_' => '1',
         ];
         $this->assertTrue($this->_model->validateRow($firstRow, 0));
+    }
+
+    /**
+     * @param array $telephoneData
+     * @param bool $existingAddress
+     * @param string|null $expectedTelephone
+     * @return void
+     */
+    #[DataProvider('optionalTelephoneDataProvider')]
+    public function testPrepareOptionalTelephone(
+        array $telephoneData,
+        bool $existingAddress,
+        ?string $expectedTelephone
+    ): void {
+        $model = $this->createPartialMock(Address::class, ['_getCustomerId']);
+        $model->method('_getCustomerId')->willReturn(1);
+        $storage = $this->createMock(AddressStorage::class);
+        $storage->method('doesExist')->willReturn($existingAddress);
+        $connection = $this->createPartialMock(Mysql::class, ['describeTable']);
+        $connection->method('describeTable')->willReturn([
+            'telephone' => ['DATA_TYPE' => 'varchar', 'NULLABLE' => false],
+            'company' => ['DATA_TYPE' => 'varchar', 'NULLABLE' => true],
+        ]);
+        $attributes = [];
+        foreach (['telephone', 'company', 'address_note'] as $id => $code) {
+            $attributes[$code] = [
+                'id' => $id + 1,
+                'code' => $code,
+                'is_required' => false,
+                'is_static' => $code !== 'address_note',
+                'type' => 'varchar',
+                'table' => 'address_varchar',
+            ];
+        }
+        foreach ([
+            '_connection' => $connection,
+            '_entityTable' => 'customer_address_entity',
+            '_websiteCodeToId' => ['base' => 1],
+            '_attributes' => $attributes,
+            'addressStorage' => $storage,
+        ] as $property => $value) {
+            $this->_objectManagerMock->setBackwardCompatibleProperty($model, $property, $value, Address::class);
+        }
+        $addressId = $existingAddress ? 1 : null;
+        $result = (new \ReflectionMethod(Address::class, '_prepareDataForUpdate'))->invoke(
+            $model,
+            array_replace(
+                [
+                    '_website' => 'base',
+                    '_email' => 'customer@example.com',
+                    '_entity_id' => $addressId,
+                    'company' => null,
+                    'address_note' => null,
+                ],
+                $telephoneData
+            )
+        );
+        $entityRow = $result[$existingAddress ? 'entity_row_update' : 'entity_row_new'];
+        if ($expectedTelephone === null) {
+            $this->assertArrayNotHasKey('telephone', $entityRow);
+        } else {
+            $this->assertArrayHasKey('telephone', $entityRow);
+            $this->assertSame($expectedTelephone, $entityRow['telephone']);
+        }
+        $this->assertNull($entityRow['company']);
+        $this->assertSame(['address_varchar' => [$addressId ?? 0 => [3 => null]]], $result['attributes']);
+    }
+
+    /**
+     * @return array
+     */
+    public static function optionalTelephoneDataProvider(): array
+    {
+        return [
+            'new null' => [['telephone' => null], false, ''],
+            'new empty' => [['telephone' => ''], false, ''],
+            'new omitted' => [[], false, ''],
+            'update null' => [['telephone' => null], true, ''],
+            'update empty' => [['telephone' => ''], true, ''],
+            'update omitted' => [[], true, null],
+        ];
     }
 
     /**

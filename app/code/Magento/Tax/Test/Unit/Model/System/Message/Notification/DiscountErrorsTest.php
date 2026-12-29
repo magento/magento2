@@ -77,9 +77,12 @@ class DiscountErrorsTest extends TestCase
 
     public function testIsDisplayedIgnoreWrongConfiguration(): void
     {
+        $this->storeManagerMock->expects($this->never())->method('getStores');
+        $this->storeManagerMock->expects($this->never())->method('getWebsites');
         $this->taxConfigMock->expects($this->any())->method('applyTaxAfterDiscount')->willReturn(false);
-        $this->taxConfigMock->expects($this->any())->method('isWrongDiscountSettingsIgnored')->willReturn(true);
+        $this->taxConfigMock->expects($this->exactly(2))->method('isWrongDiscountSettingsIgnored')->willReturn(true);
         $this->assertFalse($this->discountErrorsNotification->isDisplayed());
+        $this->assertSame('', $this->discountErrorsNotification->getText());
     }
 
     public function testGetText(): void
