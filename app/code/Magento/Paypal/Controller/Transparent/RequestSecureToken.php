@@ -7,7 +7,7 @@ namespace Magento\Paypal\Controller\Transparent;
 
 use Magento\Framework\App\Action\HttpPostActionInterface as HttpPostActionInterface;
 use Magento\Framework\App\Action\Context;
-use Magento\Framework\Controller\Result\Json;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Session\Generic;
@@ -15,12 +15,11 @@ use Magento\Framework\Session\SessionManager;
 use Magento\Framework\Session\SessionManagerInterface;
 use Magento\Paypal\Model\Payflow\Service\Request\SecureToken;
 use Magento\Paypal\Model\Payflow\Transparent;
-use Magento\Quote\Model\Quote;
+use Magento\Paypal\Model\Payflow\TransparentSecureToken;
 
 /**
- * Class RequestSecureToken
+ * Requests a Payflow Pro secure token for the checkout quote.
  *
- * @package Magento\Paypal\Controller\Transparent
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class RequestSecureToken extends \Magento\Framework\App\Action\Action implements HttpPostActionInterface
@@ -36,19 +35,14 @@ class RequestSecureToken extends \Magento\Framework\App\Action\Action implements
     private $sessionTransparent;
 
     /**
-     * @var SecureToken
-     */
-    private $secureTokenService;
-
-    /**
      * @var SessionManager|SessionManagerInterface
      */
     private $sessionManager;
 
     /**
-     * @var Transparent
+     * @var TransparentSecureToken
      */
-    private $transparent;
+    private $transparentSecureToken;
 
     /**
      * @param Context $context
@@ -58,6 +52,8 @@ class RequestSecureToken extends \Magento\Framework\App\Action\Action implements
      * @param SessionManager $sessionManager
      * @param Transparent $transparent
      * @param SessionManagerInterface|null $sessionInterface
+     * @param TransparentSecureToken|null $transparentSecureToken
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         Context $context,
@@ -66,13 +62,14 @@ class RequestSecureToken extends \Magento\Framework\App\Action\Action implements
         SecureToken $secureTokenService,
         SessionManager $sessionManager,
         Transparent $transparent,
-        ?SessionManagerInterface $sessionInterface = null
+        ?SessionManagerInterface $sessionInterface = null,
+        ?TransparentSecureToken $transparentSecureToken = null
     ) {
         $this->resultJsonFactory = $resultJsonFactory;
         $this->sessionTransparent = $sessionTransparent;
-        $this->secureTokenService = $secureTokenService;
         $this->sessionManager = $sessionInterface ?: $sessionManager;
-        $this->transparent = $transparent;
+        $this->transparentSecureToken = $transparentSecureToken
+            ?? ObjectManager::getInstance()->get(TransparentSecureToken::class);
         parent::__construct($context);
     }
 
@@ -83,49 +80,8 @@ class RequestSecureToken extends \Magento\Framework\App\Action\Action implements
      */
     public function execute()
     {
-        /** @var Quote $quote */
-        $quote = $this->sessionManager->getQuote();
-
-        if (!$quote || !$quote instanceof Quote) {
-            return $this->getErrorResponse();
-        }
-
-        if (!$this->transparent->isActive($quote->getStoreId())) {
-            return $this->getErrorResponse();
-        }
-
-        $this->sessionTransparent->setQuoteId($quote->getId());
-        try {
-            $token = $this->secureTokenService->requestToken($quote);
-            if (!$token->getData('securetoken')) {
-                throw new \LogicException();
-            }
-
-            return $this->resultJsonFactory->create()->setData(
-                [
-                    $this->transparent->getCode() => ['fields' => $token->getData()],
-                    'success' => true,
-                    'error' => false
-                ]
-            );
-        } catch (\Exception $e) {
-            return $this->getErrorResponse();
-        }
-    }
-
-    /**
-     * Get error response.
-     *
-     * @return Json
-     */
-    private function getErrorResponse()
-    {
         return $this->resultJsonFactory->create()->setData(
-            [
-                'success' => false,
-                'error' => true,
-                'error_messages' => __('Your payment has been declined. Please try again.')
-            ]
+            $this->transparentSecureToken->request($this->sessionManager->getQuote(), $this->sessionTransparent)
         );
     }
 }
