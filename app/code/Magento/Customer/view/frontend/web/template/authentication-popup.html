@@ -17,12 +17,17 @@
                     data-bind="i18n: 'Checkout as a new customer'"></strong>
         </div>
         <div class="block-content" aria-labelledby="block-new-customer-heading">
+            <!-- ko if: registrationBenefits -->
+            <div data-bind="html: registrationBenefits"></div>
+            <!-- /ko -->
+            <!-- ko ifnot: registrationBenefits -->
             <p data-bind="i18n: 'Creating an account has many benefits:'"></p>
             <ul>
                 <li data-bind="i18n: 'See order and shipping status'"></li>
                 <li data-bind="i18n: 'Track order history'"></li>
                 <li data-bind="i18n: 'Check out faster'"></li>
             </ul>
+            <!-- /ko -->
             <div class="actions-toolbar">
                 <div class="primary">
                     <a class="action action-register primary" data-bind="attr: {href: registerUrl}">

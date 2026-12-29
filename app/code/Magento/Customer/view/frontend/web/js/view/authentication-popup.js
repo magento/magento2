@@ -18,6 +18,7 @@ define([
     'use strict';
 
     return Component.extend({
+        registrationBenefits: window.authenticationPopup.registrationBenefits || '',
         registerUrl: window.authenticationPopup.customerRegisterUrl,
         forgotPasswordUrl: window.authenticationPopup.customerForgotPasswordUrl,
         autocomplete: window.authenticationPopup.autocomplete,

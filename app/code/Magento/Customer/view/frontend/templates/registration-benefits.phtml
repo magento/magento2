@@ -1,0 +1,14 @@
+<?php
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
+
+/** @var \Magento\Framework\View\Element\Template $block */
+$benefits = $block->getRegistrationBenefits()->getHtml();
+?>
+<?php if ($benefits !== ''): ?>
+<div class="block registration-benefits">
+    <?= /* @noEscape */ $benefits ?>
+</div>
+<?php endif; ?>

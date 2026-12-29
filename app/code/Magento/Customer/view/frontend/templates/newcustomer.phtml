@@ -5,17 +5,29 @@
  */
 
 /** @var \Magento\Customer\Block\Form\Login\Info $block */
+/** @var \Magento\Framework\Escaper $escaper */
+$defaultBenefits = __(
+    'Creating an account has many benefits: check out faster, keep more than one address, track orders and more.'
+);
 ?>
-<?php if ($block->getRegistration()->isAllowed()) : ?>
+<?php if ($block->getRegistration()->isAllowed()): ?>
 <div class="block block-new-customer">
     <div class="block-title">
-        <strong id="block-new-customer-heading" role="heading" aria-level="2"><?= $block->escapeHtml(__('New Customers')) ?></strong>
+        <strong id="block-new-customer-heading"
+                role="heading"
+                aria-level="2"><?= $escaper->escapeHtml(__('New Customers')) ?></strong>
     </div>
     <div class="block-content" aria-labelledby="block-new-customer-heading">
-        <p><?= $block->escapeHtml(__('Creating an account has many benefits: check out faster, keep more than one address, track orders and more.')) ?></p>
+        <?php $benefits = $block->getRegistrationBenefits()?->getHtml(); ?>
+        <?php if ($benefits !== null && $benefits !== ''): ?>
+            <?= /* @noEscape */ $benefits ?>
+        <?php else: ?>
+            <p><?= $escaper->escapeHtml($defaultBenefits) ?></p>
+        <?php endif; ?>
         <div class="actions-toolbar">
             <div class="primary">
-                <a href="<?= $block->escapeUrl($block->getCreateAccountUrl()) ?>" class="action create primary"><span><?= $block->escapeHtml(__('Create an Account')) ?></span></a>
+                <a href="<?= $escaper->escapeUrl($block->getCreateAccountUrl()) ?>"
+                   class="action create primary"><span><?= $escaper->escapeHtml(__('Create an Account')) ?></span></a>
             </div>
         </div>
     </div>
