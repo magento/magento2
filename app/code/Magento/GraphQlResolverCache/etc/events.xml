@@ -9,4 +9,7 @@
     <event name="clean_cache_by_tags">
         <observer name="invalidate_graphql_resolver_cache" instance="Magento\GraphQlResolverCache\Observer\InvalidateGraphQlResolverCacheObserver"/>
     </event>
+    <event name="customer_address_delete_commit_after">
+        <observer name="invalidate_graphql_resolver_cache" instance="Magento\GraphQlResolverCache\Observer\InvalidateGraphQlResolverCacheObserver"/>
+    </event>
 </config>
