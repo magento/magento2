@@ -119,7 +119,8 @@ class Config extends \Magento\Framework\DataObject
     /**
      * Fields saved in the default scope while single store mode is on, by config path
      *
-     * Each holds the scope the field was saved in, the code of that scope and the value it had there before the save.
+     * Each holds the scope the field was saved in, the code of that scope, the value it had there before the save and
+     * whether the field is a multiselect.
      *
      * @var array[]
      */
@@ -467,7 +468,7 @@ class Config extends \Magento\Framework\DataObject
 
                 $path = $this->getFieldPath($field, $fieldId, $oldConfig, $extraOldGroups);
                 $backendModel->setPath($path)->setValue($fieldData['value']);
-                $this->rememberSingleStoreModeField($path, $backendModel);
+                $this->rememberSingleStoreModeField($path, $backendModel, $field->getType() === 'multiselect');
 
                 $inherit = !empty($fieldData['inherit']);
                 if (isset($oldConfig[$path])) {
@@ -511,9 +512,10 @@ class Config extends \Magento\Framework\DataObject
      *
      * @param string $path
      * @param \Magento\Framework\App\Config\ValueInterface $backendModel
+     * @param bool $isMultiselect
      * @return void
      */
-    private function rememberSingleStoreModeField(string $path, $backendModel): void
+    private function rememberSingleStoreModeField(string $path, $backendModel, bool $isMultiselect): void
     {
         if ($this->getScope() === ScopeInterface::SCOPE_DEFAULT && $this->_storeManager->isSingleStoreMode()) {
             $scope = (string)$backendModel->getScope();
@@ -521,7 +523,8 @@ class Config extends \Magento\Framework\DataObject
             $this->singleStoreModeFields[$path] = [
                 $scope,
                 $scopeCode,
-                $this->_appConfig->getValue($path, $scope, $scopeCode)
+                $this->_appConfig->getValue($path, $scope, $scopeCode),
+                $isMultiselect
             ];
         }
     }
@@ -588,16 +591,40 @@ class Config extends \Magento\Framework\DataObject
     private function getScopesOfChangedSingleStoreModeFields(): array
     {
         $scopes = [];
-        foreach ($this->singleStoreModeFields as $path => [$scope, $scopeCode, $oldValue]) {
+        foreach ($this->singleStoreModeFields as $path => [$scope, $scopeCode, $oldValue, $isMultiselect]) {
             $value = $this->_appConfig->getValue($path, $scope, $scopeCode);
-            if ((is_array($value) ? $value : (string)$value)
-                !== (is_array($oldValue) ? $oldValue : (string)$oldValue)
+            if ($this->getComparableValue($value, $isMultiselect)
+                !== $this->getComparableValue($oldValue, $isMultiselect)
             ) {
                 $scopes[$path] = $scope;
             }
         }
 
         return $scopes;
+    }
+
+    /**
+     * Bring a stored value to the form it is compared in
+     *
+     * A multiselect is a set of options, which the browser sends in the order they are listed in. The same options
+     * stored in another order are the same value. The order of any other value is kept.
+     *
+     * @param mixed $value
+     * @param bool $isMultiselect
+     * @return array|string
+     */
+    private function getComparableValue($value, bool $isMultiselect)
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+        if (!$isMultiselect) {
+            return (string)$value;
+        }
+        $options = explode(',', (string)$value);
+        sort($options, SORT_STRING);
+
+        return $options;
     }
 
     /**

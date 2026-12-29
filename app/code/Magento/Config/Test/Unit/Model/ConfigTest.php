@@ -368,6 +368,8 @@ class ConfigTest extends TestCase
      * for the fields whose value the save has changed.
      *
      * @param bool $showInDefault
+     * @param string $fieldType
+     * @param string $valueBeforeSave
      * @param string $valueAfterSave
      * @param int[] $expectedDeletedIds
      * @param string[] $expectedChangedPaths
@@ -377,6 +379,8 @@ class ConfigTest extends TestCase
     #[DataProvider('saveInSingleStoreModeDataProvider')]
     public function testSaveInSingleStoreModeDeletesHiddenScopeValues(
         bool $showInDefault,
+        string $fieldType,
+        string $valueBeforeSave,
         string $valueAfterSave,
         array $expectedDeletedIds,
         array $expectedChangedPaths
@@ -388,7 +392,7 @@ class ConfigTest extends TestCase
             ->willReturnOnConsecutiveCalls($deleteTransaction, $saveTransaction, $hiddenDeleteTransaction);
         $this->appConfigMock->method('getValue')
             ->with('section/1/key', $showInDefault ? 'default' : 'websites', $showInDefault ? '' : 'base')
-            ->willReturnOnConsecutiveCalls('old', $valueAfterSave);
+            ->willReturnOnConsecutiveCalls($valueBeforeSave, $valueAfterSave);
 
         $this->configLoaderMock->method('getConfigByPath')
             ->willReturnCallback(
@@ -410,6 +414,7 @@ class ConfigTest extends TestCase
         $field->method('getGroupPath')->willReturn('section/1');
         $field->method('getId')->willReturn('key');
         $field->method('showInDefault')->willReturn($showInDefault);
+        $field->method('getType')->willReturn($fieldType);
         $this->configStructure->method('getElement')
             ->willReturnCallback(
                 fn ($param) => match ([$param]) {
@@ -472,20 +477,50 @@ class ConfigTest extends TestCase
         return [
             'field changed in the default scope: website and store view values are deleted' => [
                 true,
+                'text',
+                'old',
                 'new',
                 [10, 20],
                 ['section/1/key']
             ],
             'field changed for the website: only the store view value is deleted' => [
                 false,
+                'text',
+                'old',
                 'new',
                 [20],
                 ['section/1/key']
             ],
             'field sent with the value it already has: nothing is deleted' => [
                 true,
+                'text',
+                'old',
                 'old',
                 [],
+                ['section/1/key']
+            ],
+            'same options of a multiselect in another order: nothing is deleted' => [
+                true,
+                'multiselect',
+                'US,GB',
+                'GB,US',
+                [],
+                ['section/1/key']
+            ],
+            'other options of a multiselect: website and store view values are deleted' => [
+                true,
+                'multiselect',
+                'US,GB',
+                'GB,PT',
+                [10, 20],
+                ['section/1/key']
+            ],
+            'text field with its parts in another order: website and store view values are deleted' => [
+                true,
+                'text',
+                'US,GB',
+                'GB,US',
+                [10, 20],
                 ['section/1/key']
             ],
         ];

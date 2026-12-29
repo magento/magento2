@@ -7,7 +7,11 @@
 namespace Magento\Config\Controller\Adminhtml\System;
 
 use Magento\Config\Controller\Adminhtml\System\Config\Save;
+use Magento\Config\Model\ResourceModel\Config as ConfigResource;
+use Magento\Config\Model\ResourceModel\Config\Data\Collection as ConfigDataCollection;
+use Magento\Framework\App\Config\ReinitableConfigInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\Framework\App\Request\Http as HttpRequest;
 
@@ -99,6 +103,53 @@ class ConfigTest extends \Magento\TestFramework\TestCase\AbstractBackendControll
         /** @var ScopeConfigInterface $scopeConfig */
         $scopeConfig = Bootstrap::getObjectManager()->get(ScopeConfigInterface::class);
         $this->assertNull($scopeConfig->getValue('web/non_existing/non_existing_field'));
+    }
+
+    /**
+     * Changing one field in single store mode keeps the hidden values of a multiselect the form only sends along.
+     *
+     * The browser sends the options in the order they are listed in, which may not be the order they are stored in.
+     *
+     * @magentoAppIsolation enabled
+     * @magentoDbIsolation enabled
+     */
+    public function testSaveInSingleStoreModeKeepsHiddenValuesOfReorderedMultiselect(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $storeManager = $objectManager->get(StoreManagerInterface::class);
+        $configResource = $objectManager->get(ConfigResource::class);
+        $path = 'general/country/allow';
+        $configResource->saveConfig($path, 'US,GB');
+        $configResource->saveConfig('general/country/default', 'US');
+        $configResource->saveConfig($path, 'ES', 'websites', (int)$storeManager->getWebsite()->getId());
+        $configResource->saveConfig($path, 'FR', 'stores', (int)$storeManager->getStore()->getId());
+        $configResource->saveConfig('general/single_store_mode/enabled', '1');
+        $objectManager->get(ReinitableConfigInterface::class)->reinit();
+        $this->assertTrue($storeManager->isSingleStoreMode());
+
+        $this->getRequest()->setPostValue(
+            [
+                'groups' => [
+                    'country' => [
+                        'fields' => [
+                            'default' => ['value' => 'GB'],
+                            'allow' => ['value' => ['GB', 'US']],
+                        ],
+                    ],
+                ],
+            ]
+        )->setParam('section', 'general')->setMethod(HttpRequest::METHOD_POST);
+        $this->dispatch('backend/admin/system_config/save');
+        $this->assertSessionMessages($this->equalTo(['You saved the configuration.']));
+
+        $values = [];
+        $rows = $objectManager->create(ConfigDataCollection::class)->addFieldToFilter('path', $path);
+        foreach ($rows as $row) {
+            $values[$row->getScope()] = $row->getValue();
+        }
+        ksort($values);
+        $this->assertSame(['default' => 'GB,US', 'stores' => 'FR', 'websites' => 'ES'], $values);
+        $this->assertSame('GB', $objectManager->get(ScopeConfigInterface::class)->getValue('general/country/default'));
     }
 
     /**
