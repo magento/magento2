@@ -272,13 +272,13 @@ class ModuleUninstallCommand extends AbstractModuleCommand
                     if ($input->getOption(self::INPUT_KEY_REMOVE_DATA)) {
                         $this->removeData($modules, $output, $dbBackupOption);
                     } else {
-                        if (!empty($this->collector->collectUninstall())) {
+                        if (!empty($this->collector->collectUninstall($modules))) {
                             $question = new ConfirmationQuestion(
                                 'You are about to remove a module(s) that might have database data. '
                                 . 'Do you want to remove the data from database?[y/N]',
                                 false
                             );
-                            if ($helper->ask($input, $output, $question) || !$input->isInteractive()) {
+                            if ($input->isInteractive() && $helper->ask($input, $output, $question)) {
                                 $this->removeData($modules, $output, $dbBackupOption);
                             }
                         } else {

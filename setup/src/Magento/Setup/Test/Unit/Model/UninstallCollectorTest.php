@@ -26,6 +26,16 @@ class UninstallCollectorTest extends \PHPUnit\Framework\TestCase
      */
     private $result;
 
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject|\Magento\Setup\Module\DataSetup
+     */
+    private $setup;
+
+    /**
+     * @var \PHPUnit\Framework\MockObject\MockObject|\Magento\Setup\Module\DataSetupFactory
+     */
+    private $setupFactory;
+
     protected function setUp(): void
     {
         require_once '_files/app/code/Magento/A/Setup/Uninstall.php';
@@ -36,13 +46,9 @@ class UninstallCollectorTest extends \PHPUnit\Framework\TestCase
             $this->createMock(\Magento\Framework\ObjectManagerInterface::class);
         $objectManagerProvider->expects($this->once())->method('get')->willReturn($objectManager);
 
-        $setup = $this->createMock(\Magento\Setup\Module\DataSetup::class);
+        $this->setup = $this->createMock(\Magento\Setup\Module\DataSetup::class);
         $this->adapterInterface = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $select = $this->createPartialMock(\Magento\Framework\DB\Select::class, ['from']);
-        $this->adapterInterface->expects($this->once())->method('select')->willReturn($select);
-        $setup->expects($this->exactly(2))->method('getConnection')->willReturn($this->adapterInterface);
         $this->result = $this->createMock(\Magento\Framework\DB\Select::class);
-        $select->expects($this->once())->method('from')->willReturn($this->result);
 
         $uninstallA = 'Magento\A\Setup\Uninstall';
         $uninstallB = 'Magento\B\Setup\Uninstall';
@@ -54,19 +60,32 @@ class UninstallCollectorTest extends \PHPUnit\Framework\TestCase
                     ['Magento\B\Setup\Uninstall', [], $uninstallB],
                 ]
             );
-        $setupFactory = $this->createMock(\Magento\Setup\Module\DataSetupFactory::class);
-        $setupFactory->expects($this->once())->method('create')->willReturn($setup);
+        $this->setupFactory = $this->createMock(\Magento\Setup\Module\DataSetupFactory::class);
 
-        $this->collector = new UninstallCollector($objectManagerProvider, $setupFactory);
+        $this->collector = new UninstallCollector($objectManagerProvider, $this->setupFactory);
+    }
+
+    /**
+     * @param array $rows
+     */
+    private function expectSetupModuleQuery(array $rows): void
+    {
+        $select = $this->createPartialMock(\Magento\Framework\DB\Select::class, ['from']);
+        $this->adapterInterface->expects($this->once())->method('select')->willReturn($select);
+        $this->setup->expects($this->exactly(2))->method('getConnection')->willReturn($this->adapterInterface);
+        $select->expects($this->once())->method('from')->willReturn($this->result);
+        $this->setupFactory->expects($this->once())->method('create')->willReturn($this->setup);
+        $this->adapterInterface->expects($this->once())
+            ->method('fetchAll')
+            ->with($this->result)
+            ->willReturn($rows);
     }
 
     public function testUninstallCollector()
     {
-        $this->result->expects($this->never())->method('where');
-        $this->adapterInterface->expects($this->once())
-            ->method('fetchAll')
-            ->with($this->result)
-            ->willReturn([['module' => 'Magento_A'], ['module' => 'Magento_B'], ['module' => 'Magento_C']]);
+        $this->expectSetupModuleQuery(
+            [['module' => 'Magento_A'], ['module' => 'Magento_B'], ['module' => 'Magento_C']]
+        );
 
         $this->assertEquals(
             ['Magento_A' => 'Magento\A\Setup\Uninstall', 'Magento_B' => 'Magento\B\Setup\Uninstall'],
@@ -76,15 +95,21 @@ class UninstallCollectorTest extends \PHPUnit\Framework\TestCase
 
     public function testUninstallCollectorWithInput()
     {
-        $this->result->expects($this->once())->method('where')->willReturn($this->result);
-        $this->adapterInterface->expects($this->once())
-            ->method('fetchAll')
-            ->with($this->result)
-            ->willReturn([['module' => 'Magento_A']]);
+        $this->setupFactory->expects($this->never())->method('create');
 
         $this->assertEquals(
             ['Magento_A' => 'Magento\A\Setup\Uninstall'],
-            $this->collector->collectUninstall(['Magento_A'])
+            $this->collector->collectUninstall(['Magento_A', 'Magento_C'])
+        );
+    }
+
+    public function testUninstallCollectorWithSingleModule()
+    {
+        $this->setupFactory->expects($this->never())->method('create');
+
+        $this->assertEquals(
+            ['Magento_B' => 'Magento\B\Setup\Uninstall'],
+            $this->collector->collectUninstall(['Magento_B'])
         );
     }
 }

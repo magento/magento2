@@ -16,15 +16,11 @@ use Magento\Setup\Module\DataSetupFactory;
 class UninstallCollector
 {
     /**
-     * Object manager
-     *
      * @var ObjectManagerInterface
      */
     private $objectManager;
 
     /**
-     * DataSetup Factory
-     *
      * @var DataSetupFactory
      */
     private $dataSetupFactory;
@@ -46,25 +42,27 @@ class UninstallCollector
     /**
      * Collect Uninstall classes from modules
      *
-     * @param array $filterModules
+     * @param string[] $filterModules
      * @return UninstallInterface[]
      */
     public function collectUninstall($filterModules = [])
     {
         $uninstallList = [];
-        /** @var \Magento\Setup\Module\DataSetup $setup */
-        $setup = $this->dataSetupFactory->create();
-        $result = $setup->getConnection()->select()->from($setup->getTable('setup_module'), ['module']);
-        if (isset($filterModules) && count($filterModules) > 0) {
-            $result->where('module in( ? )', $filterModules);
+        if ($filterModules) {
+            $modules = array_values($filterModules);
+        } else {
+            /** @var \Magento\Setup\Module\DataSetup $setup */
+            $setup = $this->dataSetupFactory->create();
+            $result = $setup->getConnection()->select()->from($setup->getTable('setup_module'), ['module']);
+            $modules = array_column($setup->getConnection()->fetchAll($result), 'module');
         }
-        // go through modules
-        foreach ($setup->getConnection()->fetchAll($result) as $row) {
-            $uninstallClassName = str_replace('_', '\\', $row['module']) . '\Setup\Uninstall';
+
+        foreach ($modules as $module) {
+            $uninstallClassName = str_replace('_', '\\', $module) . '\Setup\Uninstall';
             if (class_exists($uninstallClassName)) {
                 $uninstallClass = $this->objectManager->create($uninstallClassName);
-                if (is_subclass_of($uninstallClass, \Magento\Framework\Setup\UninstallInterface::class)) {
-                    $uninstallList[$row['module']] = $uninstallClass;
+                if (is_subclass_of($uninstallClass, UninstallInterface::class)) {
+                    $uninstallList[$module] = $uninstallClass;
                 }
             }
         }
