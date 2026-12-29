@@ -173,13 +173,18 @@ class TriggerCleanerTest extends TestCase
             ],
             'not_linked_trg_catalog_category_entity_int_after_insert' => [
                 'TRIGGER_NAME' => 'trg_catalog_category_entity_int_after_insert',
-                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'ACTION_STATEMENT' => 'BEGIN INSERT INTO `old_view_cl` (`entity_id`) VALUES (NEW.`entity_id`); END',
                 'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
             ],
-            'trg_custom' => [
+            'custom name, writes to a changelog table' => [
                 'TRIGGER_NAME' => 'trg_custom',
-                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'ACTION_STATEMENT' => 'BEGIN INSERT INTO `old_view_cl` (`entity_id`) VALUES (NEW.`entity_id`); END',
                 'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
+            ],
+            'mview name, does not write to a changelog table' => [
+                'TRIGGER_NAME' => 'trg_custom_table_after_insert',
+                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'EVENT_OBJECT_TABLE' => 'custom_table'
             ]
         ];
 

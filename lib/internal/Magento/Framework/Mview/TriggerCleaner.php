@@ -9,6 +9,7 @@ namespace Magento\Framework\Mview;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Ddl\Trigger;
+use Magento\Framework\Mview\View\Changelog;
 use Magento\Framework\Mview\View\CollectionFactory;
 use Magento\Framework\Mview\View\StateInterface;
 use Magento\Framework\Mview\View\Subscription;
@@ -154,7 +155,7 @@ class TriggerCleaner
     }
 
     /**
-     * Check whether the trigger has the name mview gives to the triggers of its table
+     * Check whether the trigger is named as mview names the triggers of its table and writes to a changelog table
      *
      * Triggers that mview did not create, for example custom ones, are left as they are.
      *
@@ -163,6 +164,10 @@ class TriggerCleaner
      */
     private function isMviewTrigger(array $trigger): bool
     {
+        if (!str_contains($trigger['ACTION_STATEMENT'], '_' . Changelog::NAME_SUFFIX . '`')) {
+            return false;
+        }
+
         foreach (Trigger::getListOfEvents() as $event) {
             $mviewTriggerName = $this->resource->getTriggerName(
                 $trigger['EVENT_OBJECT_TABLE'],

@@ -62,7 +62,12 @@ class TriggerCleanerTest extends TestCase
     public function testRemovesMviewTriggersOfTableWithoutSubscription(): void
     {
         foreach ($this->getMviewTriggerNames('newsletter_subscriber') as $event => $triggerName) {
-            $this->createTrigger($triggerName, 'newsletter_subscriber', $event);
+            $this->createTrigger(
+                $triggerName,
+                'newsletter_subscriber',
+                $event,
+                'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);'
+            );
         }
 
         $this->triggerCleaner->removeTriggers();
@@ -73,6 +78,19 @@ class TriggerCleanerTest extends TestCase
                 $this->getDbTriggerNames('newsletter_subscriber')
             )
         );
+    }
+
+    /**
+     * A trigger that does not write to a changelog table is kept, even if it is named like an mview trigger.
+     */
+    public function testKeepsCustomTriggerNamedLikeMviewTrigger(): void
+    {
+        $triggerName = $this->getMviewTriggerNames('newsletter_subscriber')[Trigger::EVENT_INSERT];
+        $this->createTrigger($triggerName, 'newsletter_subscriber', Trigger::EVENT_INSERT);
+
+        $this->triggerCleaner->removeTriggers();
+
+        $this->assertContains($triggerName, $this->getDbTriggerNames('newsletter_subscriber'));
     }
 
     /**
@@ -99,16 +117,21 @@ class TriggerCleanerTest extends TestCase
      * @param string $triggerName
      * @param string $table
      * @param string $event
+     * @param string $statement
      * @return void
      */
-    private function createTrigger(string $triggerName, string $table, string $event): void
-    {
+    private function createTrigger(
+        string $triggerName,
+        string $table,
+        string $event,
+        string $statement = 'SET @mview_trigger_test = 1;'
+    ): void {
         $trigger = Bootstrap::getObjectManager()->create(TriggerFactory::class)->create()
             ->setName($triggerName)
             ->setTime(Trigger::TIME_AFTER)
             ->setEvent($event)
             ->setTable($this->resource->getTableName($table))
-            ->addStatement('SET @mview_trigger_test = 1;');
+            ->addStatement($statement);
         $this->resource->getConnection()->createTrigger($trigger);
     }
 
