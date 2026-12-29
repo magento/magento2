@@ -56,6 +56,11 @@ class PublisherConsumerController
     private $clearQueueProcessor;
 
     /**
+     * @var int
+     */
+    private $stopTimeout;
+
+    /**
      * @param PublisherInterface $publisher
      * @param OsInfo $osInfo
      * @param Amqp $amqpHelper
@@ -64,6 +69,7 @@ class PublisherConsumerController
      * @param array $appInitParams
      * @param null|int $maxMessages
      * @param ClearQueueProcessor $clearQueueProcessor
+     * @param int $stopTimeout Seconds to wait for the stopped consumers to exit
      */
     public function __construct(
         PublisherInterface $publisher,
@@ -73,8 +79,10 @@ class PublisherConsumerController
         array $consumers = [],
         array $appInitParams = [],
         ?int $maxMessages = null,
-        ?ClearQueueProcessor $clearQueueProcessor = null
+        ?ClearQueueProcessor $clearQueueProcessor = null,
+        int $stopTimeout = 30
     ) {
+        $this->stopTimeout = $stopTimeout;
         $this->consumers = $consumers;
         $this->publisher = $publisher;
         $this->logFilePath = $logFilePath;
@@ -128,14 +136,44 @@ class PublisherConsumerController
 
     /**
      * Stop Consumers
+     *
+     * Returns when the stopped processes are gone. A process that is still shutting down would be taken for a running
+     * consumer by startConsumers(), and no new one would be started.
+     *
+     * @throws PreconditionFailedException
      */
     public function stopConsumers()
     {
+        $stoppedProcessIds = [];
         foreach ($this->consumers as $consumer) {
-            foreach ($this->getConsumerProcessIds($consumer) as $consumerProcessId) {
+            $stoppedProcessIds[$consumer] = $this->getConsumerProcessIds($consumer);
+            foreach ($stoppedProcessIds[$consumer] as $consumerProcessId) {
                 // exec() have to be here since this is test.
                 // phpcs:ignore Magento2.Security.InsecureFunction
                 exec("kill {$consumerProcessId}");
+            }
+        }
+        $this->waitForStoppedConsumers(array_filter($stoppedProcessIds));
+    }
+
+    /**
+     * Wait until the processes that were told to stop are gone
+     *
+     * @param array $stoppedProcessIds Process ids by consumer
+     * @return void
+     * @throws PreconditionFailedException
+     */
+    private function waitForStoppedConsumers(array $stoppedProcessIds): void
+    {
+        $deadline = microtime(true) + $this->stopTimeout;
+        foreach ($stoppedProcessIds as $consumer => $processIds) {
+            while (array_intersect($processIds, $this->getConsumerProcessIds($consumer))) {
+                if (microtime(true) >= $deadline) {
+                    throw new PreconditionFailedException(
+                        "Consumer {$consumer} did not stop within {$this->stopTimeout} seconds."
+                    );
+                }
+                usleep(50000);
             }
         }
     }
