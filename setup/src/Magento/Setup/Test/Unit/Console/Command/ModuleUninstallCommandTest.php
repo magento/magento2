@@ -23,6 +23,7 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Setup\BackupRollback;
 use Magento\Framework\Setup\BackupRollbackFactory;
 use Magento\Framework\Setup\Patch\PatchApplier;
+use Magento\Framework\Setup\UninstallInterface;
 use Magento\Setup\Console\Command\ModuleUninstallCommand;
 use Magento\Setup\Model\ModuleRegistryUninstaller;
 use Magento\Setup\Model\ModuleUninstaller;
@@ -460,6 +461,75 @@ class ModuleUninstallCommandTest extends TestCase
             ->method('removeModulesFromDeploymentConfig')
             ->with($this->isInstanceOf(OutputInterface::class), $input['module']);
         $this->tester->execute($input);
+    }
+
+    /**
+     * Without --remove-data a non-interactive run must keep the data, also when the module has an uninstall class
+     *
+     * @return void
+     */
+    public function testExecuteNonInteractiveKeepsData(): void
+    {
+        $input = ['module' => ['Magento_A', 'Magento_B']];
+        $this->setUpExecute();
+        $this->uninstallCollector->method('collectUninstall')
+            ->willReturn(['Magento_A' => $this->createMock(UninstallInterface::class)]);
+        $this->moduleUninstaller->expects($this->never())->method('uninstallData');
+        $this->moduleUninstaller->expects($this->once())->method('uninstallCode');
+        $this->tester->execute($input, ['interactive' => false]);
+    }
+
+    /**
+     * With --remove-data a non-interactive run removes the data
+     *
+     * @return void
+     */
+    public function testExecuteNonInteractiveRemoveData(): void
+    {
+        $input = ['module' => ['Magento_A', 'Magento_B'], '-r' => true];
+        $this->setUpExecute();
+        $this->moduleUninstaller->expects($this->once())
+            ->method('uninstallData')
+            ->with($this->isInstanceOf(OutputInterface::class), $input['module']);
+        $this->tester->execute($input, ['interactive' => false]);
+    }
+
+    /**
+     * The question about the data is based on the given modules, and only a yes removes the data
+     *
+     * @param string $answer
+     * @param int $removals
+     * @return void
+     */
+    #[DataProvider('removeDataAnswerDataProvider')]
+    public function testExecuteAsksBeforeRemovingData(string $answer, int $removals): void
+    {
+        $input = ['module' => ['Magento_A', 'Magento_B']];
+        $this->setUpExecute();
+        $this->uninstallCollector->expects($this->once())
+            ->method('collectUninstall')
+            ->with($input['module'])
+            ->willReturn(['Magento_A' => $this->createMock(UninstallInterface::class)]);
+        $this->moduleUninstaller->expects($this->exactly($removals))->method('uninstallData');
+        $this->moduleUninstaller->expects($this->once())->method('uninstallCode');
+        $this->command->setHelperSet(new HelperSet(['question' => new QuestionHelper()]));
+        $this->tester->setInputs(['yes', $answer]);
+        $this->tester->execute($input);
+        $this->assertStringContainsString(
+            'Do you want to remove the data from database?',
+            $this->tester->getDisplay()
+        );
+    }
+
+    /**
+     * @return array
+     */
+    public static function removeDataAnswerDataProvider(): array
+    {
+        return [
+            'yes' => ['yes', 1],
+            'no' => ['no', 0],
+        ];
     }
 
     public function testExecuteNonComposerModules()
