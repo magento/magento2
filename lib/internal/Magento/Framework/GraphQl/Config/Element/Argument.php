@@ -166,7 +166,9 @@ class Argument implements FieldInterface
     }
 
     /**
-     * Return defaultValue if argument is a scalar and has a configured defaultValue. Otherwise return an empty string.
+     * Return the configured default value, also for enum arguments. Return null if there is none.
+     *
+     * An empty string is a valid default value.
      *
      * @return string|null
      */
@@ -182,7 +184,7 @@ class Argument implements FieldInterface
      */
     public function hasDefaultValue() : bool
     {
-        return $this->defaultValue ? true: false;
+        return $this->defaultValue !== null;
     }
 
     /**
