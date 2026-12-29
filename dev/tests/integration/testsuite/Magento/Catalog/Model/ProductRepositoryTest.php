@@ -14,6 +14,7 @@ use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Media\ConfigInterface;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
+use Magento\Catalog\Test\Fixture\Attribute as AttributeFixture;
 use Magento\Catalog\Test\Fixture\AttributeSet as AttributeSetFixture;
 use Magento\Catalog\Test\Fixture\Category as CategoryFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
@@ -746,6 +747,62 @@ class ProductRepositoryTest extends TestCase
             [2, 2, 2],
             array_map(fn (ProductInterface $product) => $product->getTaxClassId(), $products)
         );
+    }
+
+    /**
+     * A product attribute named like the sort field keeps its value and can be filtered by
+     *
+     * @param string $storeCode
+     * @param bool $filterByAttribute
+     */
+    #[
+        DataFixture(AttributeFixture::class, ['attribute_code' => 'price_sort']),
+        DataFixture(
+            ProductFixture::class,
+            ['sku' => 'sort-price-enabled', 'price' => 30, 'custom_attributes' => ['price_sort' => 'priority-0']]
+        ),
+        DataFixture(
+            ProductFixture::class,
+            [
+                'sku' => 'sort-price-disabled',
+                'price' => 10,
+                'status' => Status::STATUS_DISABLED,
+                'custom_attributes' => ['price_sort' => 'priority-1'],
+            ]
+        ),
+        DataProvider('priceSortAttributeDataProvider'),
+    ]
+    public function testGetListSortedByPriceKeepsPriceSortAttribute(string $storeCode, bool $filterByAttribute): void
+    {
+        $this->objectManager->get(StoreManagerInterface::class)->setCurrentStore($storeCode);
+        if ($filterByAttribute) {
+            $this->criteriaBuilder->addFilter('price_sort', 'priority-%', 'like');
+        }
+
+        $products = $this->assertGetListSkus(
+            ['sort-price-disabled', 'sort-price-enabled'],
+            [['price', SortOrder::SORT_ASC]]
+        );
+        $this->assertSame(
+            ['priority-1', 'priority-0'],
+            array_map(
+                fn (ProductInterface $product) => $product->getCustomAttribute('price_sort')->getValue(),
+                $products
+            )
+        );
+    }
+
+    /**
+     * @return array
+     */
+    public static function priceSortAttributeDataProvider(): array
+    {
+        return [
+            'store view' => ['default', false],
+            'store view, filtered by the attribute' => ['default', true],
+            'all store views' => ['admin', false],
+            'all store views, filtered by the attribute' => ['admin', true],
+        ];
     }
 
     /**
