@@ -176,6 +176,38 @@ class TriggerCleanerTest extends TestCase
     }
 
     /**
+     * The mview triggers of another installation in the same database are kept.
+     */
+    public function testKeepsMviewTriggersOfOtherInstallation(): void
+    {
+        $connection = $this->resource->getConnection();
+        $prefix = $this->resource->getTablePrefix() . 'shop2_';
+        $tables = [$prefix . 'mview_state', $prefix . 'newsletter_subscriber'];
+        $statement = "INSERT INTO `{$prefix}removed_view_cl` (`entity_id`) VALUES (1);";
+        $this->createTrigger(
+            $this->getMviewTriggerNames('newsletter_subscriber')[Trigger::EVENT_INSERT],
+            'newsletter_subscriber',
+            Trigger::EVENT_INSERT,
+            'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);'
+        );
+
+        try {
+            foreach ($tables as $table) {
+                $connection->createTable($connection->newTable($table)->addColumn('id', Table::TYPE_INTEGER));
+            }
+            $triggerName = $this->getMviewTriggerNames($tables[1])[Trigger::EVENT_INSERT];
+            $this->createTrigger($triggerName, $tables[1], Trigger::EVENT_INSERT, $statement);
+
+            $this->triggerCleaner->removeTriggers();
+
+            $this->assertSame([$triggerName], $this->getDbTriggerNames($tables[1]));
+            $this->assertEmpty($this->getDbTriggerNames('newsletter_subscriber'));
+        } finally {
+            array_map([$connection, 'dropTable'], $tables);
+        }
+    }
+
+    /**
      * A trigger that mview did not create is kept, also on a table an enabled view subscribes to.
      */
     #[DataFixture(ScheduleMode::class, ['indexer' => 'catalogrule_rule'])]
