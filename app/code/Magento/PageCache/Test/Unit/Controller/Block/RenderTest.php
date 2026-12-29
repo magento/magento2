@@ -22,6 +22,7 @@ use Magento\Framework\Validator\RegexFactory;
 use Magento\PageCache\Controller\Block;
 use Magento\PageCache\Controller\Block\Render;
 use Magento\PageCache\Test\Unit\Block\Controller\StubBlock;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -253,5 +254,50 @@ class RenderTest extends TestCase
             ->with(json_encode($expectedData));
 
         $this->action->execute();
+    }
+
+    /**
+     * A request with a value that cannot be decoded gets a 400 and renders nothing.
+     *
+     * @param array $params
+     * @return void
+     */
+    #[DataProvider('invalidParamsDataProvider')]
+    public function testExecuteWithInvalidParams(array $params): void
+    {
+        $params += [
+            'blocks' => '["block1"]',
+            'handles' => '["handle1"]',
+            'originalRequest' => '{"route":"route","controller":"controller","action":"action","uri":"uri"}'
+        ];
+        $this->requestMock->method('isAjax')->willReturn(true);
+        $this->requestMock->method('getParam')
+            ->willReturnCallback(fn ($name, $default = null) => $params[$name] ?? $default);
+        $this->viewMock->expects($this->never())->method('loadLayout');
+        $this->responseMock->expects($this->once())->method('setHttpResponseCode')->with(400);
+
+        $this->action->execute();
+    }
+
+    /**
+     * @return array
+     */
+    public static function invalidParamsDataProvider(): array
+    {
+        return [
+            'blocks is not JSON' => [['blocks' => 'invalid']],
+            'blocks is not a list' => [['blocks' => '1']],
+            'blocks is an array parameter' => [['blocks' => ['block1']]],
+            'handles is not JSON' => [['handles' => 'invalid']],
+            'handles is an array parameter' => [['handles' => ['handle1']]],
+            'originalRequest is not JSON' => [['originalRequest' => 'invalid']],
+            'originalRequest is empty' => [['originalRequest' => '']],
+            'originalRequest without uri' => [
+                ['originalRequest' => '{"route":"route","controller":"controller","action":"action"}']
+            ],
+            'originalRequest with an object as route' => [
+                ['originalRequest' => '{"route":{"a":"b"},"controller":"controller","action":"action","uri":"uri"}']
+            ]
+        ];
     }
 }

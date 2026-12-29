@@ -208,4 +208,33 @@ class EsiTest extends TestCase
 
         $this->action->execute();
     }
+
+    /**
+     * A request with a value that cannot be decoded gets a 400 and renders nothing.
+     *
+     * @param string $blocks
+     * @param string $handles
+     * @return void
+     */
+    #[DataProvider('invalidParamsDataProvider')]
+    public function testExecuteWithInvalidParams(string $blocks, string $handles): void
+    {
+        $this->requestMock->method('getParam')
+            ->willReturnMap([['blocks', '', $blocks], ['handles', '', $handles]]);
+        $this->viewMock->expects($this->never())->method('loadLayout');
+        $this->responseMock->expects($this->once())->method('setHttpResponseCode')->with(400);
+
+        $this->action->execute();
+    }
+
+    /**
+     * @return array
+     */
+    public static function invalidParamsDataProvider(): array
+    {
+        return [
+            'blocks is not JSON' => ['invalid', '["handle1"]'],
+            'handles is not JSON' => ['["block1"]', 'invalid']
+        ];
+    }
 }
