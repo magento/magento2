@@ -44,6 +44,35 @@ class CollectionTest extends \PHPUnit\Framework\TestCase
         $this->assertCount($expectedCount, $items);
     }
 
+    /**
+     * A page number below 1 loads the first page
+     *
+     * @magentoDataFixture Magento/Framework/Search/_files/products.php
+     * @param int $page
+     * @return void
+     */
+    #[DataProvider('pageBelowOneDataProvider')]
+    public function testPageBelowOneLoadsFirstPage(int $page): void
+    {
+        $this->advancedCollection->addFieldsToFilter([['name' => '  ', 'description' => 'green']])
+            ->setPageSize(1)
+            ->setCurPage($page)
+            ->loadWithFilter();
+
+        $this->assertCount(1, $this->advancedCollection->getItems());
+    }
+
+    /**
+     * @return array
+     */
+    public static function pageBelowOneDataProvider(): array
+    {
+        return [
+            'negative page' => [-1],
+            'zero page' => [0],
+        ];
+    }
+
     public static function filtersDataProvider()
     {
         return [
