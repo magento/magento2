@@ -8,12 +8,15 @@ declare(strict_types=1);
 namespace Magento\Framework\Mview;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Ddl\Table;
 use Magento\Framework\DB\Ddl\Trigger;
 use Magento\Framework\DB\Ddl\TriggerFactory;
+use Magento\Framework\Mview\View\StateInterface;
 use Magento\Indexer\Test\Fixture\ScheduleMode;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -58,15 +61,18 @@ class TriggerCleanerTest extends TestCase
 
     /**
      * Mview triggers of a table that no enabled view subscribes to are removed.
+     *
+     * @param string $insert
      */
-    public function testRemovesMviewTriggersOfTableWithoutSubscription(): void
+    #[DataProvider('changelogInsertProvider')]
+    public function testRemovesMviewTriggersOfTableWithoutSubscription(string $insert): void
     {
         foreach ($this->getMviewTriggerNames('newsletter_subscriber') as $event => $triggerName) {
             $this->createTrigger(
                 $triggerName,
                 'newsletter_subscriber',
                 $event,
-                'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);'
+                $insert . ' `removed_view_cl` (`entity_id`) VALUES (1);'
             );
         }
 
@@ -81,16 +87,92 @@ class TriggerCleanerTest extends TestCase
     }
 
     /**
-     * A trigger that does not write to a changelog table is kept, even if it is named like an mview trigger.
+     * @return array
      */
-    public function testKeepsCustomTriggerNamedLikeMviewTrigger(): void
+    public static function changelogInsertProvider(): array
     {
-        $triggerName = $this->getMviewTriggerNames('newsletter_subscriber')[Trigger::EVENT_INSERT];
-        $this->createTrigger($triggerName, 'newsletter_subscriber', Trigger::EVENT_INSERT);
+        return [
+            'current' => ['INSERT INTO'],
+            'before Magento 2.4.9' => ['INSERT IGNORE INTO'],
+        ];
+    }
+
+    /**
+     * A trigger that mview did not create is kept, even if it is named like one and its table has leftover ones.
+     *
+     * @param string $statement
+     */
+    #[DataProvider('customStatementProvider')]
+    public function testKeepsCustomTriggerNamedLikeMviewTrigger(string $statement): void
+    {
+        $triggerNames = $this->getMviewTriggerNames('newsletter_subscriber');
+        foreach ($triggerNames as $event => $triggerName) {
+            $this->createTrigger(
+                $triggerName,
+                'newsletter_subscriber',
+                $event,
+                $event === Trigger::EVENT_UPDATE
+                    ? $statement
+                    : 'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);'
+            );
+        }
 
         $this->triggerCleaner->removeTriggers();
 
-        $this->assertContains($triggerName, $this->getDbTriggerNames('newsletter_subscriber'));
+        $this->assertSame(
+            [$triggerNames[Trigger::EVENT_UPDATE]],
+            $this->getDbTriggerNames('newsletter_subscriber')
+        );
+    }
+
+    /**
+     * @return array
+     */
+    public static function customStatementProvider(): array
+    {
+        return [
+            'no changelog' => ['SET @mview_trigger_test = 1;'],
+            'column named like a changelog' => ['INSERT INTO `custom` (`status_cl`) VALUES (1);'],
+            'reads a changelog' => ['INSERT INTO `custom` (`entity_id`) SELECT `entity_id` FROM `removed_view_cl`;'],
+            'own table named like a changelog' => ['INSERT INTO `custom_cl` (`value`) VALUES (1);'],
+        ];
+    }
+
+    /**
+     * Removing leftover triggers does not touch the state and changelog of a view, whatever its id is.
+     */
+    public function testKeepsStateAndChangelogOfOtherView(): void
+    {
+        $connection = $this->resource->getConnection();
+        $stateTable = $this->resource->getTableName('mview_state');
+        $changelogTable = $this->resource->getTableName('old_view_cl');
+        $this->createTrigger(
+            $this->getMviewTriggerNames('newsletter_subscriber')[Trigger::EVENT_INSERT],
+            'newsletter_subscriber',
+            Trigger::EVENT_INSERT,
+            'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);'
+        );
+
+        try {
+            $connection->insert($stateTable, ['view_id' => 'old_view', 'mode' => StateInterface::MODE_ENABLED]);
+            $connection->createTable(
+                $connection->newTable($changelogTable)->addColumn('entity_id', Table::TYPE_INTEGER)
+            );
+
+            $this->triggerCleaner->removeTriggers();
+
+            $this->assertEmpty($this->getDbTriggerNames('newsletter_subscriber'));
+            $this->assertTrue($connection->isTableExists($changelogTable));
+            $this->assertSame(
+                StateInterface::MODE_ENABLED,
+                $connection->fetchOne(
+                    $connection->select()->from($stateTable, 'mode')->where('view_id = ?', 'old_view')
+                )
+            );
+        } finally {
+            $connection->dropTable($changelogTable);
+            $connection->delete($stateTable, ['view_id = ?' => 'old_view']);
+        }
     }
 
     /**

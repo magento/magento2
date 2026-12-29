@@ -193,7 +193,11 @@ class TriggerCleanerTest extends TestCase
             ->method('fetchAssoc')
             ->willReturn($DBTriggers);
 
-        $this->resource->expects($this->once())->method('getConnection')->willReturn($connectionMock);
+        $connectionMock->expects($this->once())
+            ->method('dropTrigger')
+            ->with('trg_catalog_category_entity_int_after_insert');
+
+        $this->resource->method('getConnection')->willReturn($connectionMock);
         $this->resource->method('getTriggerName')
             ->willReturnCallback(fn ($table, $time, $event) => 'trg_' . $table . '_' . $time . '_' . $event);
 
@@ -222,11 +226,7 @@ class TriggerCleanerTest extends TestCase
         $this->viewCollectionFactory->expects($this->once())->method('create')->willReturn($viewCollectionMock);
 
         $subscriptionMock->expects($this->never())->method('saveTrigger');
-        $viewMock->expects($this->once())->method('unsubscribe');
-
-        $this->viewFactory->expects($this->once())->method('create')->willReturn($viewMock);
-        $state = $this->createMock(\Magento\Indexer\Model\Mview\View\State::class);
-        $viewMock->expects($this->exactly(2))->method('getState')->willReturn($state);
+        $viewMock->expects($this->never())->method('unsubscribe');
         $this->model->removeTriggers();
     }
 

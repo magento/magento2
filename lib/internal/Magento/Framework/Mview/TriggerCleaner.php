@@ -30,11 +30,6 @@ class TriggerCleaner
     private $resource;
 
     /**
-     * @var ViewFactory
-     */
-    private $viewFactory;
-
-    /**
      * @var array
      */
     private $processedTriggers = [];
@@ -48,6 +43,7 @@ class TriggerCleaner
      * @param CollectionFactory $viewCollectionFactory
      * @param ResourceConnection $resource
      * @param ViewFactory $viewFactory
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         CollectionFactory $viewCollectionFactory,
@@ -56,7 +52,6 @@ class TriggerCleaner
     ) {
         $this->viewCollectionFactory = $viewCollectionFactory;
         $this->resource = $resource;
-        $this->viewFactory = $viewFactory;
     }
 
     /**
@@ -88,9 +83,7 @@ class TriggerCleaner
         $remainingTriggers = array_diff_key($this->DbTriggers, $this->processedTriggers);
         foreach ($remainingTriggers as $trigger) {
             if ($this->isMviewTrigger($trigger)) {
-                $view = $this->createViewByTableName($trigger['EVENT_OBJECT_TABLE']);
-                $view->unsubscribe();
-                $view->getState()->delete();
+                $this->resource->getConnection()->dropTrigger($trigger['TRIGGER_NAME']);
             }
         }
 
@@ -155,16 +148,19 @@ class TriggerCleaner
     }
 
     /**
-     * Check whether the trigger is named as mview names the triggers of its table and writes to a changelog table
+     * Check whether the trigger is named as mview names the triggers of its table and inserts into a changelog table
      *
      * Triggers that mview did not create, for example custom ones, are left as they are.
+     * Triggers created before Magento 2.4.9 use INSERT IGNORE.
      *
      * @param array $trigger
      * @return bool
      */
     private function isMviewTrigger(array $trigger): bool
     {
-        if (!str_contains($trigger['ACTION_STATEMENT'], '_' . Changelog::NAME_SUFFIX . '`')) {
+        $changelogInsert = '/\bINSERT (?:IGNORE )?INTO `[^`]+_' . Changelog::NAME_SUFFIX
+            . '` \(`' . Changelog::COLUMN_NAME . '`/';
+        if (!preg_match($changelogInsert, $trigger['ACTION_STATEMENT'])) {
             return false;
         }
 
@@ -180,33 +176,6 @@ class TriggerCleaner
         }
 
         return false;
-    }
-
-    /**
-     * Create view by db table name
-     *
-     * Create a view that has the table name so that unsubscribe can be used to
-     * remove triggers with the correct naming structure from the db
-     *
-     * @param string $tableName
-     * @return ViewInterface
-     */
-    private function createViewByTableName(string $tableName): ViewInterface
-    {
-        $subscription[$tableName] = [
-            'name' => $tableName,
-            'column' => '',
-            'subscription_model' => null
-        ];
-        $data['data'] = [
-            'subscriptions' => $subscription,
-        ];
-
-        $view = $this->viewFactory->create($data);
-        $view->setId('old_view');
-        $view->getState()->setMode(StateInterface::MODE_ENABLED);
-
-        return $view;
     }
 
     /**
