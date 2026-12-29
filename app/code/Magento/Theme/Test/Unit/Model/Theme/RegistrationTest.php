@@ -218,6 +218,53 @@ class RegistrationTest extends TestCase
     }
 
     /**
+     * A virtual theme whose declared parent is still missing in the file system is not restored yet.
+     *
+     * @return void
+     */
+    public function testRegisterKeepsThemeVirtualWhileItsParentIsMissing(): void
+    {
+        $fullPath = 'frontend/Vendor/child';
+
+        $filesystemTheme = $this->createThemeMock(null, $fullPath, null, 'Vendor/parent');
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_VIRTUAL);
+
+        $this->mockThemeCollections([$filesystemTheme], [[$fullPath, $themeFromDb]]);
+
+        $themeFromDb->expects($this->never())->method('setParentId');
+        $themeFromDb->expects($this->never())->method('setType');
+        $themeFromDb->expects($this->never())->method('save');
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
+     * A virtual theme that declares no parent any more is restored without the parent it had.
+     *
+     * @return void
+     */
+    public function testRegisterRestoresThemeWithoutParent(): void
+    {
+        $fullPath = 'frontend/Vendor/theme';
+
+        $filesystemTheme = $this->createThemeMock(null, $fullPath);
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_VIRTUAL);
+
+        $this->mockThemeCollections([$filesystemTheme], [[$fullPath, $themeFromDb]]);
+
+        $themeFromDb->expects($this->once())->method('setParentId')->with(null)->willReturnSelf();
+        $themeFromDb->expects($this->once())
+            ->method('setType')
+            ->with(ThemeInterface::TYPE_PHYSICAL)
+            ->willReturnSelf();
+        $themeFromDb->expects($this->once())->method('save')->willReturnSelf();
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
      * A registered physical theme is left as it is.
      *
      * @return void
@@ -244,21 +291,27 @@ class RegistrationTest extends TestCase
      * @param int|null $themeId
      * @param string $fullPath
      * @param ThemeInterface|null $parentTheme
+     * @param string|null $parentThemePath
      * @return ThemeInterface|MockObject
      */
-    private function createThemeMock(?int $themeId, string $fullPath, ?ThemeInterface $parentTheme = null)
-    {
+    private function createThemeMock(
+        ?int $themeId,
+        string $fullPath,
+        ?ThemeInterface $parentTheme = null,
+        ?string $parentThemePath = null
+    ) {
         $theme = $this->createPartialMockWithReflection(
             ThemeInterface::class,
             [
                 'getArea', 'getThemePath', 'getFullPath', 'getParentTheme',
                 'getCode', 'isPhysical', 'getInheritedThemes', 'getId',
-                'getType', 'setType', 'setParentId', 'save'
+                'getType', 'setType', 'setParentId', 'save', 'getData'
             ]
         );
         $theme->method('getId')->willReturn($themeId);
         $theme->method('getFullPath')->willReturn($fullPath);
         $theme->method('getParentTheme')->willReturn($parentTheme);
+        $theme->method('getData')->with('parent_theme_path')->willReturn($parentThemePath);
 
         return $theme;
     }

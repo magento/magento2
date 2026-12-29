@@ -128,6 +128,9 @@ class Registration
      * A physical theme whose files are missing becomes virtual and may lose its parent, see checkPhysicalThemes()
      * and checkAllowedThemeRelations(). Both are restored from the theme found in the file system.
      *
+     * A theme whose declared parent is not in the file system yet stays virtual. It would become physical with the
+     * wrong parent otherwise, and a physical theme is not looked at again.
+     *
      * @param ThemeInterface $themeModel theme from the database
      * @param ThemeInterface $filesystemTheme the same theme from the file system
      * @param array $inheritanceChain
@@ -140,10 +143,13 @@ class Registration
         array $inheritanceChain
     ): void {
         $parentTheme = $filesystemTheme->getParentTheme();
+        if (!$parentTheme && $filesystemTheme->getData('parent_theme_path')) {
+            return;
+        }
         if ($parentTheme) {
             $this->_registerThemeRecursively($parentTheme, $inheritanceChain);
-            $themeModel->setParentId($parentTheme->getId());
         }
+        $themeModel->setParentId($parentTheme ? $parentTheme->getId() : null);
         $themeModel->setType(ThemeInterface::TYPE_PHYSICAL);
         $themeModel->save();
     }
