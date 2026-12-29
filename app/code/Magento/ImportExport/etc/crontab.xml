@@ -11,5 +11,8 @@
              method="execute">
             <schedule>0 0 * * *</schedule>
         </job>
+        <job name="export_attempt_cleanup" instance="Magento\ImportExport\Cron\ExportAttemptCleanup" method="execute">
+            <schedule>* * * * *</schedule>
+        </job>
     </group>
 </config>

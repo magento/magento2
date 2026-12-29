@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\App\Test\Unit;
 
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\DeploymentConfig\Reader;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\ResourceConnection\ConfigInterface;
 use Magento\Framework\Config\ConfigOptionsListConstants;
@@ -19,9 +20,9 @@ use PHPUnit\Framework\TestCase;
 
 class AclResourceTest extends TestCase
 {
-    const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
-    const CONNECTION_NAME = 'connection-name';
-    const TABLE_PREFIX = 'prefix_';
+    private const RESOURCE_NAME = ResourceConnection::DEFAULT_CONNECTION;
+    private const CONNECTION_NAME = 'connection-name';
+    private const TABLE_PREFIX = 'prefix_';
 
     /**
      * @var ConfigInterface|MockObject
@@ -99,6 +100,38 @@ class AclResourceTest extends TestCase
         $this->resource->getConnectionByName('invalid');
     }
 
+    public function testGetConnectionByNameUsesConventionalEnvOverrides(): void
+    {
+        $reader = $this->createMock(Reader::class);
+        $reader->method('load')->willReturn(
+            ['db' => ['connection' => ['default' => ['host' => 'file-host', 'dbname' => 'file-db']]]]
+        );
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST=env-host');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME=env-user');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD=env-password');
+        $this->connectionFactory->expects($this->once())
+            ->method('create')
+            ->with([
+                'host' => 'env-host',
+                'dbname' => 'file-db',
+                'username' => 'env-user',
+                'password' => 'env-password',
+            ])
+            ->willReturn($this->connection);
+
+        $resource = new ResourceConnection($this->config, $this->connectionFactory, new DeploymentConfig($reader));
+
+        $this->assertSame($this->connection, $resource->getConnectionByName(ResourceConnection::DEFAULT_CONNECTION));
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__HOST');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__USERNAME');
+        putenv('MAGENTO_DC_DB__CONNECTION__DEFAULT__PASSWORD');
+        parent::tearDown();
+    }
+
     public function testGetConnectionInitConnection()
     {
         $this->connectionFactory->expects($this->once())
@@ -126,8 +159,8 @@ class AclResourceTest extends TestCase
             ['tableName', self::TABLE_PREFIX . 'tableName'],
             [['tableName', 'tableSuffix'], self::TABLE_PREFIX . 'tableName_tableSuffix'],
         ];
-    }        
-    
+    }
+
     #[DataProvider('getTableNameMappedDataProvider')]
     public function testGetTableNameMapped($modelEntity, $tableName, $mappedName, $expected)
     {

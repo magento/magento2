@@ -10,6 +10,7 @@ namespace Magento\Sales\Model;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\DeadlockRecoveryExecutorInterface;
+use Magento\Framework\DB\TransactionCallback;
 
 /**
  * Intended to prevent race conditions during order update by concurrent requests.
@@ -44,9 +45,15 @@ class OrderMutex implements OrderMutexInterface
     public function execute(int $orderId, callable $callable, array $args = [])
     {
         $connection = $this->resourceConnection->getConnection('sales');
+        if ($connection->getTransactionLevel() > 0) {
+            return $this->updateOrder($connection, $orderId, $callable, $args);
+        }
         return $this->deadlockRecoveryExecutor->execute(
             $connection,
-            \Closure::fromCallable([$this, 'updateOrder']),
+            new TransactionCallback(
+                \Closure::fromCallable([$this, 'updateOrder']),
+                static fn (): bool => !$callable instanceof TransactionCallback || $callable->canRetry()
+            ),
             [$connection, $orderId, $callable, $args]
         );
     }

@@ -212,13 +212,10 @@ class RefundInvoiceTest extends TestCase
         $this->invoiceMock->expects($this->exactly(2))
             ->method('getOrderId')
             ->willReturn($invoiceId);
-        $this->orderMock->expects($this->once())
-            ->method('getEntityId')
-            ->willReturn($invoiceId);
         $this->invoiceRepositoryMock->expects($this->exactly(2))
             ->method('get')
             ->willReturn($this->invoiceMock);
-        $this->orderRepositoryMock->expects($this->exactly(2))
+        $this->orderRepositoryMock->expects($this->once())
             ->method('get')
             ->willReturn($this->orderMock);
         $this->creditmemoDocumentFactoryMock->expects($this->once())
@@ -318,13 +315,10 @@ class RefundInvoiceTest extends TestCase
         $this->invoiceMock->expects($this->exactly(2))
             ->method('getOrderId')
             ->willReturn($invoiceId);
-        $this->orderMock->expects($this->once())
-            ->method('getEntityId')
-            ->willReturn($invoiceId);
         $this->invoiceRepositoryMock->expects($this->exactly(2))
             ->method('get')
             ->willReturn($this->invoiceMock);
-        $this->orderRepositoryMock->expects($this->exactly(2))
+        $this->orderRepositoryMock->expects($this->once())
             ->method('get')
             ->willReturn($this->orderMock);
 
@@ -385,13 +379,10 @@ class RefundInvoiceTest extends TestCase
         $this->invoiceMock->expects($this->exactly(2))
             ->method('getOrderId')
             ->willReturn($invoiceId);
-        $this->orderMock->expects($this->once())
-            ->method('getEntityId')
-            ->willReturn($invoiceId);
         $this->invoiceRepositoryMock->expects($this->exactly(2))
             ->method('get')
             ->willReturn($this->invoiceMock);
-        $this->orderRepositoryMock->expects($this->exactly(2))
+        $this->orderRepositoryMock->expects($this->once())
             ->method('get')
             ->willReturn($this->orderMock);
 
@@ -484,7 +475,7 @@ class RefundInvoiceTest extends TestCase
         $this->adapterInterface->expects($this->once())
             ->method('select')
             ->willReturn($select);
-        $this->resourceConnectionMock->expects($this->once())
+        $this->resourceConnectionMock->expects($this->exactly(2))
             ->method('getConnection')
             ->with('sales')
             ->willReturn($this->adapterInterface);
