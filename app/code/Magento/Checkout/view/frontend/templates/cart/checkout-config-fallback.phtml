@@ -5,7 +5,8 @@
  */
 
 /**
- * Defines window.checkoutConfig when the "Estimate Shipping and Tax" block, which normally does it, is not displayed.
+ * Defines window.checkoutConfig and selects the shipping method of the quote when the "Estimate Shipping and Tax"
+ * block, which normally does both, is not displayed.
  *
  * @var \Magento\Checkout\Block\Cart\Shipping $block
  * @var \Magento\Checkout\ViewModel\Cart\BlockVisibility $blockVisibility
@@ -16,4 +17,11 @@ $shippingBlockName = (string)$block->getData('shipping_block_name');
 ?>
 <?php if (!$blockVisibility->isDisplayed($shippingBlockName)): ?>
     <?= /* @noEscape */ $block->fetchView($block->getTemplateFile('Magento_Checkout::cart/checkout-config.phtml')) ?>
+    <script type="text/x-magento-init">
+        {
+            "*": {
+                "Magento_Checkout/js/cart/restore-shipping-method": {}
+            }
+        }
+    </script>
 <?php endif; ?>
