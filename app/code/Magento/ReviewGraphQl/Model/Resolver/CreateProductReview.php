@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace Magento\ReviewGraphQl\Model\Resolver;
 
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\GraphQl\Config\Element\Field;
 use Magento\Framework\GraphQl\Exception\GraphQlAuthorizationException;
+use Magento\Framework\GraphQl\Exception\GraphQlInputException;
 use Magento\Framework\GraphQl\Exception\GraphQlNoSuchEntityException;
 use Magento\Framework\GraphQl\Query\Resolver\ContextInterface;
 use Magento\Framework\GraphQl\Query\Resolver\Value;
@@ -18,6 +20,7 @@ use Magento\Review\Helper\Data as ReviewHelper;
 use Magento\Review\Model\Review\Config as ReviewsConfig;
 use Magento\ReviewGraphQl\Mapper\ReviewDataMapper;
 use Magento\ReviewGraphQl\Model\Review\AddReviewToProduct;
+use Magento\ReviewGraphQl\Model\Review\RatingsValidator;
 use Magento\Store\Api\Data\StoreInterface;
 
 /**
@@ -46,22 +49,30 @@ class CreateProductReview implements ResolverInterface
     private $reviewsConfig;
 
     /**
+     * @var RatingsValidator
+     */
+    private $ratingsValidator;
+
+    /**
      * @param AddReviewToProduct $addReviewToProduct
      * @param ReviewDataMapper $reviewDataMapper
      * @param ReviewHelper $reviewHelper
      * @param ReviewsConfig $reviewsConfig
+     * @param RatingsValidator|null $ratingsValidator
      */
     public function __construct(
         AddReviewToProduct $addReviewToProduct,
         ReviewDataMapper $reviewDataMapper,
         ReviewHelper $reviewHelper,
-        ReviewsConfig $reviewsConfig
+        ReviewsConfig $reviewsConfig,
+        ?RatingsValidator $ratingsValidator = null
     ) {
 
         $this->addReviewToProduct = $addReviewToProduct;
         $this->reviewDataMapper = $reviewDataMapper;
         $this->reviewHelper = $reviewHelper;
         $this->reviewsConfig = $reviewsConfig;
+        $this->ratingsValidator = $ratingsValidator ?? ObjectManager::getInstance()->get(RatingsValidator::class);
     }
 
     /**
@@ -76,6 +87,7 @@ class CreateProductReview implements ResolverInterface
      * @return array[]|Value|mixed
      *
      * @throws GraphQlAuthorizationException
+     * @throws GraphQlInputException
      * @throws GraphQlNoSuchEntityException
      *
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
@@ -111,6 +123,7 @@ class CreateProductReview implements ResolverInterface
         ];
         /** @var StoreInterface $store */
         $store = $context->getExtensionAttributes()->getStore();
+        $this->ratingsValidator->validate($ratings, (int) $store->getId());
         $review = $this->addReviewToProduct->execute($data, $ratings, $sku, $customerId, (int) $store->getId());
 
         return ['review' => $this->reviewDataMapper->map($review)];

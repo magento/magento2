@@ -9,12 +9,14 @@ namespace Magento\GraphQl\Review;
 
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\Exception\AuthenticationException;
+use Magento\Framework\GraphQl\Exception\GraphQlInputException;
 use Magento\Framework\Registry;
 use Magento\Integration\Api\CustomerTokenServiceInterface;
 use Magento\Review\Model\ResourceModel\Review\Collection;
 use Magento\Review\Model\ResourceModel\Review\CollectionFactory as ReviewCollectionFactory;
 use Magento\Review\Model\Review;
 use Magento\TestFramework\Helper\Bootstrap;
+use Magento\TestFramework\TestCase\GraphQl\ResponseContainsErrorsException;
 use Magento\TestFramework\TestCase\GraphQlAbstract;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -23,6 +25,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class CreateProductReviewsTest extends GraphQlAbstract
 {
+    private const VALID_RATINGS = <<<RATINGS
+[
+        {
+          id: "Mw==",
+          value_id: "MTM="
+        }, {
+          id: "MQ==",
+          value_id: "Mg=="
+        }, {
+          id: "Mg==",
+          value_id: "MTA="
+        }
+      ]
+RATINGS;
+
     /**
      * @var CustomerTokenServiceInterface
      */
@@ -115,6 +132,70 @@ class CreateProductReviewsTest extends GraphQlAbstract
     }
 
     /**
+     * Test that a review with invalid ratings is rejected and not saved for guest and logged in customer
+     *
+     * @param string $ratings
+     * @param string $expectedMessage
+     *
+     * @magentoApiDataFixture Magento/Review/_files/set_position_and_add_store_to_all_ratings.php
+     * @magentoApiDataFixture Magento/GraphQl/Catalog/_files/simple_product.php
+     * @magentoApiDataFixture Magento/Customer/_files/customer.php
+     */
+    #[DataProvider('invalidRatingsDataProvider')]
+    public function testAddProductReviewWithInvalidRatings(string $ratings, string $expectedMessage): void
+    {
+        $query = $this->getQuery('simple_product', 'John Doe', $ratings);
+        $reviewsCount = $this->getReviewsCount();
+
+        foreach ([[], $this->getHeaderMap()] as $headers) {
+            $errors = [];
+            try {
+                $this->graphQlMutation($query, [], '', $headers);
+            } catch (ResponseContainsErrorsException $exception) {
+                $errors = $exception->getResponseData()['errors'];
+            }
+
+            self::assertCount(1, $errors);
+            self::assertEquals($expectedMessage, $errors[0]['message']);
+            self::assertEquals(GraphQlInputException::EXCEPTION_CATEGORY, $errors[0]['extensions']['category']);
+            self::assertEquals($reviewsCount, $this->getReviewsCount(), 'The rejected review was saved.');
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function invalidRatingsDataProvider(): array
+    {
+        return [
+            'no ratings' => [
+                '[]',
+                'At least one rating is required.',
+            ],
+            'malformed rating ID' => [
+                '[{id: "3", value_id: "MTM="}]',
+                'Value of uid "3" is incorrect.',
+            ],
+            'rating that does not exist' => [
+                '[{id: "OTk5", value_id: "MTM="}]',
+                'Rating with ID "OTk5" is not available.',
+            ],
+            'value that does not exist' => [
+                '[{id: "Mw==", value_id: "OTk5"}]',
+                'Value ID "OTk5" is not valid for rating ID "Mw==".',
+            ],
+            'value that belongs to another rating' => [
+                '[{id: "Mw==", value_id: "Mg=="}]',
+                'Value ID "Mg==" is not valid for rating ID "Mw==".',
+            ],
+            'same rating submitted twice' => [
+                '[{id: "Mw==", value_id: "MTE="}, {id: "Mw==", value_id: "MTU="}]',
+                'Rating with ID "Mw==" is submitted more than once.',
+            ],
+        ];
+    }
+
+    /**
      * Removing the recently added product reviews
      */
     public function tearDown(): void
@@ -162,15 +243,29 @@ class CreateProductReviewsTest extends GraphQlAbstract
     }
 
     /**
+     * Get number of saved reviews
+     *
+     * @return int
+     */
+    private function getReviewsCount(): int
+    {
+        return (int) $this->reviewCollectionFactory->create()->getSize();
+    }
+
+    /**
      * Get mutation query
      *
      * @param string $sku
      * @param string $customerName
+     * @param string $ratings
      *
      * @return string
      */
-    private function getQuery(string $sku, string $customerName): string
-    {
+    private function getQuery(
+        string $sku,
+        string $customerName,
+        string $ratings = self::VALID_RATINGS
+    ): string {
         return <<<QUERY
 mutation {
   createProductReview(
@@ -179,18 +274,7 @@ mutation {
       nickname: "$customerName",
       summary: "Summary Test",
       text: "Text Test",
-      ratings: [
-        {
-          id: "Mw==",
-          value_id: "MTM="
-        }, {
-          id: "MQ==",
-          value_id: "Mg=="
-        }, {
-          id: "Mg==",
-          value_id: "MTA="
-        }
-      ]
+      ratings: $ratings
     }
 ) {
     review {
