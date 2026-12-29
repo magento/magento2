@@ -82,6 +82,9 @@
             <checkOption selector="{{StorefrontOnePageCheckoutPaymentSection.saveForLaterUse}}" stepKey="checkSaveForLaterUse"/>
             <waitForElementClickable selector="{{CheckoutPaymentSection.placeOrder}}" stepKey="waitForPlaceOrderButton"/>
             <click selector="{{CheckoutPaymentSection.placeOrder}}" stepKey="clickPlaceOrder"/>
+            <!-- Retry Place Order once after an occasional Payflow Pro sandbox decline -->
+            <waitForLoadingMaskToDisappear stepKey="waitForPayflowProDeclineOrRedirect"/>
+            <conditionalClick selector="{{CheckoutPaymentSection.placeOrder}}" dependentSelector="{{CheckoutPaymentSection.errormessage}}" visible="true" stepKey="retryPlaceOrderIfPayflowProDeclined"/>
             <waitForPageLoad time="120" stepKey="waitForPayflowProOrderPlaced"/>
             <waitForText selector="{{CheckoutSuccessMainSection.successTitle}}" userInput="Thank you for your purchase!" time="120" stepKey="waitForLoadSuccessPage"/>
             <waitForText selector="{{CheckoutSuccessMainSection.success}}" userInput="{{CONST.successCheckoutOrderNumberMessage}}" time="30" stepKey="seeOrderNumber"/>

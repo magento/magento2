@@ -58,7 +58,7 @@ class InvalidateGraphQlResolverCacheObserver implements ObserverInterface
      */
     public function execute(Observer $observer)
     {
-        $object = $observer->getEvent()->getObject();
+        $object = $observer->getEvent()->getObject() ?? $observer->getEvent()->getDataObject();
 
         if (!is_object($object)) {
             return;

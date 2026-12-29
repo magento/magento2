@@ -21,6 +21,7 @@ use Magento\Framework\Filesystem\DriverInterface;
 use Magento\Framework\Filesystem\Io\File;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager as ObjectManagerHelper;
 use Magento\ImportExport\Controller\Adminhtml\Export\File\Download;
+use Magento\ImportExport\Model\Export\Attempt;
 use Magento\ImportExport\Model\Export\ConfigInterface;
 use Magento\ImportExport\Model\Export\FileInfo;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -154,7 +155,8 @@ class DownloadTest extends TestCase
                 'fileFactory' => $this->fileFactoryMock,
                 'fileInfo' => new FileInfo(
                     $this->createConfiguredMock(ConfigInterface::class, ['getFileFormats' => ['csv' => []]]),
-                    $fileIoMock
+                    $fileIoMock,
+                    $this->createMock(Attempt::class)
                 )
             ]
         );

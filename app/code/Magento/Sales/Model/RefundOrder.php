@@ -8,6 +8,9 @@ namespace Magento\Sales\Model;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\DB\Adapter\LockWaitException;
+use Magento\Sales\Exception\CouldNotRefundException;
 use Magento\Sales\Api\CreditmemoRepositoryInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\RefundOrderInterface;
@@ -133,9 +136,14 @@ class RefundOrder implements RefundOrderInterface
         ?\Magento\Sales\Api\Data\CreditmemoCommentCreationInterface $comment = null,
         ?\Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface $arguments = null
     ) {
-        return $this->orderMutex->execute(
-            (int) $orderId,
+        $transaction = new DocumentTransaction(
+            $this->resourceConnection->getConnection('sales'),
             \Closure::fromCallable([$this, 'createRefund']),
+            [[$this->orderRepository, $orderId]]
+        );
+        [$order, $creditmemo] = $transaction->execute(
+            $this->orderMutex,
+            (int) $orderId,
             [
                 $orderId,
                 $items,
@@ -143,28 +151,40 @@ class RefundOrder implements RefundOrderInterface
                 $appendComment,
                 $comment,
                 $arguments
-            ]
+            ],
+            $this->logger,
+            CouldNotRefundException::class,
+            __('Could not save a Creditmemo, see error log for details')
         );
+        if ($notify) {
+            $transaction->notify(
+                fn () => $this->notifier->notify($order, $creditmemo, $appendComment ? $comment : null)
+            );
+        }
+        return $creditmemo->getEntityId();
     }
 
     /**
      * Creates refund for provided order ID
      *
+     * @param DocumentTransaction $transaction
      * @param int $orderId
      * @param array $items
      * @param bool $notify
      * @param bool $appendComment
      * @param \Magento\Sales\Api\Data\InvoiceCommentCreationInterface|null $comment
      * @param \Magento\Sales\Api\Data\InvoiceCreationArgumentsInterface|null $arguments
-     * @return int
+     * @return array
      * @throws \Magento\Sales\Api\Exception\DocumentValidationExceptionInterface
      * @throws \Magento\Sales\Api\Exception\CouldNotRefundException
      * @throws \Magento\Framework\Exception\InputException
      * @throws \Magento\Framework\Exception\NoSuchEntityException
      * @throws \DomainException
      * @SuppressWarnings(PHPMD.UnusedPrivateMethod)
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     private function createRefund(
+        DocumentTransaction $transaction,
         $orderId,
         array $items = [],
         $notify = false,
@@ -208,19 +228,15 @@ class RefundOrder implements RefundOrderInterface
 
             $order = $this->orderRepository->save($order);
             $creditmemo = $this->creditmemoRepository->save($creditmemo);
+        } catch (DeadlockException|LockWaitException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->critical($e);
             throw new \Magento\Sales\Exception\CouldNotRefundException(
-                __('Could not save a Creditmemo, see error log for details')
+                __('Could not save a Creditmemo, see error log for details'),
+                $e
             );
         }
-        if ($notify) {
-            if (!$appendComment) {
-                $comment = null;
-            }
-            $this->notifier->notify($order, $creditmemo, $comment);
-        }
-
-        return $creditmemo->getEntityId();
+        return [$order, $creditmemo];
     }
 }
