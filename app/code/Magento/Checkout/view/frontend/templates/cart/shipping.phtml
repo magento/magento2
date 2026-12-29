@@ -6,7 +6,7 @@
 
 ?>
 <?php /** @var $block \Magento\Checkout\Block\Cart\Shipping */ ?>
-<?php /** @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer */ ?>
+<?php /** @var \Magento\Framework\Escaper $escaper */ ?>
 <div id="block-shipping"
      class="block shipping"
      data-mage-init='{"collapsible":{"openedState": "active", "saveState": true}}'
@@ -14,8 +14,8 @@
     <div class="title" data-role="title">
         <strong id="block-shipping-heading" role="heading" aria-level="2">
             <?= $block->getQuote()->isVirtual()
-                ? $block->escapeHtml(__('Estimate Tax'))
-                : $block->escapeHtml(__('Estimate Shipping and Tax'))
+                ? $escaper->escapeHtml(__('Estimate Tax'))
+                : $escaper->escapeHtml(__('Estimate Shipping and Tax'))
             ?>
         </strong>
     </div>
@@ -33,24 +33,8 @@
                 }
             }
         </script>
-<?php $serializedCheckoutConfig = /* @noEscape */ $block->getSerializedCheckoutConfig();
-
-$scriptString = <<<script
-
-            window.checkoutConfig = {$serializedCheckoutConfig};
-            window.customerData = window.checkoutConfig.customerData;
-            window.isCustomerLoggedIn = window.checkoutConfig.isCustomerLoggedIn;
-            require([
-                'mage/url',
-                'Magento_Ui/js/block-loader'
-            ], function(url, blockLoader) {
-                blockLoader(
-                    "{$block->escapeJs($block->escapeUrl($block->getViewFileUrl('images/loader-1.gif')))}"
-                );
-                return url.setBaseUrl('{$block->escapeJs($block->escapeUrl($block->getBaseUrl()))}');
-            })
-script;
-?>
-        <?= /* @noEscape */ $secureRenderer->renderTag('script', [], $scriptString, false) ?>
+        <?= /* @noEscape */ $block->fetchView(
+            $block->getTemplateFile('Magento_Checkout::cart/checkout-config.phtml')
+        ) ?>
     </div>
 </div>

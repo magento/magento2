@@ -1,0 +1,35 @@
+<?php
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
+
+/**
+ * Defines window.checkoutConfig, which the shopping cart components read when they are loaded.
+ *
+ * @var \Magento\Checkout\Block\Cart\Shipping $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ */
+
+$serializedCheckoutConfig = $block->getSerializedCheckoutConfig();
+$loaderImageUrl = $escaper->escapeJs($escaper->escapeUrl($block->getViewFileUrl('images/loader-1.gif')));
+$baseUrl = $escaper->escapeJs($escaper->escapeUrl($block->getBaseUrl()));
+
+$scriptString = <<<script
+
+            window.checkoutConfig = {$serializedCheckoutConfig};
+            window.customerData = window.checkoutConfig.customerData;
+            window.isCustomerLoggedIn = window.checkoutConfig.isCustomerLoggedIn;
+            require([
+                'mage/url',
+                'Magento_Ui/js/block-loader'
+            ], function(url, blockLoader) {
+                blockLoader(
+                    "{$loaderImageUrl}"
+                );
+                return url.setBaseUrl('{$baseUrl}');
+            })
+script;
+?>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', [], $scriptString, false) ?>
