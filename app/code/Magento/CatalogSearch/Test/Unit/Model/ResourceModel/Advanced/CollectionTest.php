@@ -81,6 +81,11 @@ class CollectionTest extends TestCase
     private $searchResultApplierFactory;
 
     /**
+     * @var SearchCriteriaResolverFactory|MockObject
+     */
+    private $searchCriteriaResolverFactory;
+
+    /**
      * @inheritdoc
      */
     protected function setUp(): void
@@ -104,11 +109,11 @@ class CollectionTest extends TestCase
             ->willReturn($productLimitationMock);
 
         $searchCriteriaResolver = $this->createMock(SearchCriteriaResolverInterface::class);
-        $searchCriteriaResolverFactory = $this->createPartialMock(
+        $this->searchCriteriaResolverFactory = $this->createPartialMock(
             SearchCriteriaResolverFactory::class,
             ['create']
         );
-        $searchCriteriaResolverFactory->method('create')
+        $this->searchCriteriaResolverFactory->method('create')
             ->willReturn($searchCriteriaResolver);
 
         $this->searchResultApplierFactory = $this->createPartialMock(
@@ -136,7 +141,7 @@ class CollectionTest extends TestCase
                 'search' => $this->search,
                 'productLimitationFactory' => $productLimitationFactoryMock,
                 'collectionProvider' => null,
-                'searchCriteriaResolverFactory' => $searchCriteriaResolverFactory,
+                'searchCriteriaResolverFactory' => $this->searchCriteriaResolverFactory,
                 'searchResultApplierFactory' => $this->searchResultApplierFactory,
                 'totalRecordsResolverFactory' => $totalRecordsResolverFactory
             ]
@@ -176,7 +181,7 @@ class CollectionTest extends TestCase
         $this->search->expects($this->once())->method('search')->willReturn($searchResult);
 
         $this->advancedCollection->setPageSize($pageSize);
-        $this->advancedCollection->setCurPage(0);
+        $this->advancedCollection->setCurPage(-1);
 
         $searchResultApplier = $this->createMock(SearchResultApplierInterface::class);
         $this->searchResultApplierFactory->expects($this->once())
@@ -187,10 +192,15 @@ class CollectionTest extends TestCase
                     'searchResult' => $searchResult,
                     'orders' => [],
                     'size' => $pageSize,
-                    'currentPage' => 0,
+                    'currentPage' => 1,
                 ]
             )
             ->willReturn($searchResultApplier);
+
+        $this->searchCriteriaResolverFactory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(static fn (array $args): bool => $args['currentPage'] === 1))
+            ->willReturn($this->createMock(SearchCriteriaResolverInterface::class));
 
         // addFieldsToFilter will load filters,
         //   then loadWithFilter will trigger _renderFiltersBefore code in Advanced/Collection
