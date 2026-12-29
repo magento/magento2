@@ -80,7 +80,7 @@ class Link extends ProductEdit
         }
         $response->setHeader(
             'Content-Disposition',
-            $contentDisposition . '; filename=' . $fileName
+            $contentDisposition . '; filename="' . addcslashes($fileName, '"\\') . '"'
         );
         //Rendering
         $response->clearBody();

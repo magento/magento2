@@ -121,7 +121,7 @@ class File extends Http implements NotCacheableInterface
         if ($this->options['attachment']) {
             $this->response->setHeader(
                 'Content-Disposition',
-                'attachment; filename="' . $this->options['fileName'] . '"',
+                'attachment; filename="' . addcslashes((string)$this->options['fileName'], '"\\') . '"',
                 $forceHeaders
             );
         }

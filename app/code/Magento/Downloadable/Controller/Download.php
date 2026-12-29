@@ -65,7 +65,10 @@ abstract class Download extends \Magento\Framework\App\Action\Action
             $contentDisposition = \Magento\Framework\HTTP\Mime::DISPOSITION_ATTACHMENT;
         }
 
-        $response->setHeader('Content-Disposition', $contentDisposition  . '; filename=' . $fileName);
+        $response->setHeader(
+            'Content-Disposition',
+            $contentDisposition . '; filename="' . addcslashes($fileName, '"\\') . '"'
+        );
         //Rendering
         $response->clearBody();
         $response->sendHeaders();
