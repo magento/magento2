@@ -182,4 +182,155 @@ class RegistrationTest extends TestCase
 
         $this->assertInstanceOf(get_class($this->model), $this->model->register());
     }
+
+    /**
+     * A registered theme that became virtual while its files were missing gets its type and parent back.
+     *
+     * @return void
+     */
+    public function testRegisterRestoresVirtualThemeFoundInFilesystem(): void
+    {
+        $fullPath = 'frontend/Vendor/child';
+        $parentFullPath = 'frontend/Vendor/parent';
+        $parentId = 7;
+
+        $filesystemParentTheme = $this->createThemeMock(null, $parentFullPath);
+        $filesystemTheme = $this->createThemeMock(null, $fullPath, $filesystemParentTheme);
+        $parentThemeFromDb = $this->createThemeMock($parentId, $parentFullPath);
+        $parentThemeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_PHYSICAL);
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_VIRTUAL);
+
+        $this->mockThemeCollections(
+            [$filesystemTheme],
+            [[$fullPath, $themeFromDb], [$parentFullPath, $parentThemeFromDb]]
+        );
+
+        $themeFromDb->expects($this->once())->method('setParentId')->with($parentId)->willReturnSelf();
+        $themeFromDb->expects($this->once())
+            ->method('setType')
+            ->with(ThemeInterface::TYPE_PHYSICAL)
+            ->willReturnSelf();
+        $themeFromDb->expects($this->once())->method('save')->willReturnSelf();
+        $parentThemeFromDb->expects($this->never())->method('save');
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
+     * A virtual theme whose declared parent is still missing in the file system is not restored yet.
+     *
+     * @return void
+     */
+    public function testRegisterKeepsThemeVirtualWhileItsParentIsMissing(): void
+    {
+        $fullPath = 'frontend/Vendor/child';
+
+        $filesystemTheme = $this->createThemeMock(null, $fullPath, null, 'Vendor/parent');
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_VIRTUAL);
+
+        $this->mockThemeCollections([$filesystemTheme], [[$fullPath, $themeFromDb]]);
+
+        $themeFromDb->expects($this->never())->method('setParentId');
+        $themeFromDb->expects($this->never())->method('setType');
+        $themeFromDb->expects($this->never())->method('save');
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
+     * A virtual theme that declares no parent any more is restored without the parent it had.
+     *
+     * @return void
+     */
+    public function testRegisterRestoresThemeWithoutParent(): void
+    {
+        $fullPath = 'frontend/Vendor/theme';
+
+        $filesystemTheme = $this->createThemeMock(null, $fullPath);
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_VIRTUAL);
+
+        $this->mockThemeCollections([$filesystemTheme], [[$fullPath, $themeFromDb]]);
+
+        $themeFromDb->expects($this->once())->method('setParentId')->with(null)->willReturnSelf();
+        $themeFromDb->expects($this->once())
+            ->method('setType')
+            ->with(ThemeInterface::TYPE_PHYSICAL)
+            ->willReturnSelf();
+        $themeFromDb->expects($this->once())->method('save')->willReturnSelf();
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
+     * A registered physical theme is left as it is.
+     *
+     * @return void
+     */
+    public function testRegisterKeepsPhysicalThemeUntouched(): void
+    {
+        $fullPath = 'frontend/Vendor/theme';
+
+        $filesystemTheme = $this->createThemeMock(null, $fullPath);
+        $themeFromDb = $this->createThemeMock(5, $fullPath);
+        $themeFromDb->method('getType')->willReturn((string)ThemeInterface::TYPE_PHYSICAL);
+
+        $this->mockThemeCollections([$filesystemTheme], [[$fullPath, $themeFromDb]]);
+
+        $themeFromDb->expects($this->never())->method('setType');
+        $themeFromDb->expects($this->never())->method('save');
+
+        $this->assertSame($this->model, $this->model->register());
+    }
+
+    /**
+     * Create a theme mock
+     *
+     * @param int|null $themeId
+     * @param string $fullPath
+     * @param ThemeInterface|null $parentTheme
+     * @param string|null $parentThemePath
+     * @return ThemeInterface|MockObject
+     */
+    private function createThemeMock(
+        ?int $themeId,
+        string $fullPath,
+        ?ThemeInterface $parentTheme = null,
+        ?string $parentThemePath = null
+    ) {
+        $theme = $this->createPartialMockWithReflection(
+            ThemeInterface::class,
+            [
+                'getArea', 'getThemePath', 'getFullPath', 'getParentTheme',
+                'getCode', 'isPhysical', 'getInheritedThemes', 'getId',
+                'getType', 'setType', 'setParentId', 'save', 'getData'
+            ]
+        );
+        $theme->method('getId')->willReturn($themeId);
+        $theme->method('getFullPath')->willReturn($fullPath);
+        $theme->method('getParentTheme')->willReturn($parentTheme);
+        $theme->method('getData')->with('parent_theme_path')->willReturn($parentThemePath);
+
+        return $theme;
+    }
+
+    /**
+     * Mock the themes of the file system and of the database, with no themes to check after the registration
+     *
+     * @param ThemeInterface[] $filesystemThemes
+     * @param array $themesFromDbByFullPath
+     * @return void
+     */
+    private function mockThemeCollections(array $filesystemThemes, array $themesFromDbByFullPath): void
+    {
+        $collection = $this->createMock(ThemeDataCollection::class);
+        $collection->method('getThemeByFullPath')->willReturnMap($themesFromDbByFullPath);
+        $collection->method('addTypeFilter')->willReturnSelf();
+        $collection->method('addTypeRelationFilter')->willReturnSelf();
+        $collection->method('getIterator')->willReturn(new \ArrayIterator([]));
+        $this->collectionFactory->method('create')->willReturn($collection);
+        $this->filesystemCollection->method('getIterator')->willReturn(new \ArrayIterator($filesystemThemes));
+    }
 }

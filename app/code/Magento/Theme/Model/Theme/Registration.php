@@ -94,17 +94,21 @@ class Registration
         if ($theme->getId()) {
             return $this;
         }
-        $themeModel = $this->getThemeFromDb($theme->getFullPath());
-        if ($themeModel->getId()) {
-            $theme = $themeModel;
-            return $this;
-        }
-
         $tempId = $theme->getFullPath();
         if (in_array($tempId, $inheritanceChain)) {
             throw new LocalizedException(__('Circular-reference in theme inheritance detected for "%1"', $tempId));
         }
         $inheritanceChain[] = $tempId;
+
+        $themeModel = $this->getThemeFromDb($tempId);
+        if ($themeModel->getId()) {
+            if ((int)$themeModel->getType() === ThemeInterface::TYPE_VIRTUAL) {
+                $this->restorePhysicalTheme($themeModel, $theme, $inheritanceChain);
+            }
+            $theme = $themeModel;
+            return $this;
+        }
+
         $parentTheme = $theme->getParentTheme();
         if ($parentTheme) {
             $this->_registerThemeRecursively($parentTheme, $inheritanceChain);
@@ -116,6 +120,38 @@ class Registration
         $theme->save();
 
         return $this;
+    }
+
+    /**
+     * Make a registered theme physical again when its files are back in the file system
+     *
+     * A physical theme whose files are missing becomes virtual and may lose its parent, see checkPhysicalThemes()
+     * and checkAllowedThemeRelations(). Both are restored from the theme found in the file system.
+     *
+     * A theme whose declared parent is not in the file system yet stays virtual. It would become physical with the
+     * wrong parent otherwise, and a physical theme is not looked at again.
+     *
+     * @param ThemeInterface $themeModel theme from the database
+     * @param ThemeInterface $filesystemTheme the same theme from the file system
+     * @param array $inheritanceChain
+     * @return void
+     * @throws LocalizedException
+     */
+    private function restorePhysicalTheme(
+        ThemeInterface $themeModel,
+        ThemeInterface $filesystemTheme,
+        array $inheritanceChain
+    ): void {
+        $parentTheme = $filesystemTheme->getParentTheme();
+        if (!$parentTheme && $filesystemTheme->getData('parent_theme_path')) {
+            return;
+        }
+        if ($parentTheme) {
+            $this->_registerThemeRecursively($parentTheme, $inheritanceChain);
+        }
+        $themeModel->setParentId($parentTheme ? $parentTheme->getId() : null);
+        $themeModel->setType(ThemeInterface::TYPE_PHYSICAL);
+        $themeModel->save();
     }
 
     /**

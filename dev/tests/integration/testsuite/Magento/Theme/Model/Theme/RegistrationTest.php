@@ -131,4 +131,99 @@ class RegistrationTest extends \PHPUnit\Framework\TestCase
         $theme = $this->_model->getThemeFromDb($themePath);
         $this->assertEquals($themePath, $theme->getFullPath());
     }
+
+    /**
+     * A theme that became virtual while its files were missing is physical again once the files are back
+     *
+     * @magentoDbIsolation enabled
+     */
+    public function testVirtualThemeFoundInFilesystemBecomesPhysical()
+    {
+        $this->registerThemePackages(['restored_base']);
+        $theme = $this->getRestoredTheme('restored_base');
+
+        // What register() does to a physical theme when its files are missing.
+        $theme->setType(\Magento\Framework\View\Design\ThemeInterface::TYPE_VIRTUAL)->save();
+
+        $this->registerThemePackages(['restored_base']);
+        $theme = $this->getRestoredTheme('restored_base');
+        $this->assertSame(\Magento\Framework\View\Design\ThemeInterface::TYPE_PHYSICAL, (int)$theme->getType());
+    }
+
+    /**
+     * A theme whose files are back before the files of its parent gets that parent once it is back as well
+     *
+     * @magentoDbIsolation enabled
+     */
+    public function testThemeRestoredBeforeItsParentGetsItsParentBack()
+    {
+        $this->registerThemePackages(['restored_base', 'restored_parent', 'restored_child']);
+        $baseId = $this->getRestoredTheme('restored_base')->getId();
+        $parentId = $this->getRestoredTheme('restored_parent')->getId();
+        $this->assertEquals($parentId, $this->getRestoredTheme('restored_child')->getParentId());
+
+        // The first registration makes both themes virtual, the second one gives the child a physical ascendant.
+        $this->registerThemePackages(['restored_base']);
+        $this->registerThemePackages(['restored_base']);
+        $this->assertEquals($baseId, $this->getRestoredTheme('restored_child')->getParentId());
+
+        $this->registerThemePackages(['restored_base', 'restored_child']);
+        $this->assertSame(
+            \Magento\Framework\View\Design\ThemeInterface::TYPE_VIRTUAL,
+            (int)$this->getRestoredTheme('restored_child')->getType()
+        );
+
+        $this->registerThemePackages(['restored_base', 'restored_parent', 'restored_child']);
+        foreach (['restored_child' => $parentId, 'restored_parent' => $baseId] as $name => $expectedParentId) {
+            $theme = $this->getRestoredTheme($name);
+            $this->assertSame(
+                \Magento\Framework\View\Design\ThemeInterface::TYPE_PHYSICAL,
+                (int)$theme->getType()
+            );
+            $this->assertEquals($expectedParentId, $theme->getParentId());
+        }
+    }
+
+    /**
+     * Register the themes as if only the given ones were in the file system
+     *
+     * @param string[] $names
+     * @return void
+     */
+    private function registerThemePackages(array $names): void
+    {
+        $themePackages = [];
+        foreach ($names as $name) {
+            $themePackages[] = new \Magento\Framework\View\Design\Theme\ThemePackage(
+                'frontend/Test/' . $name,
+                dirname(__DIR__) . '/_files/design/frontend/Test/' . $name
+            );
+        }
+        $themePackageList = $this->createMock(\Magento\Framework\View\Design\Theme\ThemePackageList::class);
+        $themePackageList->method('getThemes')->willReturn($themePackages);
+        $objectManager = \Magento\TestFramework\Helper\Bootstrap::getObjectManager();
+        $objectManager->create(
+            \Magento\Theme\Model\Theme\Registration::class,
+            [
+                'filesystemCollection' => $objectManager->create(
+                    \Magento\Theme\Model\Theme\Data\Collection::class,
+                    ['themePackageList' => $themePackageList]
+                )
+            ]
+        )->register();
+    }
+
+    /**
+     * Get a theme of the restore test from the database
+     *
+     * @param string $name
+     * @return \Magento\Framework\View\Design\ThemeInterface
+     */
+    private function getRestoredTheme(string $name): \Magento\Framework\View\Design\ThemeInterface
+    {
+        $theme = $this->_model->getThemeFromDb('frontend/Test/' . $name);
+        $this->assertNotEmpty($theme->getId());
+
+        return $theme;
+    }
 }
