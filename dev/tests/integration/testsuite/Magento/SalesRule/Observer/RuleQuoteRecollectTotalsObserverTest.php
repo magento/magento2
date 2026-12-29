@@ -99,6 +99,31 @@ class RuleQuoteRecollectTotalsObserverTest extends TestCase
     }
 
     /**
+     * A text value of an action that is only the same number, like 101 and 0101, is a change.
+     *
+     * @return void
+     */
+    #[
+        DbIsolation(false),
+        DataFixture(
+            ProductConditionFixture::class,
+            ['attribute' => 'sku', 'operator' => '{}', 'value' => '101'],
+            'sku'
+        ),
+        DataFixture(RuleFixture::class, ['discount_amount' => 10, 'actions' => ['$sku$']], as: 'rule'),
+    ]
+    public function testRecollectionIsScheduledWhenLeadingZeroIsAddedToActionValue(): void
+    {
+        $rule = $this->loadRule();
+        foreach ($rule->getActions()->getActions() as $action) {
+            $action->setValue('0101');
+        }
+        $rule->save();
+
+        $this->assertGreaterThan(0, $this->countScheduledRecollections((int)$rule->getId()));
+    }
+
+    /**
      * Saving an active rule the way the admin form does, without a change to its discount, schedules nothing.
      *
      * @return void

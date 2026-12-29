@@ -180,14 +180,32 @@ class RuleQuoteRecollectTotalsObserverTest extends TestCase
                 true
             ],
             'conditions of an active rule saved with the same value' => [
-                ['is_active' => true, 'conditions_serialized' => '{"type":"combine","value":"1"}'],
-                ['is_active' => true, 'conditions' => ['type' => 'combine', 'value' => true]],
+                [
+                    'is_active' => true,
+                    'conditions_serialized' => '{"type":"combine","value":"1","is_value_processed":null,'
+                        . '"aggregator":"all"}'
+                ],
+                [
+                    'is_active' => true,
+                    'conditions' => [
+                        'type' => 'combine',
+                        'value' => true,
+                        'is_value_processed' => null,
+                        'aggregator' => 'all'
+                    ]
+                ],
                 false,
                 false
             ],
             'actions of an active rule changed' => [
                 ['is_active' => true, 'actions_serialized' => '{"type":"combine","value":"1"}'],
                 ['is_active' => true, 'actions' => ['type' => 'combine', 'value' => '0']],
+                false,
+                true
+            ],
+            'leading zero added to an action value of an active rule' => [
+                ['is_active' => true, 'actions_serialized' => '{"type":"combine","value":"101"}'],
+                ['is_active' => true, 'actions' => ['type' => 'combine', 'value' => '0101']],
                 false,
                 true
             ],

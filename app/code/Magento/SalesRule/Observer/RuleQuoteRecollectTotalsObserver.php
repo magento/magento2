@@ -154,6 +154,7 @@ class RuleQuoteRecollectTotalsObserver implements ObserverInterface
      * The stored value is first compared as it is. Only if it differs, it is brought to the form the rule writes
      * now, because a rule that was written by another version or by an import can hold the same conditions in
      * another form: without the keys that are filled on a save, or with numbers where the rule writes strings.
+     * The values are compared as strings: 101 and 0101 are the same number, but not the same SKU.
      *
      * @param Rule $rule
      * @param string $prefix
@@ -165,7 +166,7 @@ class RuleQuoteRecollectTotalsObserver implements ObserverInterface
         $current = ($isActions ? $rule->getActions() : $rule->getConditions())->asArray();
         $origSerialized = $rule->getOrigData($prefix . '_serialized');
         $orig = $origSerialized ? $this->serializer->unserialize($origSerialized) : [];
-        if ($current == $orig) {
+        if ($current === $orig) {
             return false;
         }
 
