@@ -108,8 +108,16 @@ abstract class Block extends \Magento\Framework\App\Action\Action
         if (!$handles || !$blocks) {
             return [];
         }
-        $blocks = $this->jsonSerializer->unserialize($blocks);
-        $handles = $this->base64jsonSerializer->unserialize($handles);
+        try {
+            $blocks = is_string($blocks) ? $this->jsonSerializer->unserialize($blocks) : null;
+        } catch (\InvalidArgumentException $e) {
+            $blocks = null;
+        }
+        $handles = is_string($handles) ? $this->base64jsonSerializer->unserialize($handles) : null;
+        if (!is_array($blocks) || !is_array($handles)) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return [];
+        }
 
         $handleSize = (int) $this->config->getValue(self::XML_HANDLES_SIZE);
         $handles = ($handleSize && count($handles) > $handleSize)
@@ -125,7 +133,7 @@ abstract class Block extends \Magento\Framework\App\Action\Action
         $this->_view->loadLayout($handles, true, true, false);
         $data = [];
 
-        foreach ($blocks as $blockName) {
+        foreach (array_filter($blocks, 'is_string') as $blockName) {
             $blockInstance = $layout->getBlock($blockName);
             if (is_object($blockInstance)) {
                 $data[$blockName] = $blockInstance;

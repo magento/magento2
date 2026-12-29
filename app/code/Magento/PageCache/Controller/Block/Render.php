@@ -32,6 +32,12 @@ class Render extends \Magento\PageCache\Controller\Block implements HttpGetActio
             if ($origRequest && is_string($origRequest)) {
                 $origRequest = json_decode($origRequest, true);
             }
+            foreach (['route', 'controller', 'action', 'uri'] as $key) {
+                if (!is_array($origRequest) || !is_string($origRequest[$key] ?? null)) {
+                    $this->getResponse()->setHttpResponseCode(400);
+                    return;
+                }
+            }
             $this->getRequest()->setRouteName($origRequest['route']);
             $this->getRequest()->setControllerName($origRequest['controller']);
             $this->getRequest()->setActionName($origRequest['action']);
