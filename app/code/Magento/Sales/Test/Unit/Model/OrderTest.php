@@ -244,6 +244,61 @@ class OrderTest extends TestCase
         $this->assertFalse($this->order->canShip());
     }
 
+    #[DataProvider('bundleShipmentDataProvider')]
+    public function testCanShipBundleChild(
+        array $productOptions,
+        ?int $liveShipmentType,
+        int $parentQty,
+        int $childQty,
+        bool $expected
+    ): void {
+        $this->order->setActionFlag($this->order::ACTION_FLAG_UNHOLD, false);
+        $this->order->setActionFlag($this->order::ACTION_FLAG_SHIP, true);
+
+        $parentItem = $this->createMock(Item::class);
+        $parentItem->method('getProductType')->willReturn(Type::TYPE_BUNDLE);
+        $parentItem->method('getProductOptions')->willReturn($productOptions);
+        $parentItem->method('getQtyToShip')->willReturn($parentQty);
+        if ($liveShipmentType !== null) {
+            $product = $this->createPartialMockWithReflection(Product::class, ['getShipmentType']);
+            $product->method('getShipmentType')->willReturn($liveShipmentType);
+            $parentItem->method('getProduct')->willReturn($product);
+        } else {
+            $parentItem->method('getProduct')->willReturn(null);
+        }
+
+        $childItem = $this->createMock(Item::class);
+        $childItem->method('getParentItem')->willReturn($parentItem);
+        $childItem->method('getSimpleQtyToShip')->willReturn($childQty);
+
+        $this->searchCriteriaBuilder->method('addFilter')->willReturnSelf();
+        $this->searchCriteriaBuilder->method('create')->willReturn($this->createMock(SearchCriteria::class));
+        $items = $this->createMock(OrderItemSearchResultInterface::class);
+        $items->method('getItems')->willReturn([$childItem]);
+        $this->itemRepository->method('getList')->willReturn($items);
+
+        $this->assertSame($expected, $this->order->canShip());
+    }
+
+    public static function bundleShipmentDataProvider(): array
+    {
+        return [
+            'saved ship together with deleted product' => [
+                ['shipment_type' => Type\AbstractType::SHIPMENT_TOGETHER], null, 1, 0, true
+            ],
+            'saved ship separately with deleted product' => [
+                ['shipment_type' => Type\AbstractType::SHIPMENT_SEPARATELY], null, 0, 1, true
+            ],
+            'legacy ship together with live product' => [
+                [], Type\AbstractType::SHIPMENT_TOGETHER, 1, 0, true
+            ],
+            'legacy ship separately with live product' => [
+                [], Type\AbstractType::SHIPMENT_SEPARATELY, 0, 1, true
+            ],
+            'missing shipment type and deleted product' => [[], null, 1, 1, false],
+        ];
+    }
+
     /**
      * Test testGetItems method.
      */

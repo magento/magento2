@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\ImportExport\Test\Unit\Model\Export;
 
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\Escaper;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Filesystem\Io\File;
@@ -15,6 +16,7 @@ use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\Notification\NotifierInterface;
 use Magento\ImportExport\Api\Data\LocalizedExportInfoInterface;
 use Magento\ImportExport\Api\ExportManagementInterface;
+use Magento\ImportExport\Model\Export\Attempt;
 use Magento\ImportExport\Model\Export\Consumer;
 use Magento\ImportExport\Model\Export\ConfigInterface;
 use Magento\ImportExport\Model\Export\FileInfo;
@@ -22,6 +24,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
+ */
 class ConsumerTest extends TestCase
 {
     /**
@@ -55,6 +60,7 @@ class ConsumerTest extends TestCase
         $this->exportManagementMock = $this->createMock(ExportManagementInterface::class);
         $this->filesystemMock = $this->createMock(Filesystem::class);
         $this->notifierMock = $this->createMock(NotifierInterface::class);
+        $attemptMock = $this->createConfiguredMock(Attempt::class, ['start' => false, 'temporaryPath' => null]);
         $this->consumer = new Consumer(
             $this->loggerMock,
             $this->exportManagementMock,
@@ -62,8 +68,11 @@ class ConsumerTest extends TestCase
             $this->notifierMock,
             new FileInfo(
                 $this->createConfiguredMock(ConfigInterface::class, ['getFileFormats' => ['csv' => []]]),
-                $this->createConfiguredMock(File::class, ['getPathInfo' => ['extension' => 'csv']])
-            )
+                $this->createConfiguredMock(File::class, ['getPathInfo' => ['extension' => 'csv']]),
+                $attemptMock
+            ),
+            $attemptMock,
+            new Escaper()
         );
     }
 
@@ -91,7 +100,11 @@ class ConsumerTest extends TestCase
             ->willReturn(5);
 
         $this->notifierMock->expects($this->once())
-            ->method('addMajor')
+            ->method('addNotice')
+            ->with(
+                __('Your export file is ready'),
+                __('The export file "%1" is ready on the Export page.', 'file_name.csv')
+            )
             ->willReturn($this->notifierMock);
 
         $this->consumer->process($exportInfoMock);
@@ -124,7 +137,11 @@ class ConsumerTest extends TestCase
             ->willReturn(true);
 
         $this->notifierMock->expects($this->once())
-            ->method('addMajor')
+            ->method('addNotice')
+            ->with(
+                __('Your export file is ready'),
+                __('The export file "%1" is ready on the Export page.', 'file_name.csv')
+            )
             ->willReturn($this->notifierMock);
 
         $this->consumer->process($exportInfoMock);

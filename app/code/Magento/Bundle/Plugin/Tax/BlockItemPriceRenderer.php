@@ -50,6 +50,10 @@ class BlockItemPriceRenderer
     ): float {
         if ($itemPriceRenderer->getItem()->getProductType() === BundleProductType::TYPE_CODE) {
             $bundleProduct = $itemPriceRenderer->getItem()->getProduct();
+            if (!$bundleProduct) {
+                return $result;
+            }
+
             $bundleSelectionOptions = $this->bundleQuoteItemOption->getSelectionOptions($bundleProduct);
             if (empty($bundleSelectionOptions)
                 || $bundleProduct->getPriceType() == BundleProductPrice::PRICE_TYPE_FIXED
