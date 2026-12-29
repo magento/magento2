@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="consumer_process_terminated">
+        <observer name="importexport_consumer_stopped" instance="Magento\ImportExport\Observer\ExportConsumerStopped"/>
+    </event>
+</config>

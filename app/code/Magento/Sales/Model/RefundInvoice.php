@@ -7,6 +7,8 @@ namespace Magento\Sales\Model;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\DB\Adapter\LockWaitException;
 use Magento\Sales\Api\CreditmemoRepositoryInterface;
 use Magento\Sales\Api\Data\CreditmemoCommentCreationInterface;
 use Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface;
@@ -146,11 +148,15 @@ class RefundInvoice implements RefundInvoiceInterface
         ?\Magento\Sales\Api\Data\CreditmemoCreationArgumentsInterface $arguments = null
     ) {
         $invoice = $this->invoiceRepository->get($invoiceId);
-        $order = $this->orderRepository->get($invoice->getOrderId());
-
-        return $this->orderMutex->execute(
-            (int) $order->getEntityId(),
+        $orderId = (int) $invoice->getOrderId();
+        $transaction = new DocumentTransaction(
+            $this->resourceConnection->getConnection('sales'),
             \Closure::fromCallable([$this, 'processRefund']),
+            [[$this->orderRepository, $orderId], [$this->invoiceRepository, $invoiceId]]
+        );
+        [$order, $creditmemo] = $transaction->execute(
+            $this->orderMutex,
+            $orderId,
             [
                 $invoiceId,
                 $items,
@@ -159,13 +165,23 @@ class RefundInvoice implements RefundInvoiceInterface
                 $appendComment,
                 $comment,
                 $arguments
-            ]
+            ],
+            $this->logger,
+            CouldNotRefundException::class,
+            __('Could not save a Creditmemo, see error log for details')
         );
+        if ($notify) {
+            $transaction->notify(
+                fn () => $this->notifier->notify($order, $creditmemo, $appendComment ? $comment : null)
+            );
+        }
+        return $creditmemo->getEntityId();
     }
 
     /**
      * Refund process logic
      *
+     * @param DocumentTransaction $transaction
      * @param int $invoiceId
      * @param array $items
      * @param bool $isOnline
@@ -173,12 +189,13 @@ class RefundInvoice implements RefundInvoiceInterface
      * @param bool $appendComment
      * @param CreditmemoCommentCreationInterface|null $comment
      * @param CreditmemoCreationArgumentsInterface|null $arguments
-     * @return int|null
+     * @return array
      * @throws CouldNotRefundException
      * @throws DocumentValidationException
      * @SuppressWarnings(PHPMD.UnusedPrivateMethod) This method is used in closure callback
      */
     private function processRefund(
+        DocumentTransaction $transaction,
         $invoiceId,
         array $items = [],
         bool $isOnline = false,
@@ -216,6 +233,9 @@ class RefundInvoice implements RefundInvoiceInterface
         try {
             $creditmemo->setState(\Magento\Sales\Model\Order\Creditmemo::STATE_REFUNDED);
             $order->setCustomerNoteNotify($notify);
+            if ($isOnline) {
+                $transaction->beforeOnlinePayment();
+            }
             $order = $this->refundAdapter->refund($creditmemo, $order, $isOnline);
             $order->setState(
                 $this->orderStateResolver->getStateForOrder($order, [])
@@ -230,19 +250,15 @@ class RefundInvoice implements RefundInvoiceInterface
             $this->invoiceRepository->save($invoice);
             $order = $this->orderRepository->save($order);
             $creditmemo = $this->creditmemoRepository->save($creditmemo);
+        } catch (DeadlockException|LockWaitException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->critical($e);
             throw new \Magento\Sales\Exception\CouldNotRefundException(
-                __('Could not save a Creditmemo, see error log for details')
+                __('Could not save a Creditmemo, see error log for details'),
+                $e
             );
         }
-        if ($notify) {
-            if (!$appendComment) {
-                $comment = null;
-            }
-            $this->notifier->notify($order, $creditmemo, $comment);
-        }
-
-        return $creditmemo->getEntityId();
+        return [$order, $creditmemo];
     }
 }

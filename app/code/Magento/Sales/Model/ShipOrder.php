@@ -7,6 +7,9 @@ namespace Magento\Sales\Model;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\DeadlockException;
+use Magento\Framework\DB\Adapter\LockWaitException;
+use Magento\Sales\Exception\CouldNotShipException;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
 use Magento\Sales\Api\ShipOrderInterface;
@@ -149,9 +152,14 @@ class ShipOrder implements ShipOrderInterface
         array $packages = [],
         ?\Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface $arguments = null
     ) {
-        return $this->orderMutex->execute(
-            (int)$orderId,
+        $transaction = new DocumentTransaction(
+            $this->resourceConnection->getConnection('sales'),
             \Closure::fromCallable([$this, 'createShipment']),
+            [[$this->orderRepository, $orderId]]
+        );
+        [$order, $shipment] = $transaction->execute(
+            $this->orderMutex,
+            (int)$orderId,
             [
                 $orderId,
                 $items,
@@ -161,13 +169,23 @@ class ShipOrder implements ShipOrderInterface
                 $tracks,
                 $packages,
                 $arguments
-            ]
+            ],
+            $this->logger,
+            CouldNotShipException::class,
+            __('Could not save a shipment, see error log for details')
         );
+        if ($notify) {
+            $transaction->notify(
+                fn () => $this->notifierInterface->notify($order, $shipment, $appendComment ? $comment : null)
+            );
+        }
+        return $shipment->getEntityId();
     }
 
     /**
      * Creates shipment for provided order ID
      *
+     * @param DocumentTransaction $transaction
      * @param int $orderId
      * @param \Magento\Sales\Api\Data\ShipmentItemCreationInterface[] $items
      * @param bool $notify
@@ -176,15 +194,17 @@ class ShipOrder implements ShipOrderInterface
      * @param \Magento\Sales\Api\Data\ShipmentTrackCreationInterface[] $tracks
      * @param \Magento\Sales\Api\Data\ShipmentPackageCreationInterface[] $packages
      * @param \Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface|null $arguments
-     * @return int
+     * @return array
      * @throws \Magento\Sales\Api\Exception\DocumentValidationExceptionInterface
      * @throws \Magento\Sales\Api\Exception\CouldNotShipExceptionInterface
      * @throws \Magento\Framework\Exception\InputException
      * @throws \Magento\Framework\Exception\NoSuchEntityException
      * @throws \DomainException
      * @SuppressWarnings(PHPMD.UnusedPrivateMethod)
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     private function createShipment(
+        DocumentTransaction $transaction,
         $orderId,
         array $items = [],
         $notify = false,
@@ -229,19 +249,15 @@ class ShipOrder implements ShipOrderInterface
                 $order->setStatus($this->config->getStateDefaultStatus($order->getState()));
             }
             $this->orderRepository->save($order);
+        } catch (DeadlockException|LockWaitException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->critical($e);
             throw new \Magento\Sales\Exception\CouldNotShipException(
-                __('Could not save a shipment, see error log for details')
+                __('Could not save a shipment, see error log for details'),
+                $e
             );
         }
-
-        if ($notify) {
-            if (!$appendComment) {
-                $comment = null;
-            }
-            $this->notifierInterface->notify($order, $shipment, $comment);
-        }
-        return $shipment->getEntityId();
+        return [$order, $shipment];
     }
 }

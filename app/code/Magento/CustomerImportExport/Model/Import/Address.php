@@ -738,6 +738,7 @@ class Address extends AbstractCustomer
                 }
             }
         }
+        $entityRow = $this->prepareOptionalStaticAttributes($entityRow, $newAddress);
         foreach (self::getDefaultAddressAttributeMapping() as $columnName => $attributeCode) {
             if (!empty($rowData[$columnName])) {
                 $table = $this->_getCustomerEntity()->getResource()->getTable('customer_entity');
@@ -771,6 +772,31 @@ class Address extends AbstractCustomer
             'attributes' => $attributes,
             'defaults' => $defaults
         ];
+    }
+
+    /**
+     * Normalize empty optional values according to their database columns.
+     *
+     * @param array $entityRow
+     * @param bool $includeMissingValues
+     * @return array
+     */
+    private function prepareOptionalStaticAttributes(array $entityRow, bool $includeMissingValues): array
+    {
+        $preparedRow = $entityRow;
+        $columns = $this->_connection->describeTable($this->_entityTable);
+        foreach ($this->_attributes as $attributeCode => $attributeParams) {
+            if (!$attributeParams['is_static'] || $attributeParams['is_required']) {
+                continue;
+            }
+            $hasValue = array_key_exists($attributeCode, $entityRow);
+            if (($hasValue && $entityRow[$attributeCode] === null)
+                || (!$hasValue && $includeMissingValues && !$columns[$attributeCode]['NULLABLE'])
+            ) {
+                $preparedRow[$attributeCode] = $this->_connection->prepareColumnValue($columns[$attributeCode], null);
+            }
+        }
+        return $preparedRow;
     }
 
     /**
@@ -828,7 +854,9 @@ class Address extends AbstractCustomer
             //list of updated fields can be different for addresses. We can not use insertOnDuplicate for whole rows.
             foreach ($updateRows as $row) {
                 $fields = array_diff(array_keys($row), ['entity_id', 'parent_id', 'created_at']);
-                $this->_connection->insertOnDuplicate($this->_entityTable, $row, $fields);
+                // INSERT defaults must not overwrite omitted attributes on UPDATE.
+                $insertRow = $this->prepareOptionalStaticAttributes($row, true);
+                $this->_connection->insertOnDuplicate($this->_entityTable, $insertRow, $fields);
             }
         }
         return $this;
