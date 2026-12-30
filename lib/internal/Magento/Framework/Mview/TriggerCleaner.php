@@ -9,6 +9,7 @@ namespace Magento\Framework\Mview;
 
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Ddl\Trigger;
+use Magento\Framework\Mview\View\Changelog;
 use Magento\Framework\Mview\View\CollectionFactory;
 use Magento\Framework\Mview\View\StateInterface;
 use Magento\Framework\Mview\View\Subscription;
@@ -18,6 +19,8 @@ use Magento\Framework\Mview\View\Subscription;
  */
 class TriggerCleaner
 {
+    private const STATE_TABLE = 'mview_state';
+
     /**
      * @var CollectionFactory
      */
@@ -27,11 +30,6 @@ class TriggerCleaner
      * @var ResourceConnection
      */
     private $resource;
-
-    /**
-     * @var ViewFactory
-     */
-    private $viewFactory;
 
     /**
      * @var array
@@ -47,6 +45,7 @@ class TriggerCleaner
      * @param CollectionFactory $viewCollectionFactory
      * @param ResourceConnection $resource
      * @param ViewFactory $viewFactory
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         CollectionFactory $viewCollectionFactory,
@@ -55,7 +54,6 @@ class TriggerCleaner
     ) {
         $this->viewCollectionFactory = $viewCollectionFactory;
         $this->resource = $resource;
-        $this->viewFactory = $viewFactory;
     }
 
     /**
@@ -84,12 +82,14 @@ class TriggerCleaner
         }
 
         // Remove any remaining triggers from db that are not linked to a view
-        $remainingTriggers = array_diff_key($this->DbTriggers, $this->processedTriggers);
+        $remainingTriggers = array_filter(
+            array_diff_key($this->DbTriggers, $this->processedTriggers),
+            fn (array $trigger) => $this->isMviewTrigger($trigger)
+        );
+        $tablePrefixes = $remainingTriggers ? $this->getTablePrefixes() : [];
         foreach ($remainingTriggers as $trigger) {
-            $view = $this->createViewByTableName($trigger['EVENT_OBJECT_TABLE']);
-            if ($view->getActionClass()) {
-                $view->unsubscribe();
-                $view->getState()->delete();
+            if ($this->isOwnTable($trigger['EVENT_OBJECT_TABLE'], $tablePrefixes)) {
+                $this->resource->getConnection()->dropTrigger($trigger['TRIGGER_NAME']);
             }
         }
 
@@ -154,30 +154,93 @@ class TriggerCleaner
     }
 
     /**
-     * Create view by db table name
+     * Check whether the trigger is named as mview names the triggers of its table and inserts into a changelog table
      *
-     * Create a view that has the table name so that unsubscribe can be used to
-     * remove triggers with the correct naming structure from the db
+     * Triggers that mview did not create, for example custom ones, are left as they are.
+     * Triggers created before Magento 2.4.9 use INSERT IGNORE.
+     *
+     * @param array $trigger
+     * @return bool
+     */
+    private function isMviewTrigger(array $trigger): bool
+    {
+        $changelogInsert = '/\bINSERT (?:IGNORE )?INTO `[^`]+_' . Changelog::NAME_SUFFIX
+            . '` \(`' . Changelog::COLUMN_NAME . '`/';
+        if (!preg_match($changelogInsert, $this->removeCommentsAndStrings($trigger['ACTION_STATEMENT']))) {
+            return false;
+        }
+
+        foreach (Trigger::getListOfEvents() as $event) {
+            $mviewTriggerName = $this->resource->getTriggerName(
+                $trigger['EVENT_OBJECT_TABLE'],
+                Trigger::TIME_AFTER,
+                $event
+            );
+            if (strtolower($mviewTriggerName) === $trigger['TRIGGER_NAME']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Remove comments and quoted strings from a trigger statement, so that only the SQL that runs is left
+     *
+     * Names in backticks are kept, they can contain quotes and comment signs.
+     *
+     * @param string $statement
+     * @return string
+     */
+    private function removeCommentsAndStrings(string $statement): string
+    {
+        $pattern = <<<'REGEXP'
+~`[^`]*+`(*SKIP)(*FAIL)
+|/\*.*?\*/
+|(?:--(?=\s)|\#)[^\n]*+
+|'(?:[^'\\]|\\.)*+'
+|"(?:[^"\\]|\\.)*+"~sx
+REGEXP;
+
+        return (string)preg_replace($pattern, ' ', $statement);
+    }
+
+    /**
+     * Get the table prefixes of all installations that share the database, the longest first
+     *
+     * Every installation has its own mview_state table.
+     *
+     * @return string[]
+     */
+    private function getTablePrefixes(): array
+    {
+        $prefixes = array_map(
+            fn (string $stateTable) => substr($stateTable, 0, -strlen(self::STATE_TABLE)),
+            $this->resource->getConnection()->getTables('%' . str_replace('_', '\\_', self::STATE_TABLE))
+        );
+        usort($prefixes, fn (string $first, string $second) => strlen($second) <=> strlen($first));
+
+        return $prefixes;
+    }
+
+    /**
+     * Check whether the table belongs to this installation and not to another one in the same database
+     *
+     * The longest matching prefix decides, because every table name starts with an empty prefix.
      *
      * @param string $tableName
-     * @return ViewInterface
+     * @param string[] $tablePrefixes
+     * @return bool
      */
-    private function createViewByTableName(string $tableName): ViewInterface
+    private function isOwnTable(string $tableName, array $tablePrefixes): bool
     {
-        $subscription[$tableName] = [
-            'name' => $tableName,
-            'column' => '',
-            'subscription_model' => null
-        ];
-        $data['data'] = [
-            'subscriptions' => $subscription,
-        ];
+        foreach ($tablePrefixes as $prefix) {
+            if (str_starts_with($tableName, $prefix)) {
+                return $prefix . self::STATE_TABLE === $this->resource->getTableName(self::STATE_TABLE);
+            }
+        }
 
-        $view = $this->viewFactory->create($data);
-        $view->setId('old_view');
-        $view->getState()->setMode(StateInterface::MODE_ENABLED);
-
-        return $view;
+        return false;
     }
 
     /**

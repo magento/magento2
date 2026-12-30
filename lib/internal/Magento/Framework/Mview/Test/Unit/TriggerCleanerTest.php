@@ -18,6 +18,7 @@ use Magento\Framework\Mview\View\CollectionFactory;
 use Magento\Framework\Mview\View\CollectionInterface;
 use Magento\Framework\Mview\View\Subscription;
 use Magento\Framework\Mview\ViewFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -173,8 +174,18 @@ class TriggerCleanerTest extends TestCase
             ],
             'not_linked_trg_catalog_category_entity_int_after_insert' => [
                 'TRIGGER_NAME' => 'trg_catalog_category_entity_int_after_insert',
-                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'ACTION_STATEMENT' => 'BEGIN INSERT INTO `old_view_cl` (`entity_id`) VALUES (NEW.`entity_id`); END',
                 'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
+            ],
+            'custom name, writes to a changelog table' => [
+                'TRIGGER_NAME' => 'trg_custom',
+                'ACTION_STATEMENT' => 'BEGIN INSERT INTO `old_view_cl` (`entity_id`) VALUES (NEW.`entity_id`); END',
+                'EVENT_OBJECT_TABLE' => 'catalog_category_entity_int'
+            ],
+            'mview name, does not write to a changelog table' => [
+                'TRIGGER_NAME' => 'trg_custom_table_after_insert',
+                'ACTION_STATEMENT' => 'BEGIN statement; END',
+                'EVENT_OBJECT_TABLE' => 'custom_table'
             ]
         ];
 
@@ -183,7 +194,15 @@ class TriggerCleanerTest extends TestCase
             ->method('fetchAssoc')
             ->willReturn($DBTriggers);
 
-        $this->resource->expects($this->once())->method('getConnection')->willReturn($connectionMock);
+        $connectionMock->expects($this->once())
+            ->method('dropTrigger')
+            ->with('trg_catalog_category_entity_int_after_insert');
+
+        $this->resource->method('getConnection')->willReturn($connectionMock);
+        $this->resource->method('getTriggerName')
+            ->willReturnCallback(fn ($table, $time, $event) => 'trg_' . $table . '_' . $time . '_' . $event);
+        $this->resource->method('getTableName')->willReturnArgument(0);
+        $connectionMock->method('getTables')->willReturn(['mview_state']);
 
         $triggerMock = $this->getMockBuilder(Trigger::class)
             ->disableOriginalConstructor()
@@ -210,13 +229,57 @@ class TriggerCleanerTest extends TestCase
         $this->viewCollectionFactory->expects($this->once())->method('create')->willReturn($viewCollectionMock);
 
         $subscriptionMock->expects($this->never())->method('saveTrigger');
-        $viewMock->expects($this->once())->method('unsubscribe');
-
-        $this->viewFactory->expects($this->once())->method('create')->willReturn($viewMock);
-        $state = $this->createMock(\Magento\Indexer\Model\Mview\View\State::class);
-        $viewMock->expects($this->once())->method('getActionClass')->willReturn(true);
-        $viewMock->expects($this->exactly(2))->method('getState')->willReturn($state);
+        $viewMock->expects($this->never())->method('unsubscribe');
         $this->model->removeTriggers();
+    }
+
+    /**
+     * Triggers of other installations in the same database are kept, whichever of them has a table prefix.
+     *
+     * @param string $ownPrefix
+     * @param string $removedTrigger
+     */
+    #[DataProvider('ownPrefixProvider')]
+    public function testKeepsTriggersOfOtherInstallations(string $ownPrefix, string $removedTrigger): void
+    {
+        $dbTriggers = [];
+        foreach (['cms_page', 'b_cms_page', 'b_c_cms_page'] as $table) {
+            $dbTriggers["trg_{$table}_after_insert"] = [
+                'TRIGGER_NAME' => "trg_{$table}_after_insert",
+                'ACTION_STATEMENT' => 'BEGIN INSERT INTO `old_view_cl` (`entity_id`) VALUES (NEW.`page_id`); END',
+                'EVENT_OBJECT_TABLE' => $table
+            ];
+        }
+        $connectionMock = $this->getConnectionMock();
+        $connectionMock->method('fetchAssoc')->willReturn($dbTriggers);
+        $connectionMock->expects($this->once())
+            ->method('getTables')
+            ->with('%mview\_state')
+            ->willReturn(['b_c_mview_state', 'b_mview_state', 'mview_state']);
+        $connectionMock->expects($this->once())->method('dropTrigger')->with($removedTrigger);
+
+        $this->resource->method('getConnection')->willReturn($connectionMock);
+        $this->resource->method('getTriggerName')
+            ->willReturnCallback(fn ($table, $time, $event) => 'trg_' . $table . '_' . $time . '_' . $event);
+        $this->resource->method('getTableName')->willReturnCallback(fn ($table) => $ownPrefix . $table);
+
+        $viewCollectionMock = $this->createMock(CollectionInterface::class);
+        $viewCollectionMock->method('getViewsByStateMode')->willReturn([]);
+        $this->viewCollectionFactory->method('create')->willReturn($viewCollectionMock);
+
+        $this->model->removeTriggers();
+    }
+
+    /**
+     * @return array
+     */
+    public static function ownPrefixProvider(): array
+    {
+        return [
+            'no prefix' => ['', 'trg_cms_page_after_insert'],
+            'prefix' => ['b_', 'trg_b_cms_page_after_insert'],
+            'prefix that starts with the prefix of another installation' => ['b_c_', 'trg_b_c_cms_page_after_insert'],
+        ];
     }
 
     /**
