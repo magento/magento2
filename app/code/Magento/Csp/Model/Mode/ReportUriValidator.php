@@ -44,6 +44,12 @@ class ReportUriValidator
             return true;
         }
 
-        return $this->urlValidator->isValid($reportUri, ['http', 'https']);
+        $validationUri = preg_replace_callback(
+            '/^[a-z][a-z0-9+.-]*:/i',
+            static fn (array $matches): string => strtolower($matches[0]),
+            $reportUri
+        );
+
+        return $this->urlValidator->isValid($validationUri, ['http', 'https']);
     }
 }

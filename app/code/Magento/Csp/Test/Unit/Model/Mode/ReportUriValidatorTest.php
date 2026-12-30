@@ -35,6 +35,10 @@ class ReportUriValidatorTest extends TestCase
         return [
             'https url' => ['https://example.com/csp-report'],
             'http url' => ['http://example.com/csp-report'],
+            'uppercase https scheme' => ['HTTPS://example.com/csp-report'],
+            'uppercase http scheme' => ['HTTP://example.com/csp-report'],
+            'mixed-case https scheme' => ['Https://example.com/Reports?Store=DE'],
+            'mixed-case http scheme' => ['Http://example.com/Reports?Store=DE'],
             'root-relative path' => ['/csp-reports/'],
             'root-relative path with query' => ['/cspEndpoint/?source=storefront'],
         ];
@@ -58,6 +62,8 @@ class ReportUriValidatorTest extends TestCase
             'not a url' => ['not-a-url'],
             'javascript scheme' => ['javascript:alert(1)'],
             'ftp scheme' => ['ftp://example.com/report'],
+            'mixed-case javascript scheme' => ['JavaScript:alert(1)'],
+            'uppercase ftp scheme' => ['FTP://example.com/report'],
             'non-ascii byte' => ["/csp-reports/\xFF"],
         ];
     }

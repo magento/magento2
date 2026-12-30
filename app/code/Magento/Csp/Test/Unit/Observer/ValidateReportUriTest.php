@@ -33,8 +33,10 @@ class ValidateReportUriTest extends TestCase
     #[DataProvider('validValueDataProvider')]
     public function testAllowsValidValue(string $path, string $value): void
     {
-        $this->observer->execute($this->createObserver($path, $value));
-        $this->addToAssertionCount(1);
+        $observer = $this->createObserver($path, $value);
+        $this->observer->execute($observer);
+
+        $this->assertSame($value, $observer->getEvent()->getData('config_data')->getValue());
     }
 
     public static function validValueDataProvider(): array
@@ -42,6 +44,10 @@ class ValidateReportUriTest extends TestCase
         return [
             'storefront https url' => ['csp/mode/storefront/report_uri', 'https://example.com/csp-report'],
             'admin http url' => ['csp/mode/admin/report_uri', 'http://example.com/csp-report'],
+            'storefront mixed-case https scheme' => [
+                'csp/mode/storefront/report_uri',
+                'Https://example.com/Reports?Store=DE',
+            ],
             'checkout root-relative path' => ['csp/mode/storefront_checkout_index_index/report_uri', '/csp-reports/'],
             'sales order create empty' => ['csp/mode/admin_sales_order_create_index/report_uri', ''],
         ];

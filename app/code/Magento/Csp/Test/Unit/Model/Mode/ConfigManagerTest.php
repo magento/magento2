@@ -239,6 +239,33 @@ class ConfigManagerTest extends TestCase
     }
 
     /**
+     * Test a report URI with a mixed-case scheme is returned unchanged.
+     *
+     * @return void
+     */
+    public function testMixedCaseSchemeReportUriIsReturnedUnchanged(): void
+    {
+        $this->requestMock->expects($this->exactly(2))
+            ->method('getFullActionName')
+            ->willReturn('checkout_index_index');
+
+        $this->stateMock->expects($this->once())
+            ->method('getAreaCode')
+            ->willReturn(Area::AREA_FRONTEND);
+
+        $this->scopeConfigMock->expects($this->exactly(2))
+            ->method('getValue')
+            ->willReturnOnConsecutiveCalls(true, 'Https://example.com/Reports?Store=DE');
+
+        $this->modeConfiguredFactoryMock->expects($this->once())
+            ->method('create')
+            ->with(['reportOnly' => true, 'reportUri' => 'Https://example.com/Reports?Store=DE'])
+            ->willReturn($this->modeConfiguredInterfaceMock);
+
+        $this->model->getConfigured();
+    }
+
+    /**
      * Test a root-relative report URI is returned unchanged.
      *
      * @return void
