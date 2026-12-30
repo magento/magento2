@@ -1785,6 +1785,9 @@
         <index referenceId="SALES_PAYMENT_TRANSACTION_PAYMENT_ID" indexType="btree">
             <column name="payment_id"/>
         </index>
+        <index referenceId="SALES_PAYMENT_TRANSACTION_TXN_ID" indexType="btree">
+            <column name="txn_id"/>
+        </index>
     </table>
     <table name="sales_refunded_aggregated" resource="sales" engine="innodb" comment="Sales Refunded Aggregated">
         <column xsi:type="int" name="id" unsigned="true" nullable="false" identity="true" comment="ID"/>
