@@ -85,11 +85,11 @@ class Request extends HttpRequest implements RequestInterface
         $serviceSeparator = ',';
         $serviceVerPattern = "[a-zA-Z\d]*V[\d]+";
         $regexp = "/^({$serviceVerPattern})([{$serviceSeparator}]{$serviceVerPattern})*\$/";
-        if ($param == 'all') {
+        if ($param === 'all') {
             return $param;
         }
         //Check if the $param is of valid format
-        if (empty($param) || !preg_match($regexp, $param)) {
+        if (!is_string($param) || empty($param) || !preg_match($regexp, $param)) {
             $message = new Phrase('Incorrect format of request URI or Requested services are missing.');
             throw new \Magento\Framework\Webapi\Exception($message);
         }
