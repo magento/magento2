@@ -10,8 +10,6 @@ use Magento\Framework\Archive\Helper\File;
 
 /**
  * Class to work with tar archives
- *
- * @author      Magento Core Team <core@magentocommerce.com>
  */
 class Tar extends \Magento\Framework\Archive\AbstractArchive implements \Magento\Framework\Archive\ArchiveInterface
 {
@@ -400,6 +398,16 @@ class Tar extends \Magento\Framework\Archive\AbstractArchive implements \Magento
             }
 
             $currentFile = $destination . $header['name'];
+
+            if (!$this->isPathInDestination($destination, $currentFile)) {
+                throw new \Magento\Framework\Exception\LocalizedException(
+                    new \Magento\Framework\Phrase(
+                        'Archive entry %1 resolves outside of the extraction directory',
+                        [$header['name']]
+                    )
+                );
+            }
+
             $dirname = dirname($currentFile);
 
             if (in_array($header['type'], ["0", chr(0), ''])) {
@@ -428,10 +436,72 @@ class Tar extends \Magento\Framework\Archive\AbstractArchive implements \Magento
                 $list[] = $currentFile . '/';
             } elseif ($header['type'] == '2') {
                 //we do not interrupt unpack process if symlink creation failed as symlinks are not so important
-                @symlink($header['symlink'], $currentFile);
+                $linkTarget = $this->resolveSymlinkTarget($currentFile, $header['symlink']);
+
+                if ($this->isPathInDestination($destination, $linkTarget)) {
+                    @symlink($header['symlink'], $currentFile);
+                }
             }
         }
         return $list;
+    }
+
+    /**
+     * Check that a path stays inside the directory the tarball is unpacked into
+     *
+     * @param string $destination
+     * @param string $path
+     * @return bool
+     */
+    private function isPathInDestination($destination, $path)
+    {
+        $root = $this->normalizePath($destination);
+        $target = $this->normalizePath($path);
+
+        return $target === $root || strpos($target, rtrim($root, '/') . '/') === 0;
+    }
+
+    /**
+     * Resolve a symlink target against the directory the link itself is created in
+     *
+     * @param string $link
+     * @param string $target
+     * @return string
+     */
+    private function resolveSymlinkTarget($link, $target)
+    {
+        $target = str_replace('\\', '/', (string)$target);
+
+        if ($target === '' || $target[0] === '/' || preg_match('#^[a-zA-Z]:/#', $target)) {
+            return $target;
+        }
+
+        return dirname(str_replace('\\', '/', $link)) . '/' . $target;
+    }
+
+    /**
+     * Collapse "." and ".." segments and unify directory separators
+     *
+     * @param string $path
+     * @return string
+     */
+    private function normalizePath($path)
+    {
+        $path = str_replace('\\', '/', (string)$path);
+        $segments = [];
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                array_pop($segments);
+                continue;
+            }
+            $segments[] = $segment;
+        }
+
+        return (str_starts_with($path, '/') ? '/' : '') . implode('/', $segments);
     }
 
     /**
@@ -552,8 +622,12 @@ class Tar extends \Magento\Framework\Archive\AbstractArchive implements \Magento
         $this->_setCurrentFile($source)->_setCurrentPath($source);
 
         $this->_initReader();
-        $this->_unpackCurrentTar($destination);
-        $this->_destroyReader();
+
+        try {
+            $this->_unpackCurrentTar($destination);
+        } finally {
+            $this->_destroyReader();
+        }
 
         return $destination;
     }
