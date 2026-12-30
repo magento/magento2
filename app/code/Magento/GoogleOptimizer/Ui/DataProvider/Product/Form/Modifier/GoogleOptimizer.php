@@ -23,8 +23,8 @@ use Magento\GoogleOptimizer\Helper\Code as CodeHelper;
  */
 class GoogleOptimizer extends AbstractModifier
 {
-    const SORT_ORDER = 100;
-    const GROUP_CODE = 'product-view-optimization';
+    public const SORT_ORDER = 100;
+    public const GROUP_CODE = 'product-view-optimization';
 
     /**
      * @var LocatorInterface
@@ -60,7 +60,7 @@ class GoogleOptimizer extends AbstractModifier
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      * @since 100.1.0
      */
     public function modifyMeta(array $meta)
@@ -73,7 +73,7 @@ class GoogleOptimizer extends AbstractModifier
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      * @since 100.1.0
      */
     public function modifyData(array $data)
@@ -109,7 +109,7 @@ class GoogleOptimizer extends AbstractModifier
     {
         $codeModel = $this->getCodeModel();
 
-        $data[$this->locator->getProduct()->getId()]['google_experiment'] = [
+        $data[$this->locator->getProduct()->getId() ?? '']['google_experiment'] = [
             'experiment_script' => $codeModel ? $codeModel->getExperimentScript() : '',
             'code_id' => $codeModel ? $codeModel->getCodeId() : '',
         ];
