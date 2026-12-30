@@ -20,6 +20,7 @@ use Magento\Framework\Session\Config\ConfigInterface;
 use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
 use Magento\Framework\Stdlib\CookieManagerInterface;
 use Magento\Framework\Stdlib\DateTime;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -345,6 +346,57 @@ class FileTest extends TestCase
             ->method('getContent')
             ->willReturn('Bienvenue à Paris');
         $this->getModel($options)->sendResponse();
+    }
+
+    /**
+     * @param string $fileName
+     * @param string $expectedHeader
+     * @return void
+     */
+    #[DataProvider('fileNameDataProvider')]
+    public function testSendResponseEscapesFileNameInContentDisposition(
+        string $fileName,
+        string $expectedHeader
+    ): void {
+        $headers = [];
+        $this->responseMock->method('setHeader')
+            ->willReturnCallback(
+                function ($name, $value) use (&$headers) {
+                    $headers[$name] = $value;
+                    return $this->responseMock;
+                }
+            );
+        $this->responseMock->method('getContent')
+            ->willReturn('');
+
+        $this->getModel(['fileName' => $fileName])->sendResponse();
+
+        $this->assertSame($expectedHeader, $headers['Content-Disposition']);
+    }
+
+    /**
+     * @return array[]
+     */
+    public static function fileNameDataProvider(): array
+    {
+        return [
+            'plain name' => [
+                'file.pdf',
+                'attachment; filename="file.pdf"',
+            ],
+            'double quote' => [
+                'in"voice.pdf',
+                'attachment; filename="in\\"voice.pdf"',
+            ],
+            'backslash' => [
+                'in\\voice.pdf',
+                'attachment; filename="in\\\\voice.pdf"',
+            ],
+            'smuggled filename* parameter' => [
+                'invoice.pdf";filename*=UTF-8\'\'payload.html;x.pdf',
+                'attachment; filename="invoice.pdf\\";filename*=UTF-8\'\'payload.html;x.pdf"',
+            ],
+        ];
     }
 
     public function testSetHeader(): void
