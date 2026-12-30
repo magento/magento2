@@ -71,6 +71,11 @@ class Form extends \Magento\Framework\View\Element\Template
     private $serializer;
 
     /**
+     * @var RatingCollection|null
+     */
+    private ?RatingCollection $ratings = null;
+
+    /**
      * @param \Magento\Framework\View\Element\Template\Context $context
      * @param \Magento\Framework\Url\EncoderInterface $urlEncoder
      * @param \Magento\Review\Helper\Data $reviewData
@@ -186,15 +191,19 @@ class Form extends \Magento\Framework\View\Element\Template
      */
     public function getRatings()
     {
-        return $this->_ratingFactory->create()->getResourceCollection()->addEntityFilter(
-            'product'
-        )->setPositionOrder()->addRatingPerStoreName(
-            $this->_storeManager->getStore()->getId()
-        )->setStoreFilter(
-            $this->_storeManager->getStore()->getId()
-        )->setActiveFilter(
-            true
-        )->load()->addOptionToItems();
+        if ($this->ratings === null) {
+            $this->ratings = $this->_ratingFactory->create()->getResourceCollection()->addEntityFilter(
+                'product'
+            )->setPositionOrder()->addRatingPerStoreName(
+                $this->_storeManager->getStore()->getId()
+            )->setStoreFilter(
+                $this->_storeManager->getStore()->getId()
+            )->setActiveFilter(
+                true
+            )->load()->addOptionToItems();
+        }
+
+        return $this->ratings;
     }
 
     /**
