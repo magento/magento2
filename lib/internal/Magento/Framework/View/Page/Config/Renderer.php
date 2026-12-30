@@ -255,6 +255,11 @@ class Renderer implements RendererInterface
             return '<meta property="' . $name . '" content="%content"/>' . "\n";
         }
 
+        if (strpos($name, Config::META_HTTP_EQUIV_PREFIX) === 0) {
+            $httpEquiv = substr($name, strlen(Config::META_HTTP_EQUIV_PREFIX));
+            return '<meta http-equiv="' . $httpEquiv . '" content="%content"/>' . "\n";
+        }
+
         switch ($name) {
             case Config::META_CHARSET:
                 return '<meta charset="%content"/>' . "\n";

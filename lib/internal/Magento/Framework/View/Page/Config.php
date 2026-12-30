@@ -49,6 +49,13 @@ class Config
     public const META_X_UI_COMPATIBLE = 'x_ua_compatible';
 
     /**
+     * Metadata name prefix of meta tags declared with http-equiv, followed by the http-equiv value
+     *
+     * It starts with a NUL character, which XML cannot contain, so it never equals a declared name.
+     */
+    public const META_HTTP_EQUIV_PREFIX = "\0http-equiv:";
+
+    /**
      * Constant body attribute class
      */
     public const BODY_ATTRIBUTE_CLASS = 'class';
@@ -154,7 +161,8 @@ class Config
      *
      * @return \Magento\Framework\App\State
      *
-     * @deprecated 100.0.7
+     * @deprecated 100.0.7 The dependency is resolved here to keep the constructor unchanged
+     * @see \Magento\Framework\App\State
      */
     private function getAreaResolver()
     {
