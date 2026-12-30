@@ -166,7 +166,7 @@ class TriggerCleaner
     {
         $changelogInsert = '/\bINSERT (?:IGNORE )?INTO `[^`]+_' . Changelog::NAME_SUFFIX
             . '` \(`' . Changelog::COLUMN_NAME . '`/';
-        if (!preg_match($changelogInsert, $trigger['ACTION_STATEMENT'])) {
+        if (!preg_match($changelogInsert, $this->removeCommentsAndStrings($trigger['ACTION_STATEMENT']))) {
             return false;
         }
 
@@ -182,6 +182,27 @@ class TriggerCleaner
         }
 
         return false;
+    }
+
+    /**
+     * Remove comments and quoted strings from a trigger statement, so that only the SQL that runs is left
+     *
+     * Names in backticks are kept, they can contain quotes and comment signs.
+     *
+     * @param string $statement
+     * @return string
+     */
+    private function removeCommentsAndStrings(string $statement): string
+    {
+        $pattern = <<<'REGEXP'
+~`[^`]*+`(*SKIP)(*FAIL)
+|/\*.*?\*/
+|(?:--(?=\s)|\#)[^\n]*+
+|'(?:[^'\\]|\\.)*+'
+|"(?:[^"\\]|\\.)*+"~sx
+REGEXP;
+
+        return (string)preg_replace($pattern, ' ', $statement);
     }
 
     /**

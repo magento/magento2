@@ -94,6 +94,8 @@ class TriggerCleanerTest extends TestCase
         return [
             'current' => ['INSERT INTO'],
             'before Magento 2.4.9' => ['INSERT IGNORE INTO'],
+            'after comments and strings' => ["SET @a = 'it''s', @b = \"\\\"\"; /* ' */ -- '\n# \"\nINSERT INTO"],
+            'after a name with a quote' => ["SET @`it's` = 1; INSERT INTO"],
         ];
     }
 
@@ -130,11 +132,17 @@ class TriggerCleanerTest extends TestCase
      */
     public static function customStatementProvider(): array
     {
+        $insert = 'INSERT INTO `removed_view_cl` (`entity_id`) VALUES (1);';
+
         return [
             'no changelog' => ['SET @mview_trigger_test = 1;'],
             'column named like a changelog' => ['INSERT INTO `custom` (`status_cl`) VALUES (1);'],
             'reads a changelog' => ['INSERT INTO `custom` (`entity_id`) SELECT `entity_id` FROM `removed_view_cl`;'],
             'own table named like a changelog' => ['INSERT INTO `custom_cl` (`value`) VALUES (1);'],
+            'changelog insert in a block comment' => ["/* {$insert} */ SET @mview_trigger_test = 1;"],
+            'changelog insert in a line comment' => ["-- {$insert}\n# {$insert}\nSET @mview_trigger_test = 1;"],
+            'changelog insert in a string' => ["SET @mview_trigger_test = 'it\\'s ''{$insert}';"],
+            'changelog insert in a string in double quotes' => ["SET @mview_trigger_test = \"it's {$insert}\";"],
         ];
     }
 
