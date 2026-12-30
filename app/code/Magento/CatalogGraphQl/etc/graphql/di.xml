@@ -163,6 +163,13 @@
         </arguments>
     </type>
 
+    <type name="Magento\Framework\Pricing\Render\PriceBox">
+        <plugin name="catalog_price_box_key" type="Magento\Catalog\Block\Category\Plugin\PriceBoxTags" />
+        <plugin name="add_tax_rates_to_price_box_key" type="Magento\CatalogGraphQl\Plugin\Cache\AddTaxRatesToPriceBoxKey" />
+    </type>
+    <type name="Magento\CatalogWidget\Block\Product\ProductsList">
+        <plugin name="add_tax_rates_to_products_list_key" type="Magento\CatalogGraphQl\Plugin\Cache\AddTaxRatesToProductsListKey" />
+    </type>
     <type name="Magento\Catalog\Block\Product\ImageFactory">
         <plugin name="designLoader" type="Magento\CatalogGraphQl\Plugin\DesignLoader" />
     </type>
