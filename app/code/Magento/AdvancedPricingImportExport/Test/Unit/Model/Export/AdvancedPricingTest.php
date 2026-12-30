@@ -13,20 +13,26 @@ use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCo
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Catalog\Model\ResourceModel\ProductFactory;
 use Magento\CatalogImportExport\Model\Export\Product;
+use Magento\CatalogImportExport\Model\Export\ProductFilterInterface;
 use Magento\CatalogImportExport\Model\Export\Product\Type\Factory;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory as AttributeCollectionFactory;
 use Magento\Catalog\Model\ResourceModel\Product\Option\CollectionFactory as OptionCollectionFactory;
 use Magento\CatalogImportExport\Model\Export\RowCustomizer\Composite;
 use Magento\CatalogImportExport\Model\Import\Product\StoreResolver;
 use Magento\CatalogInventory\Model\ResourceModel\Stock\ItemFactory;
+use Magento\CatalogInventory\Api\StockConfigurationInterface;
 use Magento\Customer\Api\GroupRepositoryInterface;
 use Magento\Eav\Model\Config;
 use Magento\ImportExport\Model\Export\Config as ExportConfig;
 use Magento\Eav\Model\Entity\Collection\AbstractCollection;
 use Magento\Eav\Model\Entity\Type;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\Set\CollectionFactory as AttributeSetCollectionFactory;
+use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Logger\Monolog;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Stdlib\DateTime\Timezone;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\ImportExport\Model\Export\Adapter\AbstractAdapter;
@@ -34,6 +40,7 @@ use Magento\ImportExport\Model\Export\ConfigInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManager;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -361,6 +368,93 @@ class AdvancedPricingTest extends TestCase
         $this->writer->expects($this->once())->method('writeRow')->with($exportData);
         $this->writer->expects($this->once())->method('getContents');
         $this->advancedPricing->export();
+    }
+
+    public function testConstructorForwardsUnlimitedMemoryBudget(): void
+    {
+        $budget = 134217728;
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->expects($this->once())
+            ->method('get')
+            ->with('catalog_export/unlimited_memory_budget', $budget)
+            ->willReturnArgument(1);
+        $objectManager = $this->createStub(ObjectManagerInterface::class);
+        $objectManager->method('get')->willReturnMap([
+            [ProductFilterInterface::class, $this->createStub(ProductFilterInterface::class)],
+            [StockConfigurationInterface::class, $this->createStub(StockConfigurationInterface::class)],
+            [DeploymentConfig::class, $deploymentConfig],
+        ]);
+        $instanceProperty = new \ReflectionProperty(ObjectManager::class, '_instance');
+        $previousInstance = $instanceProperty->getValue();
+        try {
+            ObjectManager::setInstance($objectManager);
+            $this->advancedPricing->__construct(
+                $this->localeDate,
+                $this->config,
+                $this->resource,
+                $this->storeManager,
+                $this->logger,
+                $this->collection,
+                $this->exportConfig,
+                $this->productFactory,
+                $this->attrSetColFactory,
+                $this->categoryColFactory,
+                $this->itemFactory,
+                $this->optionColFactory,
+                $this->attributeColFactory,
+                $this->typeFactory,
+                $this->linkTypeProvider,
+                $this->rowCustomizer,
+                $this->storeResolver,
+                $this->groupRepository,
+                $budget
+            );
+
+            $this->assertSame(
+                $budget,
+                (new \ReflectionMethod(Product::class, 'getUnlimitedMemoryBudget'))->invoke($this->advancedPricing)
+            );
+        } finally {
+            $instanceProperty->setValue(null, $previousInstance);
+        }
+    }
+
+    #[DataProvider('unlimitedMemoryBudgetProvider')]
+    public function testPaginationUsesSharedUnlimitedMemoryBudget(int|string $budget): void
+    {
+        $pricing = (new \ReflectionClass(AdvancedPricing::class))->newInstanceWithoutConstructor();
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->expects($this->once())
+            ->method('get')
+            ->with('catalog_export/unlimited_memory_budget', 8589934592)
+            ->willReturn($budget);
+        $productReflection = new \ReflectionClass(Product::class);
+        $productReflection->getProperty('deploymentConfig')->setValue($pricing, $deploymentConfig);
+        $productReflection->getProperty('estimatedMemoryPerProduct')->setValue($pricing, 3000000.0);
+
+        $previousMemoryLimit = ini_get('memory_limit');
+        ini_set('memory_limit', '-1');
+        try {
+            if ((int)$budget === 1) {
+                $this->expectException(LocalizedException::class);
+                $this->expectExceptionMessage('The export memory budget is too small for the current workload.');
+            }
+
+            $itemsPerPage = (new \ReflectionMethod(AdvancedPricing::class, 'getItemsPerPage'))->invoke($pricing);
+            $memoryUsage = $productReflection->getProperty('currentMemoryUsage')->getValue($pricing);
+            $expectedPageSize = (int)floor(((int)((int)$budget * 0.8) - $memoryUsage) / 3000000);
+            $this->assertSame(min(5000, $expectedPageSize), $itemsPerPage);
+        } finally {
+            ini_set('memory_limit', $previousMemoryLimit);
+        }
+    }
+
+    public static function unlimitedMemoryBudgetProvider(): array
+    {
+        return [
+            'deployment override' => ['4294967296'],
+            'insufficient deployment override' => [1],
+        ];
     }
 
     /**

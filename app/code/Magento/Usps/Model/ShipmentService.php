@@ -80,6 +80,11 @@ class ShipmentService
      */
     private const MULTI_PACKAGE_CACHE_FLAG = '_magentoUspsMultiPackageQuote';
 
+    private const DOMESTIC_SINGLE_PIECE_METHOD_CODES = [
+        'PRIORITY_MAIL_MACHINABLE_SINGLE-PIECE',
+        'USPS_GROUND_ADVANTAGE_MACHINABLE_SINGLE-PIECE',
+    ];
+
     /**
      * @var CollectionFactory
      */
@@ -550,9 +555,13 @@ class ShipmentService
                 }
             }
         }
-        // Another variant of the same mail class is used only when USPS returned no rate for the selected service
+        // Single-piece parcels must not fall back to PMOD, Cubic or Flat Rate services.
         $unmatchedMethodCodes = array_values(
-            array_diff(array_keys($this->getRestAllowedMethods()), array_keys($costArr))
+            array_diff(
+                array_keys($this->getRestAllowedMethods()),
+                array_keys($costArr),
+                self::DOMESTIC_SINGLE_PIECE_METHOD_CODES
+            )
         );
         foreach ($fallbackRates as $rateElement) {
             $methodCode = $this->shippingMethodManager->findAllowedMethodByMailClass(
@@ -644,7 +653,9 @@ class ShipmentService
         $description = $rateElement['description'] ?? $rateElement['productName'];
         $methodCode = strtoupper(substr($this->replaceSpaceWithUnderscore($description), 0, 120));
         $allowedCodes = array_keys($this->getRestAllowedMethods());
-        if (in_array($methodCode, $allowedCodes, true)) {
+        if (in_array($methodCode, $allowedCodes, true)
+            && !in_array($methodCode, self::DOMESTIC_SINGLE_PIECE_METHOD_CODES, true)
+        ) {
             return $methodCode;
         }
         $matchingMethods = [];
@@ -661,6 +672,14 @@ class ShipmentService
                 array_intersect_key($rateElement, $identity),
                 static fn ($value) => $value !== null && $value !== ''
             );
+            if (in_array($allowedCode, self::DOMESTIC_SINGLE_PIECE_METHOD_CODES, true)
+                && ($providedIdentity['processingCategory'] ?? null) === 'NONSTANDARD'
+            ) {
+                if (count($providedIdentity) !== count($identity)) {
+                    continue;
+                }
+                $identity['processingCategory'] = 'NONSTANDARD';
+            }
             if (array_diff_assoc($providedIdentity, $identity)) {
                 continue;
             }
