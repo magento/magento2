@@ -45,6 +45,36 @@ class RendererMetaHttpEquivTest extends TestCase
     }
 
     /**
+     * A name that looks like an http-equiv key is still a name, whatever is declared first
+     */
+    public function testNameLikeHttpEquivIsKept(): void
+    {
+        $httpEquiv = '<meta http-equiv="Content-Language" content="en"/>';
+        $name = '<meta name="http-equiv:Content-Language" content="de"/>';
+
+        $this->assertSame($name . "\n", $this->renderDeclared("<head>$name</head>"));
+        $this->assertSame("$httpEquiv\n$name\n", $this->renderDeclared("<head>$httpEquiv$name</head>"));
+        $this->assertSame("$name\n$httpEquiv\n", $this->renderDeclared("<head>$name$httpEquiv</head>"));
+    }
+
+    /**
+     * Render the metadata of a layout XML head without the metadata that every page has
+     *
+     * @param string $headXml
+     * @return string
+     */
+    private function renderDeclared(string $headXml): string
+    {
+        Bootstrap::getInstance()->reinitialize();
+        Bootstrap::getInstance()->loadArea('frontend');
+        $default = $this->renderHeadMetadata('<head/>');
+        $html = $this->renderHeadMetadata($headXml);
+        $this->assertStringStartsWith($default, $html);
+
+        return substr($html, strlen($default));
+    }
+
+    /**
      * Read a layout XML head, apply it to the page config and render the metadata
      *
      * @param string $headXml

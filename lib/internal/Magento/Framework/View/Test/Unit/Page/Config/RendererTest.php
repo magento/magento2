@@ -183,7 +183,7 @@ class RendererTest extends TestCase
             'media_type' => 'media_type_value',
             'og:video:secure_url' => 'secure_url',
             'msapplication-TileImage' => 'https://site.domain/ms-tile.jpg',
-            'http-equiv:refresh' => '600'
+            Config::META_HTTP_EQUIV_PREFIX . 'refresh' => '600'
         ];
         $metadataValueCharset = 'newCharsetValue';
 
