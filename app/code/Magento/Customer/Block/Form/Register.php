@@ -21,6 +21,29 @@ use Magento\Store\Model\ScopeInterface;
 class Register extends \Magento\Directory\Block\Data
 {
     /**
+     * @var string[]
+     */
+    private const SINGLE_VALUE_FIELDS = [
+        'prefix',
+        'firstname',
+        'middlename',
+        'lastname',
+        'suffix',
+        'dob',
+        'taxvat',
+        'gender',
+        'email',
+        'company',
+        'telephone',
+        'fax',
+        'vat_id',
+        'country_id',
+        'region_id',
+        'city',
+        'postcode',
+    ];
+
+    /**
      * @var \Magento\Customer\Model\Session
      */
     protected $_customerSession;
@@ -137,6 +160,11 @@ class Register extends \Magento\Directory\Block\Data
             $formData = $this->_customerSession->getCustomerFormData(true);
             $data = new \Magento\Framework\DataObject();
             if ($formData) {
+                foreach (self::SINGLE_VALUE_FIELDS as $field) {
+                    if (isset($formData[$field]) && is_array($formData[$field])) {
+                        unset($formData[$field]);
+                    }
+                }
                 $data->addData($formData);
                 $data->setCustomerData(1);
             }
