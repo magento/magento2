@@ -1028,7 +1028,8 @@
         },
         "index": {
             "SALES_PAYMENT_TRANSACTION_PARENT_ID": true,
-            "SALES_PAYMENT_TRANSACTION_PAYMENT_ID": true
+            "SALES_PAYMENT_TRANSACTION_PAYMENT_ID": true,
+            "SALES_PAYMENT_TRANSACTION_TXN_ID": true
         },
         "constraint": {
             "PRIMARY": true,
