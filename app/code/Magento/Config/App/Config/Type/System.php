@@ -11,7 +11,6 @@ use Magento\Framework\App\Cache\StateInterface;
 use Magento\Framework\App\Cache\Type\Config;
 use Magento\Framework\App\Config\ConfigSourceInterface;
 use Magento\Framework\App\Config\ConfigTypeInterface;
-use Magento\Framework\App\Config\Initial;
 use Magento\Framework\App\Config\Spi\PostProcessorInterface;
 use Magento\Framework\App\Config\Spi\PreProcessorInterface;
 use Magento\Framework\App\ObjectManager;
@@ -540,8 +539,8 @@ class System implements ConfigTypeInterface
             return false;
         };
         $dataCollector = function () use ($cleaner) {
-            // The cleaner runs after readData(), so drop the cached config.xml data it would otherwise read
-            $this->cache->remove(Initial::CACHE_ID);
+            // The cleaner runs after readData(), which would otherwise use the config.xml data from before the clean
+            $this->reader->reloadInitialConfig();
             /* Note: call to readData() needs to be inside lock to avoid race conditions such as multiple
                saves at the same time. */
             $newData = $this->readData();

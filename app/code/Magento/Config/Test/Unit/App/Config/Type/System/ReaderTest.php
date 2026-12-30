@@ -9,6 +9,7 @@ namespace Magento\Config\Test\Unit\App\Config\Type\System;
 
 use Magento\Config\App\Config\Type\System\Reader;
 use Magento\Framework\App\Config\ConfigSourceInterface;
+use Magento\Framework\App\Config\Initial;
 use Magento\Framework\App\Config\Spi\PostProcessorInterface;
 use Magento\Framework\App\Config\Spi\PreProcessorInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -39,6 +40,11 @@ class ReaderTest extends TestCase
     private $postProcessor;
 
     /**
+     * @var Initial|MockObject
+     */
+    private $initialConfig;
+
+    /**
      * @var Reader
      */
     private $model;
@@ -51,6 +57,7 @@ class ReaderTest extends TestCase
         $this->fallback = $this->createMock(Fallback::class);
         $this->preProcessor = $this->createMock(PreProcessorInterface::class);
         $this->postProcessor = $this->createMock(PostProcessorInterface::class);
+        $this->initialConfig = $this->createMock(Initial::class);
 
         $this->model = $helper->getObject(
             Reader::class,
@@ -58,7 +65,8 @@ class ReaderTest extends TestCase
                 'source' => $this->source,
                 'fallback' => $this->fallback,
                 'preProcessor' => $this->preProcessor,
-                'postProcessor' => $this->postProcessor
+                'postProcessor' => $this->postProcessor,
+                'initialConfig' => $this->initialConfig
             ]
         );
     }
@@ -81,6 +89,13 @@ class ReaderTest extends TestCase
             ->method('process')
             ->with($data)
             ->willReturn($data);
+        $this->initialConfig->expects($this->never())->method('reload');
         $this->assertEquals($data, $this->model->read());
+    }
+
+    public function testReloadInitialConfig()
+    {
+        $this->initialConfig->expects($this->once())->method('reload');
+        $this->model->reloadInitialConfig();
     }
 }

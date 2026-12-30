@@ -27,6 +27,11 @@ class MetadataConfigTypeProcessor implements PostProcessorInterface
     protected $_metadata = [];
 
     /**
+     * @var Initial
+     */
+    private $initialConfig;
+
+    /**
      * Source of configurations
      *
      * @var ConfigSourceInterface
@@ -53,7 +58,7 @@ class MetadataConfigTypeProcessor implements PostProcessorInterface
         ?ConfigPathResolver $configPathResolver = null
     ) {
         $this->_processorFactory = $processorFactory;
-        $this->_metadata = $initialConfig->getMetadata();
+        $this->initialConfig = $initialConfig;
         $this->configSource = $configSource
             ?: ObjectManager::getInstance()->get(ConfigSourceInterface::class);
         $this->configPathResolver = $configPathResolver
@@ -146,6 +151,7 @@ class MetadataConfigTypeProcessor implements PostProcessorInterface
      */
     public function process(array $rawData)
     {
+        $this->_metadata = $this->initialConfig->getMetadata();
         $processedData = [];
         foreach ($rawData as $scope => $scopeData) {
             if ($scope == ScopeConfigInterface::SCOPE_TYPE_DEFAULT) {

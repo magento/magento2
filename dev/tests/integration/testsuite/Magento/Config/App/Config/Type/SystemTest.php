@@ -89,13 +89,15 @@ class SystemTest extends \PHPUnit\Framework\TestCase
      * @param string $path
      * @param array|null $staleMetadata metadata of the path in the config.xml data cached before the change
      * @param bool $encrypt
+     * @param bool $isLoaded whether the process has already loaded the data from before the change
      * @return void
      */
     #[DataProvider('staleBackendModelDataProvider')]
     public function testCleanConfigCacheTypeAppliesCurrentConfigXmlMetadata(
         string $path,
         ?array $staleMetadata,
-        bool $encrypt
+        bool $encrypt,
+        bool $isLoaded
     ): void {
         // Build Initial during the clean, as bin/magento cache:clean does, not reuse the one of earlier tests
         Bootstrap::getInstance()->reinitialize();
@@ -107,6 +109,11 @@ class SystemTest extends \PHPUnit\Framework\TestCase
         $initialConfig['metadata'][$path] = $staleMetadata;
         $initialConfig['metadata'] = array_filter($initialConfig['metadata']);
         $cache->save($serializer->serialize($initialConfig), Initial::CACHE_ID);
+        if ($isLoaded) {
+            $objectManager->get('systemConfigPostProcessorComposite');
+            $metadata = $objectManager->get(Initial::class)->getMetadata();
+            $this->assertSame($staleMetadata, $metadata[$path] ?? null);
+        }
         $value = 'secret123';
         $objectManager->get(WriterInterface::class)->save(
             $path,
@@ -124,11 +131,19 @@ class SystemTest extends \PHPUnit\Framework\TestCase
     public static function staleBackendModelDataProvider(): array
     {
         return [
-            'backend_model added to config.xml' => ['carriers/fedex/api_key', null, true],
+            'backend_model added to config.xml' => ['carriers/fedex/api_key', null, true, false],
             'backend_model removed from config.xml' => [
                 'carriers/fedex/title',
                 ['backendModel' => Encrypted::class],
+                false,
                 false
+            ],
+            'backend_model added, old data loaded' => ['carriers/fedex/api_key', null, true, true],
+            'backend_model removed, old data loaded' => [
+                'carriers/fedex/title',
+                ['backendModel' => Encrypted::class],
+                false,
+                true
             ],
         ];
     }
