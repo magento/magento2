@@ -86,11 +86,11 @@ class GraphQl
         FrontControllerInterface $subject,
         RequestInterface $request
     ): void {
+        $this->request = $request;
         try {
             $this->requestProcessor->validateRequest($request);
             /** @var \Magento\Framework\App\Request\Http $request */
             $this->requestProcessor->processHeaders($request);
-            $this->request = $request;
         } catch (\Exception) {// phpcs:ignore Magento2.CodeAnalysis.EmptyBlock.DetectedCatch
         }
     }
@@ -120,7 +120,7 @@ class GraphQl
         if ($cacheId) {
             $response->setHeader(CacheIdCalculator::CACHE_ID_HEADER, $cacheId, true);
         }
-        if (!$this->cacheableQuery->shouldPopulateCacheHeadersWithTags()) {
+        if (!$this->cacheableQuery->shouldPopulateCacheHeadersWithTags() || !$this->isAllowedInBuiltInCache($cacheId)) {
             $response->setNoCacheHeaders();
             return $result;
         }
@@ -129,5 +129,27 @@ class GraphQl
         $response->setHeader('X-Magento-Tags', implode(',', $this->cacheableQuery->getCacheTags()), true);
 
         return $result;
+    }
+
+    /**
+     * Whether the built-in page cache can keep the response, by the rules of the Varnish configuration
+     *
+     * It is kept for the cache ID of the request only when that is the ID of the response. A request with a token and
+     * without a cache ID is not kept. Other caches have these rules in their own configuration.
+     *
+     * @param string|null $cacheId
+     * @return bool
+     */
+    private function isAllowedInBuiltInCache(?string $cacheId): bool
+    {
+        if (!$this->request || (int)$this->config->getType() !== Config::BUILT_IN) {
+            return true;
+        }
+        $requestCacheId = (string)$this->request->getHeader(CacheIdCalculator::CACHE_ID_HEADER);
+        if ($requestCacheId !== '') {
+            return $requestCacheId === $cacheId;
+        }
+
+        return stripos((string)$this->request->getHeader('Authorization'), 'Bearer') !== 0;
     }
 }
