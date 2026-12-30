@@ -52,6 +52,36 @@ class RendererMetaPropertyTest extends TestCase
     }
 
     /**
+     * A name that looks like a property key is still a name, whatever is declared first
+     */
+    public function testNameLikePropertyIsKept(): void
+    {
+        $property = '<meta property="fb:app_id" content="1234"/>';
+        $name = '<meta name="property:fb:app_id" content="5678"/>';
+
+        $this->assertSame($name . "\n", $this->renderDeclared("<head>$name</head>"));
+        $this->assertSame("$property\n$name\n", $this->renderDeclared("<head>$property$name</head>"));
+        $this->assertSame("$name\n$property\n", $this->renderDeclared("<head>$name$property</head>"));
+    }
+
+    /**
+     * Render the metadata of a layout XML head without the metadata that every page has
+     *
+     * @param string $headXml
+     * @return string
+     */
+    private function renderDeclared(string $headXml): string
+    {
+        Bootstrap::getInstance()->reinitialize();
+        Bootstrap::getInstance()->loadArea('frontend');
+        $default = $this->renderHeadMetadata('<head/>');
+        $html = $this->renderHeadMetadata($headXml);
+        $this->assertStringStartsWith($default, $html);
+
+        return substr($html, strlen($default));
+    }
+
+    /**
      * Read a layout XML head, apply it to the page config and render the metadata
      *
      * @param string $headXml

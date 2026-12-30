@@ -183,7 +183,7 @@ class RendererTest extends TestCase
             'media_type' => 'media_type_value',
             'og:video:secure_url' => 'secure_url',
             'msapplication-TileImage' => 'https://site.domain/ms-tile.jpg',
-            'property:fb:app_id' => '1234'
+            Config::META_PROPERTY_PREFIX . 'fb:app_id' => '1234'
         ];
         $metadataValueCharset = 'newCharsetValue';
 
