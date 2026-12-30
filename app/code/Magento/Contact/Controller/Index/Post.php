@@ -78,13 +78,13 @@ class Post extends \Magento\Contact\Controller\Index implements HttpPostActionIn
             $this->dataPersistor->clear('contact_us');
         } catch (LocalizedException $e) {
             $this->messageManager->addErrorMessage($e->getMessage());
-            $this->dataPersistor->set('contact_us', $this->getRequest()->getParams());
+            $this->dataPersistor->set('contact_us', $this->filteredParams());
         } catch (\Exception $e) {
             $this->logger->critical($e);
             $this->messageManager->addErrorMessage(
                 __('An error occurred while processing your form. Please try again later.')
             );
-            $this->dataPersistor->set('contact_us', $this->getRequest()->getParams());
+            $this->dataPersistor->set('contact_us', $this->filteredParams());
         }
         return $this->resultRedirectFactory->create()->setPath('contact/index');
     }
@@ -112,22 +112,40 @@ class Post extends \Magento\Contact\Controller\Index implements HttpPostActionIn
      */
     private function validatedParams()
     {
-        $request = $this->getRequest();
+        $params = $this->filteredParams();
+        $hideit = $params['hideit'] ?? '';
 
-        if (trim($request->getParam('name', '')) === '') {
+        if (trim($params['name'] ?? '') === '') {
             throw new LocalizedException(__('Enter the Name and try again.'));
         }
-        if (trim($request->getParam('comment', '')) === '') {
+        if (trim($params['comment'] ?? '') === '') {
             throw new LocalizedException(__('Enter the comment and try again.'));
         }
-        if (\strpos($request->getParam('email', ''), '@') === false) {
+        if (\strpos($params['email'] ?? '', '@') === false) {
             throw new LocalizedException(__('The email address is invalid. Verify the email address and try again.'));
         }
-        if (trim($request->getParam('hideit', '')) !== '') {
+        if (!is_string($hideit) || trim($hideit) !== '') {
             // phpcs:ignore Magento2.Exceptions.DirectThrow
             throw new \Exception();
         }
 
-        return $request->getParams();
+        return $params;
+    }
+
+    /**
+     * Remove array values of the standard contact fields.
+     *
+     * @return array
+     */
+    private function filteredParams()
+    {
+        $params = $this->getRequest()->getParams();
+        foreach (['name', 'comment', 'email', 'telephone'] as $field) {
+            if (isset($params[$field]) && is_array($params[$field])) {
+                unset($params[$field]);
+            }
+        }
+
+        return $params;
     }
 }
