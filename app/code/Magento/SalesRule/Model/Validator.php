@@ -759,6 +759,9 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
      */
     public function sortItemsByPriority($items, ?Address $address = null)
     {
+        if (count($items) < 2) {
+            return $items;
+        }
         $itemsSorted = [];
         /** @var $rule Rule */
         foreach ($this->getRules($address) as $rule) {
@@ -768,6 +771,9 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
                     unset($items[$itemKey]);
                     $itemsSorted[] = $itemValue;
                 }
+            }
+            if (empty($items)) {
+                break;
             }
         }
 

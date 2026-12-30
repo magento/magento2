@@ -7,6 +7,7 @@ namespace Magento\Rule\Model\Condition;
 
 use Magento\Framework\Data\Form;
 use Magento\Framework\Data\Form\Element\AbstractElement;
+use ReflectionMethod;
 
 /**
  * Abstract Rule condition data model
@@ -16,6 +17,7 @@ use Magento\Framework\Data\Form\Element\AbstractElement;
  * @method setFormName()
  * @SuppressWarnings(PHPMD.ExcessivePublicCount)
  * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  * phpcs:disable Magento2.Classes.AbstractApi
  * @api
  * @since 100.0.2
@@ -67,6 +69,11 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
      * @var string
      */
     protected $elementName = 'rule';
+
+    /**
+     * @var bool|null
+     */
+    private ?bool $usesDefaultValueComparison = null;
 
     /**
      * @param Context $context
@@ -857,6 +864,9 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
                     $result = count(array_intersect($validatedValue, (array)$value)) > 0;
                 } else {
                     $value = (array)$value;
+                    if (!$this->canMatchAnyValue($validatedValue, $value)) {
+                        break;
+                    }
                     foreach ($value as $item) {
                         if ($this->_compareValues($validatedValue, $item)) {
                             $result = true;
@@ -877,6 +887,43 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
         }
 
         return $result;
+    }
+
+    /**
+     * Rule out impossible matches without replacing the per-value comparison.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool
+     */
+    private function canMatchAnyValue($validatedValue, array $values): bool
+    {
+        if ($values === []) {
+            return false;
+        }
+        $this->usesDefaultValueComparison ??= ReflectionMethod::createFromMethodName(
+            static::class . '::_compareValues'
+        )->getDeclaringClass()->getName() === self::class;
+        if (!$this->usesDefaultValueComparison || (is_float($validatedValue) && !is_finite($validatedValue))) {
+            return true;
+        }
+        foreach ($values as $value) {
+            if (!is_scalar($value)) {
+                return true;
+            }
+        }
+        if (is_numeric($validatedValue)) {
+            return in_array($validatedValue, $values);
+        }
+        if (strpbrk((string)$validatedValue, "\r\n") !== false) {
+            return true;
+        }
+
+        // Multiline anchors need a trailing separator to see an empty final value.
+        return preg_match(
+            '~^' . preg_quote((string)$validatedValue, '~') . '$~ium',
+            implode("\n", $values) . "\n"
+        ) !== 0;
     }
 
     /**

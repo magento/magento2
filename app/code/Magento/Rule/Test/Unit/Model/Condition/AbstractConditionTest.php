@@ -12,6 +12,7 @@ use Magento\Rule\Model\Condition\AbstractCondition;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 class AbstractConditionTest extends TestCase
 {
@@ -242,5 +243,135 @@ class AbstractConditionTest extends TestCase
         $this->_condition->setValue(['1,2,3,4,5,6,7,8,9']);
         $this->_condition->setOperator('()');
         $this->assertEquals($value, $this->_condition->getValueParsed());
+    }
+
+    #[DataProvider('membershipDataProvider')]
+    public function testMembershipValues(array $values, $validatedValue, string $operator, bool $expected): void
+    {
+        $this->_condition->method('getInputType')->willReturn('grid');
+        $this->_condition->setOperator($operator);
+        $this->_condition->setData('value_parsed', $values);
+
+        // Invalid UTF-8 patterns also warn in the existing per-value comparison.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            self::assertSame($expected, $this->_condition->validateAttribute($validatedValue));
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    public static function membershipDataProvider(): iterable
+    {
+        $cases = [
+            'empty list' => [[], 'sku', false],
+            'empty list invalid UTF-8' => [[], "\xff", false],
+            'text miss' => [['other', 'another'], 'sku', false],
+            'numeric miss' => [['1', '2'], '3', false],
+            'case' => [['other', 'SKU'], 'sku', true],
+            'unicode case' => [['ÄBC'], 'äbc', true],
+            'quoted pattern' => [['a.b~c'], 'a.b~c', true],
+            'empty string' => [[''], '', true],
+            'empty string last' => [['other', ''], '', true],
+            'empty string first' => [['', 'other'], '', true],
+            'null with empty string last' => [['other', ''], null, true],
+            'null with empty string first' => [['', 'other'], null, true],
+            'false with empty string last' => [['other', ''], false, true],
+            'false with empty string first' => [['', 'other'], false, true],
+            'empty string with false last' => [['other', false], '', true],
+            'empty string with false first' => [[false, 'other'], '', true],
+            'null with false last' => [['other', false], null, true],
+            'null with false first' => [[false, 'other'], null, true],
+            'false last' => [['other', false], false, true],
+            'false first' => [[false, 'other'], false, true],
+            'null validated' => [[''], null, true],
+            'null listed' => [[null], '', true],
+            'boolean true' => [['1'], true, true],
+            'boolean false' => [[''], false, true],
+            'boolean false versus zero' => [[0], false, false],
+            'boolean listed' => [[true], 7, false],
+            'integer' => [['7'], 7, true],
+            'float' => [['7.5'], 7.5, true],
+            'positive infinity' => [['inf'], INF, true],
+            'negative infinity' => [['-inf'], -INF, true],
+            'not a number' => [['NAN'], NAN, true],
+            'zero' => [['0'], 0, true],
+            'leading zeros validated' => [['7'], '007', false],
+            'leading zeros listed' => [['007'], '7', false],
+            'leading zeros equal' => [['007'], '007', true],
+            'exponent validated' => [['10'], '1e1', true],
+            'exponent listed' => [['1e1'], '10', true],
+            'numeric whitespace' => [['10'], ' 10 ', true],
+            'validated line break' => [["a\nb"], "a\nb", true],
+            'validated carriage return' => [["a\rb"], "a\rb", true],
+            'listed line break' => [["sku\nother"], 'sku', false],
+            'listed trailing newline' => [["sku\n"], 'sku', true],
+            'invalid UTF-8 before match' => [["\xff", 'SKU'], 'sku', true],
+            'invalid UTF-8 validated' => [['sku'], "\xff", false],
+            'array validated match' => [['sku', 'other'], ['sku'], true],
+            'array validated miss' => [['sku'], ['other'], false],
+        ];
+        foreach ($cases as $name => [$values, $validatedValue, $matches]) {
+            yield $name . ' in' => [$values, $validatedValue, '()', $matches];
+            yield $name . ' not in' => [$values, $validatedValue, '!()', !$matches];
+        }
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testNumericMissSkipsPerValueRegularExpressions(string $operator, bool $expected): void
+    {
+        $this->_condition->method('getInputType')->willReturn('grid');
+        $this->_condition->setOperator($operator);
+        $this->_condition->setData('value_parsed', ['other', "\xff"]);
+        preg_match('//u', '');
+
+        self::assertSame($expected, $this->_condition->validateAttribute(42));
+        self::assertSame(PREG_NO_ERROR, preg_last_error());
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testMembershipHonorsComparisonOverride(string $operator, bool $expected): void
+    {
+        $condition = $this->createPartialMock(AbstractCondition::class, ['getInputType', '_compareValues']);
+        $condition->method('getInputType')->willReturn('grid');
+        $condition->setOperator($operator);
+        $condition->setData('value_parsed', ['other']);
+        $condition->expects($this->exactly(2))->method('_compareValues')->with('sku', 'other')->willReturn(true);
+
+        self::assertSame(!$expected, $condition->validateAttribute('sku'));
+        self::assertSame(!$expected, $condition->validateAttribute('sku'));
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testTextMissSkipsPerValueComparison(string $operator, bool $expected): void
+    {
+        $condition = $this->createPartialMock(AbstractCondition::class, ['_compareValues']);
+        $condition->setOperator($operator);
+        $condition->setData('value_parsed', ['other', 'another']);
+        // Enable the base-comparison path so the mock can observe calls without disabling the precheck.
+        $guard = new ReflectionProperty(AbstractCondition::class, 'usesDefaultValueComparison');
+        $guard->setValue($condition, true);
+        $condition->expects($this->never())->method('_compareValues');
+
+        self::assertSame($expected, $condition->validateAttribute('sku'));
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testEmptyMembershipDoesNotEvaluateInvalidPattern(string $operator, bool $expected): void
+    {
+        $this->_condition->setOperator($operator);
+        $this->_condition->setData('value_parsed', []);
+        preg_match('//u', '');
+
+        self::assertSame($expected, $this->_condition->validateAttribute("\xff"));
+        self::assertSame(PREG_NO_ERROR, preg_last_error());
+    }
+
+    public static function membershipOperatorDataProvider(): array
+    {
+        return [
+            'in' => ['()', false],
+            'not in' => ['!()', true],
+        ];
     }
 }
