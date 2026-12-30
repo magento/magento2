@@ -14,20 +14,20 @@ class Head implements Layout\GeneratorInterface
     /**#@+
      * Available src_type in assets
      */
-    const SRC_TYPE_RESOURCE = 'resource';
-    const SRC_TYPE_CONTROLLER = 'controller';
-    const SRC_TYPE_URL = 'url';
+    public const SRC_TYPE_RESOURCE = 'resource';
+    public const SRC_TYPE_CONTROLLER = 'controller';
+    public const SRC_TYPE_URL = 'url';
     /**#@-*/
 
     /**
      * Type of generator
      */
-    const TYPE = 'head';
+    public const TYPE = 'head';
 
     /**
      * Virtual content type
      */
-    const VIRTUAL_CONTENT_TYPE_LINK = 'link';
+    public const VIRTUAL_CONTENT_TYPE_LINK = 'link';
 
     /**
      * @var array
@@ -79,7 +79,7 @@ class Head implements Layout\GeneratorInterface
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      *
      * @return string
      */
@@ -89,7 +89,7 @@ class Head implements Layout\GeneratorInterface
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      *
      * @param Layout\Reader\Context $readerContext
      * @param Layout\Generator\Context $generatorContext
@@ -129,7 +129,12 @@ class Head implements Layout\GeneratorInterface
                     $name
                 );
             } else {
-                $this->pageConfig->addPageAsset($name, $this->getAssetProperties($data));
+                $properties = $this->getAssetProperties($data);
+                if (($data['content_type'] ?? null) === 'font') {
+                    // The content type of the asset comes from its extension, which an SVG font shares with images
+                    $properties['attributes'] += ['rel' => 'preload', 'as' => 'font', 'crossorigin' => 'anonymous'];
+                }
+                $this->pageConfig->addPageAsset($name, $properties);
             }
         }
         return $this;

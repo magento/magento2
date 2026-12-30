@@ -59,7 +59,6 @@ class Renderer implements RendererInterface
      */
     private const FONTS_TYPE = [
         'eot',
-        'svg',
         'ttf',
         'woff',
         'woff2',
