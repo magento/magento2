@@ -929,18 +929,7 @@ class ProductRepositoryTest extends TestCase
         $this->collectionFactory->expects($this->once())->method('create')->willReturn($collectionMock);
         $this->product->method('getSku')->willReturn('simple');
         $collectionMock->expects($this->once())->method('addAttributeToSelect')->with('*');
-        $collectionMock->expects($this->exactly(2))->method('joinAttribute')
-            ->willReturnCallback(
-                function ($arg1, $arg2, $arg3, $arg4, $arg5) {
-                    if ($arg1 == 'status' && $arg2 == 'catalog_product/status' &&
-                        $arg3 == 'entity_id' && is_null($arg4) && $arg5 == 'inner') {
-                        return null;
-                    } elseif ($arg1 == 'visibility' && $arg2 == 'catalog_product/visibility' &&
-                        $arg3 == 'entity_id' && is_null($arg4) && $arg5 == 'inner') {
-                        return null;
-                    }
-                }
-            );
+        $collectionMock->expects($this->never())->method('joinAttribute');
         $this->collectionProcessor->expects($this->once())
             ->method('process')
             ->with($searchCriteriaMock, $collectionMock);

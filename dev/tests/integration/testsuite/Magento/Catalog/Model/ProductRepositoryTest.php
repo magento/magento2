@@ -9,7 +9,9 @@ namespace Magento\Catalog\Model;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Media\ConfigInterface;
+use Magento\Catalog\Model\Product\Visibility;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Catalog\Test\Fixture\AttributeSet as AttributeSetFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
@@ -34,6 +36,7 @@ use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorage;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
+use Magento\TestFramework\Fixture\ScopeFixture;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -558,6 +561,135 @@ class ProductRepositoryTest extends TestCase
         return [
             'Alphabetic string' => ['abc'],
             'Special characters only' => ['!@#$%'],
+        ];
+    }
+
+    /**
+     * Verify list values and filtering when stored attribute values are missing.
+     *
+     * @param string $storeCode
+     * @param bool $filterByStatus
+     * @param array $expectedValues
+     * @param int $expectedTotalCount
+     * @return void
+     */
+    #[
+        AppArea('adminhtml'),
+        DbIsolation(true),
+        DataFixture(ScopeFixture::class, as: 'global_scope'),
+        DataFixture(ProductFixture::class, as: 'complete', scope: 'global_scope'),
+        DataFixture(ProductFixture::class, as: 'missing_status', scope: 'global_scope'),
+        DataFixture(ProductFixture::class, as: 'missing_visibility', scope: 'global_scope'),
+        DataFixture(ProductFixture::class, as: 'missing_both', scope: 'global_scope'),
+        DataProvider('getListWithMissingAttributeRowsDataProvider')
+    ]
+    public function testGetListWithMissingAttributeRows(
+        string $storeCode,
+        bool $filterByStatus,
+        array $expectedValues,
+        int $expectedTotalCount
+    ): void {
+        $connection = $this->productResource->getConnection();
+        $linkField = $this->productResource->getLinkField();
+        $statusAttribute = $this->productResource->getAttribute('status');
+        $complete = $this->fixtures->get('complete');
+        $connection->insertOnDuplicate(
+            $statusAttribute->getBackend()->getTable(),
+            [
+                $linkField => $complete->getData($linkField),
+                'attribute_id' => $statusAttribute->getId(),
+                'store_id' => $this->storeManager->getStore('default')->getId(),
+                'value' => Status::STATUS_DISABLED,
+            ],
+            ['value']
+        );
+
+        foreach ([
+            'missing_status' => ['status'],
+            'missing_visibility' => ['visibility'],
+            'missing_both' => ['status', 'visibility'],
+        ] as $fixtureName => $attributeCodes) {
+            $product = $this->fixtures->get($fixtureName);
+            foreach ($attributeCodes as $attributeCode) {
+                $attribute = $this->productResource->getAttribute($attributeCode);
+                $deletedRows = $connection->delete(
+                    $attribute->getBackend()->getTable(),
+                    [
+                        $linkField . ' = ?' => $product->getData($linkField),
+                        'attribute_id = ?' => $attribute->getId(),
+                    ]
+                );
+                $this->assertGreaterThan(0, $deletedRows, $fixtureName . ': ' . $attributeCode);
+            }
+        }
+
+        $skus = [];
+        foreach (['complete', 'missing_status', 'missing_visibility', 'missing_both'] as $fixtureName) {
+            $skus[$fixtureName] = $this->fixtures->get($fixtureName)->getSku();
+        }
+        $expectedBySku = [];
+        foreach ($expectedValues as $fixtureName => $values) {
+            $expectedBySku[$skus[$fixtureName]] = $values;
+        }
+        ksort($expectedBySku);
+
+        try {
+            $this->storeManager->setCurrentStore($storeCode);
+            $this->criteriaBuilder->addFilter('sku', array_values($skus), 'in');
+            if ($filterByStatus) {
+                $this->criteriaBuilder->addFilter('status', Status::STATUS_ENABLED);
+            }
+            $result = $this->productRepository->getList($this->criteriaBuilder->create());
+            $actualBySku = [];
+            foreach ($result->getItems() as $product) {
+                $status = $product->getStatus();
+                $visibility = $product->getVisibility();
+                $actualBySku[$product->getSku()] = [
+                    $status === null ? null : (int) $status,
+                    $visibility === null ? null : (int) $visibility,
+                ];
+            }
+            ksort($actualBySku);
+
+            $this->assertSame($expectedBySku, $actualBySku);
+            $this->assertSame($expectedTotalCount, $result->getTotalCount());
+        } finally {
+            $this->storeManager->setCurrentStore($this->currentStore);
+        }
+    }
+
+    /**
+     * @return array
+     */
+    public static function getListWithMissingAttributeRowsDataProvider(): array
+    {
+        $globalValues = [
+            'complete' => [Status::STATUS_ENABLED, Visibility::VISIBILITY_BOTH],
+            'missing_status' => [Status::STATUS_ENABLED, Visibility::VISIBILITY_BOTH],
+            'missing_visibility' => [Status::STATUS_ENABLED, null],
+            'missing_both' => [Status::STATUS_ENABLED, null],
+        ];
+        $storeValues = $globalValues;
+        $storeValues['complete'][0] = Status::STATUS_DISABLED;
+
+        return [
+            'global scope without status filter' => ['admin', false, $globalValues, 4],
+            'global scope with enabled status filter' => [
+                'admin',
+                true,
+                [
+                    'complete' => $globalValues['complete'],
+                    'missing_visibility' => $globalValues['missing_visibility'],
+                ],
+                2,
+            ],
+            'store view without status filter' => ['default', false, $storeValues, 4],
+            'store view with enabled status filter' => [
+                'default',
+                true,
+                ['missing_visibility' => $storeValues['missing_visibility']],
+                1,
+            ],
         ];
     }
 
