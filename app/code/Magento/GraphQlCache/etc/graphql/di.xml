@@ -18,6 +18,10 @@
         <plugin name="core-app-area-design-exception-plugin"
                 type="Magento\GraphQlCache\Model\Plugin\App\PageCache\Identifier" sortOrder="1"/>
     </type>
+    <type name="Magento\PageCache\Model\App\Request\Http\IdentifierForSave">
+        <plugin name="graphql-separate-customers"
+                type="Magento\GraphQlCache\Model\Plugin\App\PageCache\SeparateCustomers" sortOrder="100"/>
+    </type>
     <type name="Magento\Framework\Controller\ResultInterface">
         <plugin name="graphql-result-plugin" type="Magento\GraphQlCache\Controller\Plugin\GraphQl"/>
         <plugin name="result-builtin-cache" type="Magento\PageCache\Model\Controller\Result\BuiltinPlugin"/>
