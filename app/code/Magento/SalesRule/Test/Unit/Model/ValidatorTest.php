@@ -878,8 +878,33 @@ class ValidatorTest extends TestCase
         return [
             'empty' => [[]],
             'one item' => [[0]],
-            'one item with sparse key' => [[17]],
-            'one item with string key' => [['item']],
+        ];
+    }
+
+    #[DataProvider('singleItemKeyDataProvider')]
+    public function testSortItemsByPriorityKeyOfSingleItem(
+        int|string $key,
+        bool $matches,
+        int|string $expectedKey
+    ): void {
+        $actions = $this->createPartialMock(Combine::class, ['validate']);
+        $actions->expects($this->once())->method('validate')->with($this->item)->willReturn($matches);
+        $rule = $this->createPartialMock(Rule::class, ['getActions']);
+        $rule->method('getActions')->willReturn($actions);
+        $this->ruleCollection->method('getIterator')->willReturn(new \ArrayIterator([$rule]));
+        $validator = $this->createPartialMock(Validator::class, ['getRules']);
+        $validator->method('getRules')->willReturn($this->ruleCollection);
+
+        self::assertSame([$expectedKey => $this->item], $validator->sortItemsByPriority([$key => $this->item]));
+    }
+
+    public static function singleItemKeyDataProvider(): array
+    {
+        return [
+            'sparse key, match' => [17, true, 0],
+            'sparse key, no match' => [17, false, 17],
+            'string key, match' => ['item', true, 0],
+            'string key, no match' => ['item', false, 'item'],
         ];
     }
 

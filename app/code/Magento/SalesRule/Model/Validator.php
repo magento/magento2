@@ -759,7 +759,8 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
      */
     public function sortItemsByPriority($items, ?Address $address = null)
     {
-        if (count($items) < 2) {
+        // A matching item is returned under key 0, so only that key makes the rules irrelevant for one item.
+        if (in_array(array_keys($items), [[], [0]], true)) {
             return $items;
         }
         $itemsSorted = [];

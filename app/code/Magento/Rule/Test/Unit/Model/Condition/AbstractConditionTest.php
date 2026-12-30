@@ -357,6 +357,26 @@ class AbstractConditionTest extends TestCase
     }
 
     #[DataProvider('membershipOperatorDataProvider')]
+    public function testMembershipFollowsChangedValues(string $operator, bool $expectedOnMiss): void
+    {
+        $this->_condition->method('getInputType')->willReturn('grid');
+        $this->_condition->setOperator($operator);
+        $lists = [
+            [['other', 'another'], false],
+            [['other', 'sku'], true],
+            [['other', 'another'], false],
+            [[null, 'sku'], true],
+            [['other'], false],
+        ];
+        foreach ($lists as [$values, $matches]) {
+            $this->_condition->setData('value_parsed', $values);
+            $expected = $matches ? !$expectedOnMiss : $expectedOnMiss;
+            self::assertSame($expected, $this->_condition->validateAttribute('sku'));
+            self::assertSame($expected, $this->_condition->validateAttribute('SKU'));
+        }
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
     public function testEmptyMembershipDoesNotEvaluateInvalidPattern(string $operator, bool $expected): void
     {
         $this->_condition->setOperator($operator);

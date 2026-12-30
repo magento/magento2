@@ -76,6 +76,21 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
     private ?bool $usesDefaultValueComparison = null;
 
     /**
+     * @var array|null
+     */
+    private ?array $preparedValues = null;
+
+    /**
+     * @var bool
+     */
+    private bool $hasOnlyScalarValues = false;
+
+    /**
+     * @var string|null
+     */
+    private ?string $joinedValues = null;
+
+    /**
      * @param Context $context
      * @param array $data
      */
@@ -907,10 +922,13 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
         if (!$this->usesDefaultValueComparison || (is_float($validatedValue) && !is_finite($validatedValue))) {
             return true;
         }
-        foreach ($values as $value) {
-            if (!is_scalar($value)) {
-                return true;
-            }
+        if ($this->preparedValues !== $values) {
+            $this->preparedValues = $values;
+            $this->hasOnlyScalarValues = array_filter($values, 'is_scalar') === $values;
+            $this->joinedValues = null;
+        }
+        if (!$this->hasOnlyScalarValues) {
+            return true;
         }
         if (is_numeric($validatedValue)) {
             return in_array($validatedValue, $values);
@@ -920,9 +938,11 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
         }
 
         // Multiline anchors need a trailing separator to see an empty final value.
+        $this->joinedValues ??= implode("\n", $values) . "\n";
+
         return preg_match(
             '~^' . preg_quote((string)$validatedValue, '~') . '$~ium',
-            implode("\n", $values) . "\n"
+            $this->joinedValues
         ) !== 0;
     }
 
