@@ -225,7 +225,7 @@ class FormTest extends TestCase
         $this->assertEquals('{"some-layout":"layout information"}', $this->object->getJsLayout());
     }
 
-    public function testGetRatingsReturnsPreparedCollection(): void
+    public function testGetRatingsReturnsSamePreparedCollectionOnRepeatedCalls(): void
     {
         $storeId = 10;
 
@@ -262,16 +262,21 @@ class FormTest extends TestCase
             ->willReturnSelf();
 
         $rating = $this->createMock(Rating::class);
-        $rating->method('getResourceCollection')->willReturn($ratingCollection);
+        $rating->expects($this->once())
+            ->method('getResourceCollection')
+            ->willReturnMap([[$ratingCollection]]);
 
         $ratingFactory = $this->createMock(RatingFactory::class);
-        $ratingFactory->method('create')->willReturn($rating);
+        $ratingFactory->expects($this->once())
+            ->method('create')
+            ->willReturnMap([[[], $rating]]);
 
         $formBlock = $this->getFormBlockWithInjectedDependencies($storeManager, $ratingFactory);
 
         $result = $formBlock->getRatings();
 
         $this->assertSame($ratingCollection, $result);
+        $this->assertSame($result, $formBlock->getRatings());
     }
 
     public function testGetRegisterUrl(): void
