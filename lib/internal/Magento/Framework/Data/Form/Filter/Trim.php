@@ -9,6 +9,8 @@
  */
 namespace Magento\Framework\Data\Form\Filter;
 
+use Stringable;
+
 class Trim implements \Magento\Framework\Data\Form\Filter\FilterInterface
 {
     /**
@@ -19,7 +21,7 @@ class Trim implements \Magento\Framework\Data\Form\Filter\FilterInterface
      */
     public function inputFilter($value)
     {
-        return $value !== null && !is_array($value) ? trim($value, ' ') : '';
+        return is_scalar($value) || $value instanceof Stringable ? trim((string)$value, ' ') : '';
     }
 
     /**

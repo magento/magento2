@@ -10,6 +10,8 @@ namespace Magento\Framework\Data\Test\Unit\Form\Filter;
 use Magento\Framework\Data\Form\Filter\Trim;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use Stringable;
 
 class TrimTest extends TestCase
 {
@@ -31,6 +33,26 @@ class TrimTest extends TestCase
         self::assertSame('1.5', $filter->inputFilter(1.5));
         self::assertSame('1', $filter->inputFilter(true));
         self::assertSame('', $filter->inputFilter(false));
+    }
+
+    /**
+     * @return void
+     */
+    public function testInputFilterWithObjectValue(): void
+    {
+        $filter = new Trim();
+
+        self::assertSame('', $filter->inputFilter(new stdClass()));
+        $stringable = new class implements Stringable {
+            /**
+             * @return string
+             */
+            public function __toString(): string
+            {
+                return ' a ';
+            }
+        };
+        self::assertSame('a', $filter->inputFilter($stringable));
     }
 
     /**

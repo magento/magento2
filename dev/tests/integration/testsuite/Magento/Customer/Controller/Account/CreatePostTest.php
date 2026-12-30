@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace Magento\Customer\Controller\Account;
 
+use DOMDocument;
+use DOMXPath;
+use Magento\Customer\Api\AddressRepositoryInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Customer\Model\CustomerRegistry;
@@ -17,6 +20,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Message\MessageInterface;
 use Magento\Framework\Stdlib\CookieManagerInterface;
 use Magento\Framework\UrlInterface;
+use Magento\Framework\View\LayoutInterface;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Item as OrderItem;
 use Magento\Store\Model\StoreManagerInterface;
@@ -319,6 +323,163 @@ class CreatePostTest extends AbstractController
             MessageInterface::TYPE_SUCCESS
         );
         $this->assertEmpty($this->customerRepository->get($email)->getConfirmation());
+    }
+
+    /**
+     * @magentoDbIsolation enabled
+     * @magentoAppIsolation enabled
+     * @magentoAppArea frontend
+     * @magentoCache layout disabled
+     * @magentoConfigFixture current_store customer/address/company_show opt
+     * @magentoConfigFixture current_store customer/address/telephone_show req
+     * @magentoConfigFixture current_store general/country/default DE
+     *
+     * @param string $field
+     * @param string $label
+     * @return void
+     */
+    #[DataProvider('arrayRegistrationFieldDataProvider')]
+    public function testArrayRegistrationFieldWithAddress(string $field, string $label): void
+    {
+        $email = 'array-registration@example.com';
+        $data = $this->getRegistrationPostData($email);
+        $data[$field] = ['invalid'];
+        $this->getRequest()->setMethod(HttpRequest::METHOD_POST)->setPostValue($data);
+        $this->dispatch('customer/account/createPost');
+
+        $this->assertRedirect($this->stringEndsWith('customer/account/create/'));
+        $this->assertSessionMessages(
+            $this->containsEqual((string)__('&quot;%1&quot; is a required value.', $label)),
+            MessageInterface::TYPE_ERROR
+        );
+
+        $this->getRequest()->_resetState();
+        $this->getRequest()->setPathInfo('/customer/account/create');
+        $this->getResponse()->_resetState();
+        $this->_objectManager->get(LayoutInterface::class)->getUpdate()->addUpdate(
+            '<body><referenceBlock name="customer_form_register">'
+            . '<arguments><argument name="show_address_fields" xsi:type="boolean">true</argument></arguments>'
+            . '</referenceBlock></body>'
+        );
+        $this->dispatch('customer/account/create');
+
+        self::assertSame(200, $this->getResponse()->getHttpResponseCode());
+        $document = new DOMDocument();
+        self::assertTrue($document->loadHTML($this->getResponse()->getBody(), LIBXML_NOERROR | LIBXML_NOWARNING));
+        $xpath = new DOMXPath($document);
+        $form = '//form[@id="form-validate"]';
+        self::assertCount(1, $xpath->query($form));
+        $address = $form . '//fieldset[@class="fieldset address"]';
+        self::assertCount(1, $xpath->query($address));
+        $expectedValues = [
+            'firstname' => 'Jane',
+            'lastname' => 'Smith',
+            'email' => $email,
+            'company' => $data['company'],
+            'telephone' => $data['telephone'],
+            'street[0]' => $data['street'][0],
+            'city' => 'Austin',
+            'postcode' => $data['postcode'],
+            'create_address' => '1',
+            'default_billing' => '1',
+            'default_shipping' => '1',
+        ];
+        $expectedValues[$field] = '';
+        foreach ($expectedValues as $name => $value) {
+            $inputs = $xpath->query($form . '//input[@name="' . $name . '"]');
+            self::assertCount(1, $inputs, $name);
+            self::assertTrue($inputs->item(0)->hasAttribute('value'), $name);
+            self::assertSame($value, $inputs->item(0)->getAttribute('value'), $name);
+        }
+        self::assertCount(
+            1,
+            $xpath->query($address . '//select[@name="country_id"]/option[@value="US" and @selected]')
+        );
+        self::assertCount(1, $xpath->query($address . '//select[@name="region_id"]'));
+        $regionConfig = null;
+        foreach ($xpath->query('//script[@type="text/x-magento-init"]') as $script) {
+            $config = json_decode($script->textContent, true, 512, JSON_THROW_ON_ERROR);
+            if (isset($config['#country']['directoryRegionUpdater'])) {
+                $regionConfig = $config['#country']['directoryRegionUpdater'];
+            }
+        }
+        self::assertNotNull($regionConfig);
+        self::assertSame('#region_id', $regionConfig['regionListId']);
+        self::assertSame((int)$data['region_id'], $regionConfig['defaultRegion']);
+        $this->assertCustomerNotExists($email);
+    }
+
+    /**
+     * @magentoDbIsolation enabled
+     * @magentoAppIsolation enabled
+     * @magentoConfigFixture current_website customer/create_account/confirm 0
+     * @magentoConfigFixture current_store customer/address/company_show opt
+     *
+     * @return void
+     */
+    public function testRegistrationWithArrayCompany(): void
+    {
+        $email = 'array-company@example.com';
+        $data = $this->getRegistrationPostData($email);
+        $data['company'] = ['invalid'];
+        $this->getRequest()->setMethod(HttpRequest::METHOD_POST)->setPostValue($data);
+        $this->dispatch('customer/account/createPost');
+
+        $this->assertRedirect($this->stringEndsWith('customer/account/'));
+        $this->assertSessionMessages(
+            $this->containsEqual(
+                (string)__('Thank you for registering with %1.', $this->storeManager->getStore()->getFrontendName())
+            ),
+            MessageInterface::TYPE_SUCCESS
+        );
+        $customer = $this->customerRepository->get($email);
+        self::assertNotEmpty($customer->getId());
+        self::assertNotEmpty($customer->getDefaultBilling());
+        $address = $this->_objectManager->get(AddressRepositoryInterface::class)
+            ->getById($customer->getDefaultBilling());
+        self::assertEmpty($address->getCompany());
+        self::assertSame($data['street'][0], $address->getStreet()[0]);
+        self::assertSame($data['city'], $address->getCity());
+        self::assertSame(57, (int)$address->getRegionId());
+        self::assertSame($data['postcode'], $address->getPostcode());
+        self::assertSame($data['country_id'], $address->getCountryId());
+        self::assertSame($data['telephone'], $address->getTelephone());
+    }
+
+    /**
+     * @param string $email
+     * @return array
+     */
+    private function getRegistrationPostData(string $email): array
+    {
+        return [
+            'firstname' => 'Jane',
+            'lastname' => 'Smith',
+            'email' => $email,
+            'password' => '_Password1',
+            'password_confirmation' => '_Password1',
+            'company' => 'Example Company',
+            'telephone' => '5123334444',
+            'street' => ['1234 fake street'],
+            'city' => 'Austin',
+            'region_id' => '57',
+            'postcode' => '78701',
+            'country_id' => 'US',
+            'create_address' => '1',
+            'default_billing' => '1',
+            'default_shipping' => '1',
+        ];
+    }
+
+    /**
+     * @return array
+     */
+    public static function arrayRegistrationFieldDataProvider(): array
+    {
+        return [
+            'array first name' => ['firstname', 'First Name'],
+            'array city' => ['city', 'City'],
+        ];
     }
 
     /**

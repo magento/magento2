@@ -11,6 +11,7 @@ use Magento\Customer\Api\CustomerRepositoryInterface as CustomerRepository;
 use Magento\Framework\App\Action\HttpPostActionInterface as HttpPostActionInterface;
 use Magento\Customer\Model\Account\Redirect as AccountRedirect;
 use Magento\Customer\Api\Data\AddressInterface;
+use Magento\Customer\Api\Data\AttributeMetadataInterface;
 use Magento\Framework\Api\DataObjectHelper;
 use Magento\Framework\App\Action\Context;
 use Magento\Customer\Model\Session;
@@ -299,6 +300,7 @@ class CreatePost extends AbstractAccount implements CsrfAwareActionInterface, Ht
             if ($value === null) {
                 continue;
             }
+            $value = $this->normalizeAddressValue($value, $attribute);
             switch ($attributeCode) {
                 case 'region_id':
                     $regionDataObject->setRegionId($value);
@@ -327,6 +329,21 @@ class CreatePost extends AbstractAccount implements CsrfAwareActionInterface, Ht
             $this->getRequest()->getParam('default_shipping', false)
         );
         return $addressDataObject;
+    }
+
+    /**
+     * Discard an array submitted for a single-value address attribute
+     *
+     * @param mixed $value
+     * @param AttributeMetadataInterface $attribute
+     * @return mixed
+     */
+    private function normalizeAddressValue($value, AttributeMetadataInterface $attribute)
+    {
+        return is_array($value)
+            && in_array($attribute->getFrontendInput(), ['text', 'textarea', 'select', 'date', 'hidden'], true)
+            ? ''
+            : $value;
     }
 
     /**
