@@ -48,6 +48,23 @@ class RendererSvgLinkTest extends TestCase
         );
     }
 
+    public function testSvgFontIsPreloadedNextToSvgIcon(): void
+    {
+        $html = $this->renderHeadAssets(
+            '<head><font src="Magento_Theme::fonts/display.svg"/>'
+            . '<link src="Magento_Theme::images/favicon.svg" rel="icon" type="image/svg+xml"/></head>'
+        );
+
+        $this->assertMatchesRegularExpression(
+            '#<link rel="preload" as="font" crossorigin="anonymous" href="[^"]+/Magento_Theme/fonts/display\.svg" />#',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '#<link rel="icon" type="image/svg\+xml" href="[^"]+/Magento_Theme/images/favicon\.svg" />#',
+            $html
+        );
+    }
+
     /**
      * Read a layout XML head, apply it to the page config and render the head assets
      *

@@ -129,7 +129,12 @@ class Head implements Layout\GeneratorInterface
                     $name
                 );
             } else {
-                $this->pageConfig->addPageAsset($name, $this->getAssetProperties($data));
+                $properties = $this->getAssetProperties($data);
+                if (($data['content_type'] ?? null) === 'font') {
+                    // The content type of the asset comes from its extension, which an SVG font shares with images
+                    $properties['attributes'] += ['rel' => 'preload', 'as' => 'font', 'crossorigin' => 'anonymous'];
+                }
+                $this->pageConfig->addPageAsset($name, $properties);
             }
         }
         return $this;
