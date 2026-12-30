@@ -45,6 +45,7 @@
         <xs:attribute name="charset" type="xs:string" />
         <xs:attribute name="http-equiv" type="xs:string"/>
         <xs:attribute name="name" type="xs:string"/>
+        <xs:attribute name="property" type="xs:string"/>
         <xs:attribute name="scheme" type="xs:string"/>
     </xs:complexType>
 
