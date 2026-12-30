@@ -19,7 +19,7 @@ class Trim implements \Magento\Framework\Data\Form\Filter\FilterInterface
      */
     public function inputFilter($value)
     {
-        return $value !== null ? trim($value, ' ') : '';
+        return $value !== null && !is_array($value) ? trim($value, ' ') : '';
     }
 
     /**

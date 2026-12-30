@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Customer\Test\Unit\Block\Form;
 
 use Magento\Customer\Block\Form\Register;
+use Magento\Customer\Helper\Address;
 use Magento\Customer\Model\AccountManagement;
 use Magento\Customer\Model\Metadata\Form;
 use Magento\Customer\Model\Session;
@@ -95,7 +96,8 @@ class RegisterTest extends TestCase
             $this->_customerSession,
             $this->_customerUrl,
             [],
-            $this->newsletterConfig
+            $this->newsletterConfig,
+            $this->createMock(Address::class)
         );
     }
 
@@ -155,6 +157,51 @@ class RegisterTest extends TestCase
     {
         $this->_block->setData('back_url', self::LOGIN_URL);
         $this->assertEquals(self::LOGIN_URL, $this->_block->getBackUrl());
+    }
+
+    /**
+     * @return void
+     */
+    public function testGetFormDataOmitsSingleValueArrays(): void
+    {
+        $formData = [
+            'prefix' => ['x'],
+            'firstname' => ['x'],
+            'middlename' => ['x'],
+            'lastname' => 'Example',
+            'suffix' => ['x'],
+            'dob' => ['x'],
+            'taxvat' => ['x'],
+            'gender' => ['x'],
+            'email' => 'customer@example.com',
+            'company' => ['x'],
+            'telephone' => ['x'],
+            'fax' => ['x'],
+            'vat_id' => ['x'],
+            'country_id' => ['x'],
+            'region_id' => ['x'],
+            'city' => ['x'],
+            'postcode' => ['x'],
+            'street' => ['First line', 'Second line'],
+            'region' => ['region_id' => 12, 'region' => 'California'],
+            'custom_attribute' => ['selected'],
+        ];
+        $this->_customerSession->expects($this->once())
+            ->method('getCustomerFormData')
+            ->with(true)
+            ->willReturn($formData);
+
+        $data = $this->_block->getFormData();
+
+        self::assertSame([
+            'lastname' => 'Example',
+            'email' => 'customer@example.com',
+            'street' => ['First line', 'Second line'],
+            'region' => ['region_id' => 12, 'region' => 'California'],
+            'custom_attribute' => ['selected'],
+            'customer_data' => 1,
+        ], $data->getData());
+        self::assertSame($data, $this->_block->getFormData());
     }
 
     /**
