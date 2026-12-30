@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Framework\Webapi\Test\Unit;
 
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Framework\Webapi\Exception;
 use Magento\Framework\Webapi\Request;
 use Magento\Webapi\Model\Soap\Server;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +46,16 @@ class RequestTest extends TestCase
         $this->assertEquals($expectedResult, $this->request->getRequestedServices());
     }
 
+    public function testGetRequestedServicesRejectsArray(): void
+    {
+        $this->request->setParams([Request::REQUEST_PARAM_SERVICES => ['x']]);
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Incorrect format of request URI or Requested services are missing.');
+
+        $this->request->getRequestedServices();
+    }
+
     /**
      * @return array
      */
@@ -54,6 +65,7 @@ class RequestTest extends TestCase
         $testModuleB = 'testModule1AllSoapAndRestV2';
         $testModuleC = 'testModule2AllSoapNoRestV1';
         return [
+            ['all', 'all'],
             ["{$testModuleA},{$testModuleB}", [$testModuleA, $testModuleB]],
             ["{$testModuleA},{$testModuleC}", [$testModuleA, $testModuleC]],
             ["{$testModuleA}", [$testModuleA]]
