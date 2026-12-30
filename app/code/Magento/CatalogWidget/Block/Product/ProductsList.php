@@ -258,18 +258,25 @@ class ProductsList extends AbstractProduct implements BlockInterface, IdentityIn
      * breaks block rendering. Substituting invalid bytes is safe here because the
      * result is used only as part of a cache key.
      *
-     * @param string|array $value
-     * @return string|array
+     * @param mixed $value
+     * @return mixed
      */
-    private function scrubInvalidUtf8(string|array $value): string|array
+    private function scrubInvalidUtf8(mixed $value): mixed
     {
         if (is_string($value)) {
             return mb_scrub($value, 'UTF-8');
         }
         if (is_array($value)) {
+            $params = [];
             foreach ($value as $key => $item) {
-                $value[$key] = $this->scrubInvalidUtf8($item);
+                $key = is_string($key) ? mb_scrub($key, 'UTF-8') : $key;
+                // Preserve every value when different parameter names scrub to the same key.
+                while (array_key_exists($key, $params)) {
+                    $key .= "\0";
+                }
+                $params[$key] = $this->scrubInvalidUtf8($item);
             }
+            return $params;
         }
         return $value;
     }
