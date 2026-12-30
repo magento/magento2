@@ -110,9 +110,10 @@ class SystemTest extends \PHPUnit\Framework\TestCase
         $initialConfig['metadata'] = array_filter($initialConfig['metadata']);
         $cache->save($serializer->serialize($initialConfig), Initial::CACHE_ID);
         if ($isLoaded) {
+            // Another module may have loaded Initial with the current data, so give the loaded object the old data
+            $metadata = new \ReflectionProperty(Initial::class, '_metadata');
+            $metadata->setValue($objectManager->get(Initial::class), $initialConfig['metadata']);
             $objectManager->get('systemConfigPostProcessorComposite');
-            $metadata = $objectManager->get(Initial::class)->getMetadata();
-            $this->assertSame($staleMetadata, $metadata[$path] ?? null);
         }
         $value = 'secret123';
         $objectManager->get(WriterInterface::class)->save(
