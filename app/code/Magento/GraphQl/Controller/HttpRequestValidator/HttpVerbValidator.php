@@ -48,7 +48,7 @@ class HttpVerbValidator implements HttpRequestValidatorInterface
         /** @var Http $request */
         if (false === $request->isPost()) {
             $query = $request->getParam('query', '');
-            if (!empty($query)) {
+            if (is_string($query) && !empty($query)) {
                 $operationType = '';
                 $parsedQuery = $this->queryParser->parse($query);
                 Visitor::visit(
