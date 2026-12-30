@@ -21,6 +21,7 @@
         "magento/module-customer": "*"
     },
     "suggest": {
+        "magento/module-catalog-widget": "*",
         "magento/module-graph-ql-cache": "*",
         "magento/module-store-graph-ql": "*"
     },
