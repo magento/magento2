@@ -411,7 +411,7 @@ class LinkTest extends TestCase
                     } elseif ($arg1 === 'Content-Length' && $arg2 === $fileSize) {
                         return $this->response;
                     } elseif ($arg1 === 'Content-Disposition' &&
-                        $arg2 === $disposition . '; filename=' . $fileName) {
+                        $arg2 === $disposition . '; filename="' . $fileName . '"') {
                         return $this->response;
                     }
                 }
@@ -547,7 +547,7 @@ class LinkTest extends TestCase
 
         $this->response->expects($this->any())
             ->method('setHeader')
-            ->with('Content-Disposition', $disposition . '; filename=' . $fileName)
+            ->with('Content-Disposition', $disposition . '; filename="' . $fileName . '"')
             ->willReturnSelf();
 
         $this->assertEquals($this->response, $this->link->execute());

@@ -206,6 +206,13 @@ class DownloadTest extends TestCase
         $this->assertEquals($fileName, $this->_helper->getFilename());
     }
 
+    public function testGetFileNameUrlWithQuotedContentDisposition()
+    {
+        $disposition = 'inline; filename="some_other.file";filename*=UTF-8\'\'evil.html';
+        $this->_setupUrlMocks(self::FILE_SIZE, self::URL, ['disposition' => $disposition]);
+        $this->assertEquals('some_other.file', $this->_helper->getFilename());
+    }
+
     /**
      * @param bool $doesExist
      * @param int $size

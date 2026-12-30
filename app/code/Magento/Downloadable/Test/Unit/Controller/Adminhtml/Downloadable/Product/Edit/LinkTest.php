@@ -178,7 +178,7 @@ class LinkTest extends TestCase
                         }
                         break;
                     case 5:
-                        if ($arg1 == 'Content-Disposition' && $arg2 == 'attachment; filename=' . $fileName &&
+                        if ($arg1 == 'Content-Disposition' && $arg2 == 'attachment; filename="' . $fileName . '"' &&
                             $arg3 === null) {
                             return $this->response;
                         }

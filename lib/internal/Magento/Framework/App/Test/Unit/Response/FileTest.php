@@ -347,6 +347,35 @@ class FileTest extends TestCase
         $this->getModel($options)->sendResponse();
     }
 
+    public function testSendResponseWithQuoteInFileName(): void
+    {
+        $fileName = 'photo";filename*=UTF-8\'\'invoice.pdf.hta;x=".jpg';
+        $options = [
+            'fileName' => $fileName,
+        ];
+        $contentDisposition = null;
+        $this->responseMock->expects($this->exactly(6))
+            ->method('setHeader')
+            ->willReturnCallback(
+                function ($arg1, $arg2, $arg3) use (&$contentDisposition) {
+                    if ($arg1 === 'Content-Disposition') {
+                        $contentDisposition = $arg2;
+                    }
+
+                    return $this->responseMock;
+                }
+            );
+        $this->responseMock->expects($this->once())
+            ->method('getContent')
+            ->willReturn('Bienvenue à Paris');
+        $this->getModel($options)->sendResponse();
+
+        $this->assertSame(
+            'attachment; filename="photo\\";filename*=UTF-8\'\'invoice.pdf.hta;x=\\".jpg"',
+            $contentDisposition
+        );
+    }
+
     public function testSetHeader(): void
     {
         $options = [

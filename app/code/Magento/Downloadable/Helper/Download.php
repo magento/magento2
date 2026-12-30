@@ -221,7 +221,7 @@ class Download extends \Magento\Framework\App\Helper\AbstractHelper
             if (isset($stat['disposition'])) {
                 $contentDisposition = explode('; ', $stat['disposition']);
                 if (!empty($contentDisposition[1]) && preg_match(
-                    '/filename=([^ ]+)/',
+                    '/filename="?([^";]+)"?/',
                     $contentDisposition[1],
                     $matches
                 )
