@@ -166,6 +166,117 @@ class PostTest extends TestCase
         ];
     }
 
+    #[DataProvider('arrayParameterProvider')]
+    public function testExecuteRejectsArrayParameter(string $field, array $value, string $message): void
+    {
+        $post = [
+            'name' => 'Name',
+            'comment' => 'Comment',
+            'email' => 'valid@mail.com',
+            'hideit' => '',
+            'telephone' => ['invalid'],
+            'custom' => ['option' => ['x']]
+        ];
+        $post[$field] = $value;
+        $expectedPost = $post;
+        unset($expectedPost['telephone']);
+        if ($field !== 'hideit') {
+            unset($expectedPost[$field]);
+        }
+        $this->stubRequestPostData($post);
+
+        $this->mailMock->expects($this->never())->method('send');
+        $this->messageManagerMock->expects($this->once())->method('addErrorMessage')->with(
+            $this->callback(static fn ($actual): bool => (string)$actual === $message)
+        );
+        $this->messageManagerMock->expects($this->never())->method('addSuccessMessage');
+        $this->dataPersistorMock->expects($this->once())->method('set')->with('contact_us', $expectedPost);
+        $this->dataPersistorMock->expects($this->never())->method('clear');
+        $this->redirectResultMock->expects($this->once())->method('setPath')->with('contact/index');
+
+        $this->assertSame($this->redirectResultMock, $this->controller->execute());
+    }
+
+    public static function arrayParameterProvider(): array
+    {
+        $nameMessage = 'Enter the Name and try again.';
+        $commentMessage = 'Enter the comment and try again.';
+        $emailMessage = 'The email address is invalid. Verify the email address and try again.';
+        $hideitMessage = 'An error occurred while processing your form. Please try again later.';
+
+        return [
+            'name' => ['name', ['x'], $nameMessage],
+            'empty name' => ['name', [], $nameMessage],
+            'comment' => ['comment', ['x'], $commentMessage],
+            'empty comment' => ['comment', [], $commentMessage],
+            'email' => ['email', ['x'], $emailMessage],
+            'empty email' => ['email', [], $emailMessage],
+            'hideit' => ['hideit', ['x'], $hideitMessage],
+            'empty hideit' => ['hideit', [], $hideitMessage]
+        ];
+    }
+
+    #[DataProvider('arrayTelephoneProvider')]
+    public function testExecuteDropsArrayTelephone(array $telephone): void
+    {
+        $post = [
+            'name' => 'Name',
+            'comment' => 'Comment',
+            'email' => 'valid@mail.com',
+            'hideit' => '',
+            'telephone' => $telephone,
+            'custom' => ['option' => ['x']]
+        ];
+        $expectedPost = $post;
+        unset($expectedPost['telephone']);
+        $this->stubRequestPostData($post);
+
+        $this->mailMock->expects($this->once())->method('send')->with(
+            $post['email'],
+            $this->callback(static function (array $variables) use ($expectedPost): bool {
+                return $variables['data']->getData() === $expectedPost;
+            })
+        );
+        $this->messageManagerMock->expects($this->never())->method('addErrorMessage');
+        $this->messageManagerMock->expects($this->once())->method('addSuccessMessage');
+        $this->dataPersistorMock->expects($this->once())->method('clear')->with('contact_us');
+        $this->redirectResultMock->expects($this->once())->method('setPath')->with('contact/index');
+
+        $this->assertSame($this->redirectResultMock, $this->controller->execute());
+    }
+
+    public function testExecutePersistsFilteredParamsAfterMailFailure(): void
+    {
+        $post = [
+            'name' => 'Name',
+            'comment' => 'Comment',
+            'email' => 'valid@mail.com',
+            'hideit' => '',
+            'telephone' => ['x'],
+            'custom' => ['option' => ['x']]
+        ];
+        $expectedPost = $post;
+        unset($expectedPost['telephone']);
+        $this->stubRequestPostData($post);
+        $this->mailMock->expects($this->once())->method('send')->willThrowException(new \Exception());
+        $this->messageManagerMock->expects($this->once())->method('addErrorMessage');
+        $this->messageManagerMock->expects($this->never())->method('addSuccessMessage');
+        $this->dataPersistorMock->expects($this->once())->method('set')->with('contact_us', $expectedPost);
+        $this->dataPersistorMock->expects($this->never())->method('clear');
+        $this->redirectResultMock->expects($this->once())->method('setPath')->with('contact/index');
+
+        $this->assertSame($this->redirectResultMock, $this->controller->execute());
+    }
+
+    public static function arrayTelephoneProvider(): array
+    {
+        return [
+            'non-empty' => [['x']],
+            'empty' => [[]],
+            'nested' => [[['x']]]
+        ];
+    }
+
     /**
      * Test ExecuteValidPost
      */
@@ -175,7 +286,8 @@ class PostTest extends TestCase
             'name' => 'Name',
             'comment' => 'Comment',
             'email' => 'valid@mail.com',
-            'hideit' => ''
+            'hideit' => '',
+            'telephone' => ' +1 234 567 '
         ];
 
         $this->dataPersistorMock->expects($this->once())
@@ -184,7 +296,17 @@ class PostTest extends TestCase
 
         $this->stubRequestPostData($postStub);
 
-        $this->controller->execute();
+        $this->mailMock->expects($this->once())->method('send')->with(
+            $postStub['email'],
+            $this->callback(static function (array $variables) use ($postStub): bool {
+                return $variables['data']->getData() === $postStub;
+            })
+        );
+        $this->messageManagerMock->expects($this->never())->method('addErrorMessage');
+        $this->messageManagerMock->expects($this->once())->method('addSuccessMessage');
+        $this->redirectResultMock->expects($this->once())->method('setPath')->with('contact/index');
+
+        $this->assertSame($this->redirectResultMock, $this->controller->execute());
     }
 
     /**
