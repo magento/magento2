@@ -173,7 +173,8 @@ class ProductsListTest extends TestCase
         $this->productsList->setData('title', 'test_title');
         $this->request->expects($this->once())->method('getParam')->with('page_number')->willReturn(1);
 
-        $this->request->expects($this->once())->method('getParams')->willReturn('request_params');
+        $params = ['query' => 'café', 'nested' => ['a', 'b'], 'sparse' => [2 => 'two', 5 => 'five']];
+        $this->request->expects($this->once())->method('getParams')->willReturn($params);
         $currency = $this->createMock(Currency::class);
         $currency->expects($this->once())->method('getCode')->willReturn('USD');
         $this->priceCurrency->expects($this->once())->method('getCurrency')->willReturn($currency);
@@ -195,18 +196,19 @@ class ProductsListTest extends TestCase
             5,
             10,
             'some_serialized_conditions',
-            json_encode('request_params'),
+            json_encode($params),
             'test_template',
             'test_title'
         ];
-        $this->assertEquals($cacheKey, $this->productsList->getCacheKeyInfo());
+        $this->assertSame($cacheKey, $this->productsList->getCacheKeyInfo());
     }
 
     /**
      * Malformed UTF-8 bytes in request params (e.g. truncated fbclid/gclid tracking
      * parameters) must not break cache key generation. See magento/magento2#40824.
      */
-    public function testGetCacheKeyInfoWithMalformedUtf8RequestParams()
+    #[DataProvider('requestParamsDataProvider')]
+    public function testGetCacheKeyInfoWithMalformedUtf8RequestParams(array $params, array $expected): void
     {
         $store = $this->createPartialMock(Store::class, ['getId']);
         $store->expects($this->once())->method('getId')->willReturn(1);
@@ -218,13 +220,10 @@ class ProductsListTest extends TestCase
 
         $this->httpContext->expects($this->exactly(2))
             ->method('getValue')
-            ->willReturnCallback(function ($arg) {
-                if ($arg == \Magento\Customer\Model\Context::CONTEXT_GROUP) {
-                    return 'context_group';
-                } elseif ($arg == 'tax_rates') {
-                    return [10];
-                }
-            });
+            ->willReturnMap([
+                [\Magento\Customer\Model\Context::CONTEXT_GROUP, 'context_group'],
+                ['tax_rates', [10]],
+            ]);
 
         $this->productsList->setData('conditions', 'some_serialized_conditions');
         $this->productsList->setData('page_var_name', 'page_number');
@@ -232,40 +231,57 @@ class ProductsListTest extends TestCase
         $this->productsList->setData('title', 'test_title');
         $this->request->expects($this->once())->method('getParam')->with('page_number')->willReturn(1);
 
-        // Overlong UTF-8 slash + dangling percent — typical truncated fbclid traffic.
-        $malformed = [
-            'fbclid' => "foo\xC0\xAF",
-            'utm_source' => "bar\xE0",
-            'nested' => ['dclid' => "\xEDclid"],
-        ];
-        $this->request->expects($this->once())->method('getParams')->willReturn($malformed);
+        $this->request->expects($this->once())->method('getParams')->willReturn($params);
 
         $currency = $this->createMock(Currency::class);
         $currency->expects($this->once())->method('getCode')->willReturn('USD');
         $this->priceCurrency->expects($this->once())->method('getCurrency')->willReturn($currency);
 
-        $this->serializer->expects($this->any())
-            ->method('serialize')
-            ->willReturnCallback(function ($value) {
-                $encoded = json_encode($value);
-                if ($encoded === false) {
-                    throw new \InvalidArgumentException(
-                        'Unable to serialize value. Error: ' . json_last_error_msg()
-                    );
-                }
-                return $encoded;
-            });
+        $serializer = new Json();
+        $this->serializer->method('serialize')->willReturnCallback([$serializer, 'serialize']);
 
         $info = $this->productsList->getCacheKeyInfo();
 
-        // Locate the serialized-params element without relying on a hardcoded index.
-        // getCacheKeyInfo() ends with [..., serializedParams, template, title], so the
-        // params entry is always third from the end regardless of future additions.
-        $serializedParams = $info[count($info) - 3];
-        $this->assertIsString($serializedParams);
-        $this->assertStringContainsString('fbclid', $serializedParams);
-        $this->assertStringContainsString('utm_source', $serializedParams);
-        $this->assertStringContainsString('dclid', $serializedParams);
+        $this->assertSame($serializer->serialize($expected), $info[count($info) - 3]);
+    }
+
+    public static function requestParamsDataProvider(): array
+    {
+        $replacement = mb_scrub("\xFF", 'UTF-8');
+
+        return [
+            'malformed values' => [
+                ['fbclid' => "foo\xC0\xAF", 'utm_source' => "bar\xE0", 'nested' => ['dclid' => "\xEDclid"]],
+                [
+                    'fbclid' => mb_scrub("foo\xC0\xAF", 'UTF-8'),
+                    'utm_source' => mb_scrub("bar\xE0", 'UTF-8'),
+                    'nested' => ['dclid' => mb_scrub("\xEDclid", 'UTF-8')],
+                ],
+            ],
+            'null value' => [['param' => null], ['param' => null]],
+            'integer' => [['count' => 42], ['count' => 42]],
+            'nested scalar values' => [
+                ['nested' => [null, 42, true, false, 1.5, ['value' => null]]],
+                ['nested' => [null, 42, true, false, 1.5, ['value' => null]]],
+            ],
+            'malformed name' => [["\xFF" => '1'], [$replacement => '1']],
+            'nested malformed name' => [
+                ['nested' => ["\xFF" => '1']],
+                ['nested' => [$replacement => '1']],
+            ],
+            'colliding malformed names' => [
+                ["\xFF" => 'first', "\xFE" => 'second'],
+                [$replacement => 'first', $replacement . "\0" => 'second'],
+            ],
+            'collision with valid names and suffixes' => [
+                [$replacement => 'valid', $replacement . "\0" => 'suffix', "\xFF" => 'invalid'],
+                [$replacement => 'valid', $replacement . "\0" => 'suffix', $replacement . "\0\0" => 'invalid'],
+            ],
+            'nested colliding names' => [
+                ['nested' => ["\xFF" => 'first', "\xFE" => 'second']],
+                ['nested' => [$replacement => 'first', $replacement . "\0" => 'second']],
+            ],
+        ];
     }
 
     public function testGetProductPriceHtml()
