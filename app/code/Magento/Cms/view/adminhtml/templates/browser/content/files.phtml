@@ -26,7 +26,8 @@ $_width  = $block->getImagesWidth();
     >
         <p class="nm">
         <?php if ($block->getFileThumbUrl($file)): ?>
-            <img src="<?= $block->escapeHtmlAttr($src) ?>" alt="<?= $block->escapeHtmlAttr($filename) ?>"/>
+            <img loading="lazy" src="<?= $block->escapeHtmlAttr($src) ?>"
+                 alt="<?= $block->escapeHtmlAttr($filename) ?>"/>
         <?php endif; ?>
         </p>
         <?php if ($block->getFileWidth($file)): ?>
