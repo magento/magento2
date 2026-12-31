@@ -17,6 +17,7 @@
                 <url path="*/*/new"/>
                 <class>primary</class>
                 <label translate="true">Add New Page</label>
+                <aclResource>Magento_Cms::save</aclResource>
             </button>
         </buttons>
         <spinner>cms_page_columns</spinner>
@@ -74,7 +75,7 @@
                 </settings>
             </filterSelect>
         </filters>
-        <massaction name="listing_massaction">
+        <massaction name="listing_massaction" class="Magento\Cms\Ui\Component\Page\MassAction">
             <action name="delete">
                 <settings>
                     <confirm>
