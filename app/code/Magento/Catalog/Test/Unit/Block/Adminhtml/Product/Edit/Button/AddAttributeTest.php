@@ -31,7 +31,8 @@ class AddAttributeTest extends GenericTest
             ]
         ],
         'on_click' => '',
-        'sort_order' => 20
+        'sort_order' => 20,
+        'aclResource' => 'Magento_Catalog::attributes_attributes'
     ];
 
     public function testGetButtonData()

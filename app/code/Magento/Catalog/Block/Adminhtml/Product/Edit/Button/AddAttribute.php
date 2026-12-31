@@ -5,13 +5,12 @@
  */
 namespace Magento\Catalog\Block\Adminhtml\Product\Edit\Button;
 
-/**
- * Class AddAttribute
- */
+use Magento\Catalog\Controller\Adminhtml\Product\Attribute;
+
 class AddAttribute extends Generic
 {
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      */
     public function getButtonData()
     {
@@ -35,7 +34,8 @@ class AddAttribute extends Generic
                 ]
             ],
             'on_click' => '',
-            'sort_order' => 20
+            'sort_order' => 20,
+            'aclResource' => Attribute::ADMIN_RESOURCE
         ];
     }
 }
