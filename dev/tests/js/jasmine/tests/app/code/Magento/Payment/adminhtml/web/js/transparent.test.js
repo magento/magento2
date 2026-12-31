@@ -81,5 +81,56 @@ define([
                 expect(beforeSubmitOrderEvent.isImmediatePropagationStopped()).toBe(true);
             });
         });
+        describe('secure token response', function () {
+            function submitOrderWithResponse(response) {
+                $.ajax = jasmine.createSpy().and.callFake(function (settings) {
+                    settings.success.call(settings.context, response);
+                });
+                spyOn($.mage.transparent.prototype, '_redirectTo');
+                spyOn($.mage.transparent.prototype, '_postPaymentToGateway');
+                spyOn($.mage.transparent.prototype, '_processErrors');
+                init();
+                $(formEl).trigger($.Event('beforeSubmitOrder'));
+            }
+
+            it('redirects to the login page when the admin session has expired', function () {
+                submitOrderWithResponse({
+                    ajaxExpired: 1,
+                    ajaxRedirect: '/admin/'
+                });
+                expect($.mage.transparent.prototype._redirectTo).toHaveBeenCalledWith('/admin/');
+                expect($.mage.transparent.prototype._postPaymentToGateway).not.toHaveBeenCalled();
+                expect($.mage.transparent.prototype._processErrors).not.toHaveBeenCalled();
+            });
+            it('posts the payment to the gateway when the secure token is returned', function () {
+                var response = {
+                    success: true,
+                    error: false,
+                    payflowpro: {
+                        fields: {
+                            securetoken: 'token',
+                            securetokenid: 'token-id'
+                        }
+                    }
+                };
+
+                submitOrderWithResponse(response);
+                expect($.mage.transparent.prototype._postPaymentToGateway).toHaveBeenCalledWith(response);
+                expect($.mage.transparent.prototype._redirectTo).not.toHaveBeenCalled();
+                expect($.mage.transparent.prototype._processErrors).not.toHaveBeenCalled();
+            });
+            it('shows errors when the secure token is not returned', function () {
+                var response = {
+                    success: false,
+                    error: true,
+                    'error_messages': 'Your payment has been declined. Please try again.'
+                };
+
+                submitOrderWithResponse(response);
+                expect($.mage.transparent.prototype._processErrors).toHaveBeenCalledWith(response);
+                expect($.mage.transparent.prototype._redirectTo).not.toHaveBeenCalled();
+                expect($.mage.transparent.prototype._postPaymentToGateway).not.toHaveBeenCalled();
+            });
+        });
     });
 });
