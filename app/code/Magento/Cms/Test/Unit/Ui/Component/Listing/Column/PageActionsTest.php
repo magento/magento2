@@ -9,6 +9,7 @@ namespace Magento\Cms\Test\Unit\Ui\Component\Listing\Column;
 
 use Magento\Cms\Ui\Component\Listing\Column\PageActions;
 use Magento\Cms\ViewModel\Page\Grid\UrlBuilder;
+use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Escaper;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\UrlInterface;
@@ -51,6 +52,11 @@ class PageActionsTest extends TestCase
     private $escaperMock;
 
     /**
+     * @var AuthorizationInterface|MockObject
+     */
+    private $authorizationMock;
+
+    /**
      * @var PageActions
      */
     private $model;
@@ -69,6 +75,8 @@ class PageActionsTest extends TestCase
             ->onlyMethods(['escapeHtml'])
             ->getMock();
 
+        $this->authorizationMock = $this->createMock(AuthorizationInterface::class);
+
         $objectManager = new ObjectManager($this);
 
         $this->model = $objectManager->getObject(
@@ -76,7 +84,8 @@ class PageActionsTest extends TestCase
             [
                 'urlBuilder' => $this->urlBuilderMock,
                 'context' => $this->contextMock,
-                'scopeUrlBuilder' => $this->scopeUrlBuilderMock
+                'scopeUrlBuilder' => $this->scopeUrlBuilderMock,
+                'authorization' => $this->authorizationMock
             ]
         );
 
@@ -104,6 +113,7 @@ class PageActionsTest extends TestCase
         $this->contextMock->expects($this->never())
             ->method('getProcessor')
             ->willReturn($this->processorMock);
+        $this->authorizationMock->method('isAllowed')->willReturn(true);
         $this->escaperMock->expects(static::once())
             ->method('escapeHtml')
             ->with($title)
@@ -138,6 +148,61 @@ class PageActionsTest extends TestCase
         $items = $this->model->prepareDataSource($items);
         // Run test
         $this->assertEquals($expectedItems, $items['data']['items']);
+    }
+
+    /**
+     * Verify that edit and delete actions are displayed according to the granted permissions.
+     *
+     * @param bool $isSaveAllowed
+     * @param bool $isDeleteAllowed
+     * @param array $expectedActions
+     * @return void
+     */
+    #[DataProvider('permissionsDataProvider')]
+    public function testActionsDependOnPermissions(
+        bool $isSaveAllowed,
+        bool $isDeleteAllowed,
+        array $expectedActions
+    ): void {
+        $this->authorizationMock->expects($this->exactly(2))
+            ->method('isAllowed')
+            ->willReturnMap(
+                [
+                    ['Magento_Cms::save', null, $isSaveAllowed],
+                    ['Magento_Cms::page_delete', null, $isDeleteAllowed],
+                ]
+            );
+        $this->model->setName('item_name');
+
+        $dataSource = $this->model->prepareDataSource(
+            [
+                'data' => [
+                    'items' => [
+                        ['page_id' => 1, 'title' => 'First page', 'identifier' => 'first'],
+                        ['page_id' => 2, 'title' => 'Second page', 'identifier' => 'second'],
+                    ]
+                ]
+            ]
+        );
+
+        foreach ($dataSource['data']['items'] as $item) {
+            $this->assertSame($expectedActions, array_keys($item['item_name']));
+        }
+    }
+
+    /**
+     * Data provider for testActionsDependOnPermissions
+     *
+     * @return array
+     */
+    public static function permissionsDataProvider(): array
+    {
+        return [
+            'save and delete are allowed' => [true, true, ['edit', 'delete', 'preview']],
+            'only save is allowed' => [true, false, ['edit', 'preview']],
+            'only delete is allowed' => [false, true, ['delete', 'preview']],
+            'nothing is allowed' => [false, false, ['preview']],
+        ];
     }
 
     /**

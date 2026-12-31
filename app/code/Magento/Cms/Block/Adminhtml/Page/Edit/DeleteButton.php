@@ -5,6 +5,7 @@
  */
 namespace Magento\Cms\Block\Adminhtml\Page\Edit;
 
+use Magento\Cms\Controller\Adminhtml\Page\Delete;
 use Magento\Framework\View\Element\UiComponent\Control\ButtonProviderInterface;
 
 class DeleteButton extends GenericButton implements ButtonProviderInterface
@@ -25,6 +26,7 @@ class DeleteButton extends GenericButton implements ButtonProviderInterface
                 'on_click' => 'deleteConfirm(\'' . $confirmMessage . '\', \''
                     . $this->getDeleteUrl() . '\', {"data": {}})',
                 'sort_order' => 20,
+                'aclResource' => Delete::ADMIN_RESOURCE,
             ];
         }
         return $data;

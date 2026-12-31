@@ -6,7 +6,10 @@
 namespace Magento\Cms\Ui\Component\Listing\Column;
 
 use Magento\Cms\Block\Adminhtml\Page\Grid\Renderer\Action\UrlBuilder;
+use Magento\Cms\Controller\Adminhtml\Page\Delete;
+use Magento\Cms\Controller\Adminhtml\Page\Edit;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
@@ -48,6 +51,11 @@ class PageActions extends Column
     private $escaper;
 
     /**
+     * @var AuthorizationInterface
+     */
+    private $authorization;
+
+    /**
      * @param ContextInterface $context
      * @param UiComponentFactory $uiComponentFactory
      * @param UrlBuilder $actionUrlBuilder
@@ -57,6 +65,7 @@ class PageActions extends Column
      * @param string $editUrl
      * @param \Magento\Cms\ViewModel\Page\Grid\UrlBuilder|null $scopeUrlBuilder
      * @param Escaper|null $escaper
+     * @param AuthorizationInterface|null $authorization
      */
     public function __construct(
         ContextInterface $context,
@@ -67,7 +76,8 @@ class PageActions extends Column
         array $data = [],
         $editUrl = self::CMS_URL_PATH_EDIT,
         ?\Magento\Cms\ViewModel\Page\Grid\UrlBuilder $scopeUrlBuilder = null,
-        ?Escaper $escaper = null
+        ?Escaper $escaper = null,
+        ?AuthorizationInterface $authorization = null
     ) {
         $this->urlBuilder = $urlBuilder;
         $this->actionUrlBuilder = $actionUrlBuilder;
@@ -76,6 +86,7 @@ class PageActions extends Column
         $this->scopeUrlBuilder = $scopeUrlBuilder ?: ObjectManager::getInstance()
             ->get(\Magento\Cms\ViewModel\Page\Grid\UrlBuilder::class);
         $this->escaper = $escaper ?: ObjectManager::getInstance()->get(Escaper::class);
+        $this->authorization = $authorization ?: ObjectManager::getInstance()->get(AuthorizationInterface::class);
     }
 
     /**
@@ -84,13 +95,17 @@ class PageActions extends Column
     public function prepareDataSource(array $dataSource)
     {
         if (isset($dataSource['data']['items'])) {
+            $isEditAllowed = $this->authorization->isAllowed(Edit::ADMIN_RESOURCE);
+            $isDeleteAllowed = $this->authorization->isAllowed(Delete::ADMIN_RESOURCE);
             foreach ($dataSource['data']['items'] as & $item) {
                 $name = $this->getData('name');
-                if (isset($item['page_id'])) {
+                if (isset($item['page_id']) && $isEditAllowed) {
                     $item[$name]['edit'] = [
                         'href' => $this->urlBuilder->getUrl($this->editUrl, ['page_id' => $item['page_id']]),
                         'label' => __('Edit'),
                     ];
+                }
+                if (isset($item['page_id']) && $isDeleteAllowed) {
                     $title = $this->escaper->escapeHtml($item['title']);
                     $item[$name]['delete'] = [
                         'href' => $this->urlBuilder->getUrl(self::CMS_URL_PATH_DELETE, ['page_id' => $item['page_id']]),
