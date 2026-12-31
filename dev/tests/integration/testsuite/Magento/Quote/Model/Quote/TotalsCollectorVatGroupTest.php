@@ -146,6 +146,52 @@ class TotalsCollectorVatGroupTest extends TestCase
     }
 
     /**
+     * The group selected on the admin order form stays, also if it is one that VAT validation assigns
+     *
+     * @magentoAppArea adminhtml
+     * @magentoConfigFixture current_store customer/create_account/auto_group_assign 1
+     * @magentoConfigFixture current_store customer/create_account/viv_on_each_transaction 1
+     * @magentoConfigFixture current_store customer/create_account/default_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_domestic_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_invalid_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_error_group 1
+     * @magentoConfigFixture current_store general/store_information/country_id FR
+     * @magentoConfigFixture current_store tax/calculation/based_on shipping
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Catalog/_files/products.php
+     * @param string $vatAddressType
+     * @return void
+     */
+    #[DataProvider('vatAddressTypeDataProvider')]
+    public function testGroupSelectedInAdminStaysForAddressWithoutVatId(string $vatAddressType): void
+    {
+        $this->objectManager->get(MutableScopeConfigInterface::class)->setValue(
+            'customer/create_account/tax_calculation_address_type',
+            $vatAddressType,
+            ScopeInterface::SCOPE_STORE,
+            'default'
+        );
+
+        $quote = $this->createCustomerQuote();
+        $quote->setCustomerGroupId($this->intraUnionGroupId);
+        $this->setAddresses($quote, $this->getFrenchAddressData());
+        $quote->collectTotals();
+
+        $this->assertSame($this->intraUnionGroupId, (int)$quote->getCustomerGroupId());
+        $this->assertEquals(0, (float)$quote->getShippingAddress()->getTaxAmount());
+    }
+
+    /**
+     * Address type that VAT validation is based on
+     *
+     * @return array
+     */
+    public static function vatAddressTypeDataProvider(): array
+    {
+        return ['billing address' => ['billing'], 'shipping address' => ['shipping']];
+    }
+
+    /**
      * VAT address type and whether the customer account is already in the intra-union group
      *
      * @return array

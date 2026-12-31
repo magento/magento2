@@ -67,6 +67,11 @@ class CollectTotalsObserver implements ObserverInterface
     private $customerRepository;
 
     /**
+     * @var bool
+     */
+    private $keepQuoteGroup;
+
+    /**
      * Initialize dependencies.
      *
      * @param Address $customerAddressHelper
@@ -77,6 +82,7 @@ class CollectTotalsObserver implements ObserverInterface
      * @param AddressRepositoryInterface $addressRepository
      * @param Session $customerSession
      * @param CustomerRepositoryInterface|null $customerRepository
+     * @param bool $keepQuoteGroup Keep the quote group for an address without a VAT ID, as it is selected by hand
      */
     public function __construct(
         Address $customerAddressHelper,
@@ -86,7 +92,8 @@ class CollectTotalsObserver implements ObserverInterface
         GroupManagementInterface $groupManagement,
         AddressRepositoryInterface $addressRepository,
         Session $customerSession,
-        ?CustomerRepositoryInterface $customerRepository = null
+        ?CustomerRepositoryInterface $customerRepository = null,
+        bool $keepQuoteGroup = false
     ) {
         $this->customerVat = $customerVat;
         $this->customerAddressHelper = $customerAddressHelper;
@@ -97,6 +104,7 @@ class CollectTotalsObserver implements ObserverInterface
         $this->customerSession = $customerSession;
         $this->customerRepository = $customerRepository
             ?? ObjectManager::getInstance()->get(CustomerRepositoryInterface::class);
+        $this->keepQuoteGroup = $keepQuoteGroup;
     }
 
     /**
@@ -162,7 +170,8 @@ class CollectTotalsObserver implements ObserverInterface
      *
      * The quote may still carry a group that VAT validation assigned for another address, so such a group is
      * replaced with the group of the customer account, or with the default group when the account is in a group
-     * assigned by VAT validation too. Any other quote group, such as Wholesale, stays.
+     * assigned by VAT validation too. Any other quote group, such as Wholesale, stays. In the admin the group is
+     * selected on the order form, so it always stays there.
      *
      * @param Quote $quote
      * @param \Magento\Customer\Api\Data\CustomerInterface $customer
@@ -171,6 +180,10 @@ class CollectTotalsObserver implements ObserverInterface
      */
     private function getGroupIdWithoutValidVatId($quote, $customer, $storeId)
     {
+        if ($this->keepQuoteGroup) {
+            return $quote->getCustomerGroupId();
+        }
+
         $defaultGroupId = $this->groupManagement->getDefaultGroup($storeId)->getId();
         $vatGroupIds = array_diff($this->customerVat->getVatValidationGroupIds($storeId), [(int)$defaultGroupId]);
 

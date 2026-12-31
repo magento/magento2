@@ -20,4 +20,9 @@
     <type name="Magento\Quote\Observer\SubmitObserver">
         <plugin name="beforeSendOrderNotification" type="Magento\Quote\Plugin\SendOrderNotification" sortOrder="1" disabled="false" />
     </type>
+    <type name="Magento\Quote\Observer\Frontend\Quote\Address\CollectTotalsObserver">
+        <arguments>
+            <argument name="keepQuoteGroup" xsi:type="boolean">true</argument>
+        </arguments>
+    </type>
 </config>
