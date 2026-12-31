@@ -170,6 +170,21 @@ define([
                 expect(sidebar._redirect).not.toHaveBeenCalled();
             });
 
+            it('Reloads shopping cart page even when productData is undefined', function () {
+                var elem = $('<input>').data('cart-item', 100);
+
+                sidebar.shoppingCartUrl = 'https://example.com/checkout/cart/';
+                spyOn(sidebar, '_getCurrentUrl').and.returnValue('https://example.com/checkout/cart/');
+                spyOn(sidebar, '_redirect');
+                spyOn(sidebar, '_reload');
+
+                sidebar._removeItemAfter(elem);
+
+                expect(jQuery('body').trigger).not.toHaveBeenCalled();
+                expect(sidebar._reload).toHaveBeenCalled();
+                expect(sidebar._redirect).not.toHaveBeenCalled();
+            });
+
             it('Reloads when removing an item on the shopping cart index URL with query string', function () {
                 var elem = $('<input>').data('cart-item', 5);
 

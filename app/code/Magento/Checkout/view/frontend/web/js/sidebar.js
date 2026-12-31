@@ -270,7 +270,7 @@ define([
 
             if (this._isConfiguringItem(currentUrl, itemId)) {
                 this._redirect(this.shoppingCartUrl);
-            } else if (!_.isUndefined(productData) && this._isShoppingCartPage(currentUrl)) {
+            } else if (this._isShoppingCartPage(currentUrl)) {
                 this._reload();
             }
         },
