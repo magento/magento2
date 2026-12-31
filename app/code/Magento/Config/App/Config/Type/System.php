@@ -11,6 +11,7 @@ use Magento\Framework\App\Cache\StateInterface;
 use Magento\Framework\App\Cache\Type\Config;
 use Magento\Framework\App\Config\ConfigSourceInterface;
 use Magento\Framework\App\Config\ConfigTypeInterface;
+use Magento\Framework\App\Config\Initial;
 use Magento\Framework\App\Config\Spi\PostProcessorInterface;
 use Magento\Framework\App\Config\Spi\PreProcessorInterface;
 use Magento\Framework\App\ObjectManager;
@@ -110,6 +111,12 @@ class System implements ConfigTypeInterface
      * @var LoggerInterface
      */
     private $logger;
+
+    /**
+     * @var Initial
+     */
+    private $initialConfig;
+
     /**
      * System constructor.
      * @param ConfigSourceInterface $source
@@ -126,6 +133,7 @@ class System implements ConfigTypeInterface
      * @param LockGuardedCacheLoader|null $lockQuery
      * @param StateInterface|null $cacheState
      * @param LoggerInterface $logger
+     * @param Initial|null $initialConfig
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
@@ -143,7 +151,8 @@ class System implements ConfigTypeInterface
         ?LockManagerInterface $locker = null,
         ?LockGuardedCacheLoader $lockQuery = null,
         ?StateInterface $cacheState = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?Initial $initialConfig = null
     ) {
         $this->postProcessor = $postProcessor;
         $this->cache = $cache;
@@ -158,6 +167,8 @@ class System implements ConfigTypeInterface
             ?: ObjectManager::getInstance()->get(StateInterface::class);
         $this->logger = $logger
             ?: ObjectManager::getInstance()->get(LoggerInterface::class);
+        $this->initialConfig = $initialConfig
+            ?: ObjectManager::getInstance()->get(Initial::class);
     }
 
     /**
@@ -540,7 +551,7 @@ class System implements ConfigTypeInterface
         };
         $dataCollector = function () use ($cleaner) {
             // The cleaner runs after readData(), which would otherwise use the config.xml data from before the clean
-            $this->reader->reloadInitialConfig();
+            $this->initialConfig->reload();
             /* Note: call to readData() needs to be inside lock to avoid race conditions such as multiple
                saves at the same time. */
             $newData = $this->readData();

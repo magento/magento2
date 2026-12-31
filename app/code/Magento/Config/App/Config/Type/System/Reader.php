@@ -28,45 +28,22 @@ class Reader
     private $preProcessor;
 
     /**
-     * @var \Magento\Framework\App\Config\Initial
-     */
-    private $initialConfig;
-
-    /**
      * Reader constructor.
      * @param \Magento\Framework\App\Config\ConfigSourceInterface $source
      * @param \Magento\Framework\App\Config\Spi\PostProcessorInterface $fallback
      * @param \Magento\Framework\App\Config\Spi\PreProcessorInterface $preProcessor
      * @param \Magento\Framework\App\Config\Spi\PostProcessorInterface $postProcessor
-     * @param \Magento\Framework\App\Config\Initial|null $initialConfig
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
     public function __construct(
         \Magento\Framework\App\Config\ConfigSourceInterface $source,
         \Magento\Framework\App\Config\Spi\PostProcessorInterface $fallback,
         \Magento\Framework\App\Config\Spi\PreProcessorInterface $preProcessor,
-        \Magento\Framework\App\Config\Spi\PostProcessorInterface $postProcessor,
-        ?\Magento\Framework\App\Config\Initial $initialConfig = null
+        \Magento\Framework\App\Config\Spi\PostProcessorInterface $postProcessor
     ) {
         $this->source = $source;
         $this->fallback = $fallback;
         $this->preProcessor = $preProcessor;
-        $this->initialConfig = $initialConfig ?? \Magento\Framework\App\ObjectManager::getInstance()
-            ->get(\Magento\Framework\App\Config\Initial::class);
-    }
-
-    /**
-     * Read the config.xml files again, also if their data is already loaded or cached
-     *
-     * @return void
-     */
-    public function reloadInitialConfig(): void
-    {
-        // A generated Proxy from before this method existed does not forward the call and has no $initialConfig.
-        // setup:upgrade cleans the cache before it deletes such a Proxy.
-        $initialConfig = $this->initialConfig ?? \Magento\Framework\App\ObjectManager::getInstance()
-            ->get(\Magento\Framework\App\Config\Initial::class);
-        $initialConfig->reload();
     }
 
     /**
