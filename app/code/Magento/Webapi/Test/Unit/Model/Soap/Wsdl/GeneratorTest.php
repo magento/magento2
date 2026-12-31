@@ -13,6 +13,7 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\Webapi\Authorization;
 use Magento\Framework\Webapi\CustomAttributeTypeLocatorInterface;
 use Magento\Framework\Webapi\Exception;
+use Magento\Framework\Webapi\Request;
 use Magento\Webapi\Model\Cache\Type\Webapi;
 use Magento\Webapi\Model\ServiceMetadata;
 use Magento\Webapi\Model\Soap\Wsdl;
@@ -193,6 +194,23 @@ class GeneratorTest extends TestCase
     public function testGetOutputMessageName()
     {
         $this->assertEquals("operationNameResponse", $this->_wsdlGenerator->getOutputMessageName("operationName"));
+    }
+
+    public function testGenerateRejectsAllServices(): void
+    {
+        $this->_cacheMock->expects($this->never())->method('load');
+        $this->_wsdlFactoryMock->expects($this->never())->method('create');
+
+        try {
+            $this->_wsdlGenerator->generate(Request::ALL_SERVICES, 'http', 'magento.host', 'http://magento.host');
+            $this->fail('Requesting all services must be rejected.');
+        } catch (Exception $exception) {
+            $this->assertSame(Exception::HTTP_BAD_REQUEST, $exception->getHttpCode());
+            $this->assertSame(
+                'Incorrect format of request URI or Requested services are missing.',
+                $exception->getMessage()
+            );
+        }
     }
 
     /**

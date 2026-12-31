@@ -11,6 +11,8 @@ use Magento\Webapi\Model\Soap\Fault;
 use Magento\Webapi\Model\Soap\Wsdl;
 use Magento\Webapi\Model\Soap\WsdlFactory;
 use Magento\Framework\Webapi\Authorization;
+use Magento\Framework\Webapi\Exception;
+use Magento\Framework\Webapi\Request;
 use Magento\Webapi\Model\ServiceMetadata;
 use Magento\Framework\Exception\AuthorizationException;
 
@@ -20,7 +22,7 @@ use Magento\Framework\Exception\AuthorizationException;
 class Generator extends AbstractSchemaGenerator
 {
     /** WSDL name */
-    const WSDL_NAME = 'MagentoWSDL';
+    public const WSDL_NAME = 'MagentoWSDL';
 
     /**
      * WSDL factory instance.
@@ -58,7 +60,21 @@ class Generator extends AbstractSchemaGenerator
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
+     *
+     * @throws Exception When all services are requested, which is supported only by the REST schema
+     */
+    public function generate($requestedServices, $requestScheme, $requestHost, $endPointUrl)
+    {
+        if ($requestedServices === Request::ALL_SERVICES) {
+            throw new Exception(__('Incorrect format of request URI or Requested services are missing.'));
+        }
+
+        return parent::generate($requestedServices, $requestScheme, $requestHost, $endPointUrl);
+    }
+
+    /**
+     * @inheritdoc
      */
     protected function generateSchema($requestedServiceMetadata, $requestScheme, $requestHost, $endPointUrl)
     {
@@ -367,7 +383,7 @@ class Generator extends AbstractSchemaGenerator
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritdoc
      */
     protected function getAllowedServicesMetadata($requestedServices)
     {
