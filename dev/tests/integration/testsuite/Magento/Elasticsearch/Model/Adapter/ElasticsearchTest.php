@@ -194,6 +194,49 @@ class ElasticsearchTest extends TestCase
         $this->assertTrue($this->client->indexExists($indexOfB));
         $this->assertNotNull($exception, 'Switching the alias to a replaced index must fail.');
         $this->assertFalse($this->client->indexExists($indexOfA), 'The index created again by addDocs() is left.');
+
+        $processA->addDocs([2 => ['sku' => 'later', 'name' => 'Later update']], $storeId, $mappedIndexerId);
+        $this->assertFalse($this->client->indexExists($indexOfA), 'A later update went to the deleted index.');
+    }
+
+    /**
+     * An error of the search engine during the mapping check must not delete the prepared index
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDbIsolation disabled
+     */
+    public function testUpdateAliasKeepsPreparedIndexWhenMappingCannotBeRead(): void
+    {
+        $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
+        $mappedIndexerId = 'product';
+        $this->reindex();
+        $currentIndex = $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId);
+
+        /** @var Elasticsearch $adapter */
+        $adapter = $this->objectManager->create(Elasticsearch::class);
+        $adapter->cleanIndex($storeId, $mappedIndexerId);
+        $this->newIndex = $this->getPreparedIndex($adapter, $storeId);
+
+        $client = $this->getMockBuilder(get_class($this->client))
+            ->disableOriginalConstructor()
+            ->onlyMethods(['indexExists', 'getMapping', 'deleteIndex', 'updateAlias'])
+            ->getMock();
+        $client->method('indexExists')->willReturn(true);
+        $client->method('getMapping')->willThrowException(new \RuntimeException('No alive nodes found'));
+        $client->expects($this->never())->method('deleteIndex');
+        $client->expects($this->never())->method('updateAlias');
+        (new \ReflectionProperty(Elasticsearch::class, 'client'))->setValue($adapter, $client);
+
+        $message = '';
+        try {
+            $adapter->updateAlias($storeId, $mappedIndexerId);
+        } catch (\Exception $e) {
+            $message = $e->getMessage();
+        }
+
+        $this->assertSame('No alive nodes found', $message);
+        $this->assertTrue($this->client->indexExists($this->newIndex));
+        $this->assertEquals($currentIndex, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
     }
 
     /**

@@ -502,18 +502,21 @@ class Elasticsearch
         if ($oldIndex == $this->preparedIndex[$storeId]) {
             $oldIndex = '';
         } elseif (!$this->hasMagentoMapping($this->preparedIndex[$storeId])) {
-            $this->deleteReplacedIndex($this->preparedIndex[$storeId]);
+            $replacedIndex = $this->preparedIndex[$storeId];
+            $this->deleteReplacedIndex($replacedIndex);
+            // Later updates of this process have to go to the index behind the alias
+            unset($this->preparedIndex[$storeId]);
             throw new LocalizedException(
                 $oldIndex
                     ? __(
                         'The search index "%1" was deleted by another reindex process or has no Magento mapping. '
                         . 'The alias still points to "%2".',
-                        $this->preparedIndex[$storeId],
+                        $replacedIndex,
                         $oldIndex
                     )
                     : __(
                         'The search index "%1" was deleted by another reindex process or has no Magento mapping.',
-                        $this->preparedIndex[$storeId]
+                        $replacedIndex
                     )
             );
         }
@@ -548,15 +551,10 @@ class Elasticsearch
      */
     private function hasMagentoMapping(string $indexName): bool
     {
-        try {
-            if (!$this->client->indexExists($indexName)) {
-                return false;
-            }
-            $mapping = $this->client->getMapping(['index' => $indexName]);
-        } catch (Exception $e) {
-            $this->logger->critical($e);
+        if (!$this->client->indexExists($indexName)) {
             return false;
         }
+        $mapping = $this->client->getMapping(['index' => $indexName]);
 
         return $this->arrayManager->findPath('dynamic_templates', $mapping) !== null;
     }
