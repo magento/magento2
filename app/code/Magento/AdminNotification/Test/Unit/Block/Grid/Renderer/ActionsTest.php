@@ -17,6 +17,8 @@ use Magento\Backend\Block\Context;
 use Magento\Framework\DataObject;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Escaper;
+use Magento\Framework\Phrase;
+use Magento\Framework\Phrase\RendererInterface;
 use Magento\Framework\Url\Helper\Data;
 use Magento\Framework\UrlInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -30,12 +32,19 @@ class ActionsTest extends TestCase
      */
     private $sut;
 
+    /**
+     * @var RendererInterface
+     */
+    private $phraseRenderer;
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->phraseRenderer = Phrase::getRenderer();
+
         /** @var Escaper|MockObject $escaperMock */
-        $escaperMock = $this->createMock(Escaper::class);
+        $escaperMock = $this->createPartialMock(Escaper::class, ['escapeUrl']);
         $escaperMock->expects($this->atLeastOnce())->method('escapeUrl')->willReturn('https://magento.com');
 
         /** @var AuthorizationInterface|MockObject $authorizationMock */
@@ -61,6 +70,12 @@ class ActionsTest extends TestCase
         $this->sut = new Actions($contextMock, $urlHelperMock);
     }
 
+    protected function tearDown(): void
+    {
+        Phrase::setRenderer($this->phraseRenderer);
+        parent::tearDown();
+    }
+
     public function testShouldRenderMessageWhenUrlIsGiven() : void
     {
         $dataObject = new DataObject();
@@ -73,10 +88,24 @@ class ActionsTest extends TestCase
         // Ignoring Code Style at this point due to the long HEREDOC
         // phpcs:disable
         $expected = <<<HTML
-<a class="action-details" target="_blank" href="https://magento.com">Read Details</a><a class="action-delete" href="https://magento.com" onClick="deleteConfirm('Are you sure?', this.href); return false;">Remove</a>
+<a class="action-details" target="_blank" href="https://magento.com">Read Details</a><a class="action-delete" href="https://magento.com" onClick="deleteConfirm('Are\u0020you\u0020sure\u003F', this.href); return false;">Remove</a>
 HTML;
         // phpcs:enable
 
         $this->assertEquals($actual, $expected);
+    }
+
+    public function testShouldTranslateAndEscapeRemoveConfirmation(): void
+    {
+        $renderer = $this->createStub(RendererInterface::class);
+        $renderer->method('render')->willReturnCallback(
+            static fn (array $source): string => end($source) === 'Are you sure?' ? "L'effacer ?" : end($source)
+        );
+        Phrase::setRenderer($renderer);
+
+        $this->assertStringContainsString(
+            "deleteConfirm('L\\u0026\\u0023039\\u003Beffacer\\u0020\\u003F', this.href)",
+            $this->sut->render(new DataObject(['is_read' => true]))
+        );
     }
 }
