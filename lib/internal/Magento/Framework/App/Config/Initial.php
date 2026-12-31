@@ -38,6 +38,16 @@ class Initial
     private $serializer;
 
     /**
+     * @var Initial\Reader
+     */
+    private $reader;
+
+    /**
+     * @var \Magento\Framework\App\Cache\Type\Config
+     */
+    private $cache;
+
+    /**
      * Initial constructor
      *
      * @param Initial\Reader $reader
@@ -51,17 +61,29 @@ class Initial
     ) {
         $this->serializer = $serializer ?: \Magento\Framework\App\ObjectManager::getInstance()
             ->get(SerializerInterface::class);
+        $this->reader = $reader;
+        $this->cache = $cache;
         $data = $cache->load(self::CACHE_ID);
-        if (!$data) {
-            $data = $reader->read();
-            $cache->save($this->serializer->serialize($data), self::CACHE_ID);
-        } else {
+        if ($data) {
             $data = $this->serializer->unserialize($data);
         }
         if (!\is_array($data) || !isset($data['data'], $data['metadata'])) {
-            $data = $reader->read();
-            $cache->save($this->serializer->serialize($data), self::CACHE_ID);
+            $this->reload();
+            return;
         }
+        $this->_data = $data['data'];
+        $this->_metadata = $data['metadata'];
+    }
+
+    /**
+     * Read the config.xml files again and replace the loaded and the cached data
+     *
+     * @return void
+     */
+    public function reload(): void
+    {
+        $data = $this->reader->read();
+        $this->cache->save($this->serializer->serialize($data), self::CACHE_ID);
         $this->_data = $data['data'];
         $this->_metadata = $data['metadata'];
     }
