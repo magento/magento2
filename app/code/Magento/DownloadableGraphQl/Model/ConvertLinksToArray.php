@@ -43,13 +43,25 @@ class ConvertLinksToArray
                 'id' => $link->getId(),
                 'sort_order' => $link->getSortOrder(),
                 'title' => $link->getTitle(),
-                'sample_url' => $this->urlBuilder->getUrl(
-                    'downloadable/download/linkSample',
-                    ['link_id' => $link->getId()]
-                ),
+                'sample_url' => $this->getSampleUrl($link),
                 'price' => $link->getPrice(),
             ];
         }
         return $data;
+    }
+
+    /**
+     * Address of the sample of a link, when the link has one
+     *
+     * @param LinkInterface $link
+     * @return string|null
+     */
+    private function getSampleUrl(LinkInterface $link): ?string
+    {
+        if (!$link->getSampleFile() && !$link->getSampleUrl()) {
+            return null;
+        }
+
+        return $this->urlBuilder->getUrl('downloadable/download/linkSample', ['link_id' => $link->getId()]);
     }
 }
