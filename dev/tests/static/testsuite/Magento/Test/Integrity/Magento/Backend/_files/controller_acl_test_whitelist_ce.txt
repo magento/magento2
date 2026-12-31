@@ -18,7 +18,6 @@ Magento\ConfigurableProduct\Controller\Adminhtml\Product\Builder\Plugin
 Magento\ConfigurableProduct\Controller\Adminhtml\Product\Initialization\Helper\Plugin\Configurable
 Magento\ConfigurableProduct\Controller\Adminhtml\Product\Initialization\Helper\Plugin\UpdateConfigurations
 Magento\Downloadable\Controller\Adminhtml\Product\Initialization\Helper\Plugin\Downloadable
-Magento\Paypal\Controller\Adminhtml\Transparent\RequestSecureToken
 Magento\Paypal\Controller\Adminhtml\Transparent\Response
 Magento\Paypal\Controller\Adminhtml\Transparent\Redirect
 Magento\Sales\Controller\Adminhtml\Order\CreditmemoLoader

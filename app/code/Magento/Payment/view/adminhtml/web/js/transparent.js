@@ -103,7 +103,9 @@ define([
                  * @param {Object} response
                  */
                 success: function (response) {
-                    if (response.success && response[this.options.gateway]) {
+                    if (response.ajaxExpired && response.ajaxRedirect) {
+                        this._redirectTo(response.ajaxRedirect);
+                    } else if (response.success && response[this.options.gateway]) {
                         this._postPaymentToGateway(response);
                     } else {
                         this._processErrors(response);
@@ -115,6 +117,16 @@ define([
                     $('body').trigger('processStop');
                 }
             });
+        },
+
+        /**
+         * Redirect to the given URL.
+         *
+         * @param {String} url
+         * @private
+         */
+        _redirectTo: function (url) {
+            window.location.replace(url);
         },
 
         /**

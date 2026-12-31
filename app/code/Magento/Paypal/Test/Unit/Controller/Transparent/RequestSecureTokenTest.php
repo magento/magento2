@@ -17,6 +17,7 @@ use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Paypal\Controller\Transparent\RequestSecureToken;
 use Magento\Paypal\Model\Payflow\Service\Request\SecureToken;
 use Magento\Paypal\Model\Payflow\Transparent;
+use Magento\Paypal\Model\Payflow\TransparentSecureToken;
 use Magento\Quote\Model\Quote;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -96,7 +97,9 @@ class RequestSecureTokenTest extends TestCase
             $this->sessionTransparent,
             $this->secureTokenService,
             $this->sessionManager,
-            $this->transparent
+            $this->transparent,
+            null,
+            new TransparentSecureToken($this->secureTokenService, $this->transparent)
         );
     }
 
