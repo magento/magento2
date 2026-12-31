@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\CatalogGraphQl\DataProvider\Product\LayeredNavigation;
 
+use Magento\Catalog\Api\Data\ProductAttributeInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Select;
 use Magento\Store\Model\Store;
@@ -67,6 +68,14 @@ class AttributeOptionProvider
                     'position' => 'attribute_configuration.position',
                     'is_filterable' => 'attribute_configuration.is_filterable',
                 ]
+            )
+            ->joinInner(
+                ['entity_type' => $this->resourceConnection->getTableName('eav_entity_type')],
+                $connection->quoteInto(
+                    'a.entity_type_id = entity_type.entity_type_id AND entity_type.entity_type_code = ?',
+                    ProductAttributeInterface::ENTITY_TYPE_CODE
+                ),
+                []
             )
             ->joinLeft(
                 ['attribute_label' => $this->resourceConnection->getTableName('eav_attribute_label')],
