@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace Magento\Theme\Test\Unit\Controller\Adminhtml\System\Design\Theme;
 
 use Magento\Backend\App\Action\Context;
+use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\Response\Http\FileFactory;
 use Magento\Framework\Controller\Result\Redirect;
@@ -127,6 +129,12 @@ class DeleteTest extends TestCase
             $this->repository,
             $this->filesystem
         );
+    }
+
+    public function testAcceptsOnlyPostRequest(): void
+    {
+        $this->assertInstanceOf(HttpPostActionInterface::class, $this->controller);
+        $this->assertNotInstanceOf(HttpGetActionInterface::class, $this->controller);
     }
 
     public function testExecute()
