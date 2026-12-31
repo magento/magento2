@@ -13,7 +13,8 @@ use Magento\Theme\Controller\Adminhtml\System\Design\Theme;
 /**
  * The admin area controller to delete theme.
  *
- * @deprecated 100.2.0
+ * @deprecated 100.2.0 Theme management in the Admin is deprecated.
+ * @see Nothing
  */
 class Delete extends Theme implements HttpPostActionInterface
 {
