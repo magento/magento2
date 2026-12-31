@@ -6,7 +6,6 @@
 namespace Magento\Webapi\Controller;
 
 use Magento\Framework\Webapi\ErrorProcessor;
-use Magento\Framework\Webapi\Exception;
 use Magento\Framework\Webapi\Request;
 use Magento\Framework\Webapi\Response;
 
@@ -21,15 +20,13 @@ class Soap implements \Magento\Framework\App\FrontControllerInterface
     /**#@+
      * Content types used for responses processed by SOAP web API.
      */
-    public const CONTENT_TYPE_SOAP_CALL = 'application/soap+xml';
+    const CONTENT_TYPE_SOAP_CALL = 'application/soap+xml';
 
-    public const CONTENT_TYPE_WSDL_REQUEST = 'text/xml';
+    const CONTENT_TYPE_WSDL_REQUEST = 'text/xml';
 
     /**#@-*/
 
-    /**
-     * @var \Magento\Webapi\Model\Soap\Server
-     */
+    /**#@-*/
     protected $_soapServer;
 
     /**
@@ -128,12 +125,8 @@ class Soap implements \Magento\Framework\App\FrontControllerInterface
         try {
             if ($this->_isWsdlRequest()) {
                 $this->validateWsdlRequest();
-                $requestedServices = $this->_request->getRequestedServices();
-                if ($requestedServices === Request::ALL_SERVICES) {
-                    throw new Exception(__('Incorrect format of request URI or Requested services are missing.'));
-                }
                 $responseBody = $this->_wsdlGenerator->generate(
-                    $requestedServices,
+                    $this->_request->getRequestedServices(),
                     $this->_request->getScheme(),
                     $this->_request->getHttpHost(),
                     $this->_soapServer->generateUri()

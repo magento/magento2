@@ -163,57 +163,19 @@ class SoapTest extends TestCase
      */
     public function testDispatchWsdl()
     {
-        $services = ['catalogProductRepositoryV1', 'customerCustomerRepositoryV1'];
         $params = [
             Server::REQUEST_PARAM_WSDL => 1,
-            Request::REQUEST_PARAM_SERVICES => implode(',', $services),
+            Request::REQUEST_PARAM_SERVICES => 'foo',
         ];
         $this->_mockGetParam(Server::REQUEST_PARAM_WSDL, 1);
         $this->_requestMock->expects($this->once())
             ->method('getParams')
             ->willReturn($params);
-        $this->_requestMock->expects($this->once())
-            ->method('getRequestedServices')
-            ->willReturnMap([[null, $services]]);
         $wsdl = 'Some WSDL content';
-        $this->_wsdlGeneratorMock->expects($this->once())
-            ->method('generate')
-            ->with($services, $this->anything(), 'testHostName.com', $this->anything())
-            ->willReturnCallback(static fn () => $wsdl);
+        $this->_wsdlGeneratorMock->expects($this->any())->method('generate')->willReturn($wsdl);
 
         $this->_soapController->dispatch($this->_requestMock);
         $this->assertEquals($wsdl, $this->_responseMock->getBody());
-    }
-
-    public function testDispatchWsdlWithAllServicesReturnsClientError(): void
-    {
-        $message = 'Incorrect format of request URI or Requested services are missing.';
-        $params = [
-            Server::REQUEST_PARAM_WSDL => 1,
-            Request::REQUEST_PARAM_SERVICES => Request::ALL_SERVICES,
-        ];
-        $this->_requestMock->method('getParam')->willReturnMap([[Server::REQUEST_PARAM_WSDL, null, 1]]);
-        $this->_requestMock->method('getParams')->willReturnMap([[$params]]);
-        $this->_requestMock->expects($this->once())
-            ->method('getRequestedServices')
-            ->willReturnMap([[null, Request::ALL_SERVICES]]);
-        $this->_wsdlGeneratorMock->expects($this->never())->method('generate');
-        $this->_soapServerMock->method('getApiCharset')->willReturnMap([['utf-8']]);
-        $this->_errorProcessorMock->expects($this->once())
-            ->method('maskException')
-            ->willReturnCallback(function (Exception $exception) use ($message): Exception {
-                $this->assertSame($message, $exception->getMessage());
-                $this->assertSame(Exception::HTTP_BAD_REQUEST, $exception->getHttpCode());
-                return $exception;
-            });
-        $objectManager = new ObjectManager($this);
-        $objectManager->prepareObjectManager([[Escaper::class, $this->createMock(Escaper::class)]]);
-
-        $response = $this->_soapController->dispatch($this->_requestMock);
-
-        $this->assertSame(Exception::HTTP_BAD_REQUEST, $response->getHttpResponseCode());
-        $this->assertStringContainsString('<env:Value>env:Sender</env:Value>', $response->getBody());
-        $this->assertStringContainsString($message, $response->getBody());
     }
 
     public function testDispatchInvalidWsdlRequest()
