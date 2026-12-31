@@ -174,6 +174,7 @@ QUERY;
         /** @var LinkInterface $downloadableProductLinks */
         $downloadableProductLinks = $downloadableProduct->getExtensionAttributes()->getDownloadableProductLinks();
         $downloadableProductLink = $downloadableProductLinks[0];
+        $this->assertNull($response['products']['items'][0]['downloadable_product_links'][0]['sample_url']);
         $this->assertResponseFields(
             $response['products']['items'][0]['downloadable_product_links'][0],
             [
