@@ -6,7 +6,7 @@
 
 namespace Magento\Theme\Controller\Adminhtml\System\Design\Theme;
 
-use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Theme\Controller\Adminhtml\System\Design\Theme;
 
@@ -15,7 +15,7 @@ use Magento\Theme\Controller\Adminhtml\System\Design\Theme;
  *
  * @deprecated 100.2.0
  */
-class Delete extends Theme implements HttpGetActionInterface
+class Delete extends Theme implements HttpPostActionInterface
 {
     /**
      * Delete action
