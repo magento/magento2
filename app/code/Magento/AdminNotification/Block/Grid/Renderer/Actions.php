@@ -68,10 +68,11 @@ class Actions extends AbstractRenderer
             ]
         );
 
+        $confirmMessage = $this->escapeJs($this->escapeHtml(__('Are you sure?')));
         $removeHtml = $this->_authorization->isAllowed(Remove::ADMIN_RESOURCE) ?
             '<a class="action-delete" href="'
             . $this->escapeUrl($removeUrl)
-            .'" onClick="deleteConfirm('. __('\'Are you sure?\'') .', this.href); return false;">'
+            .'" onClick="deleteConfirm(\'' . $confirmMessage . '\', this.href); return false;">'
             . __('Remove') .  '</a>' : '';
 
         return sprintf(
