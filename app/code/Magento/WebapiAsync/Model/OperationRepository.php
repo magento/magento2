@@ -101,7 +101,7 @@ class OperationRepository implements OperationRepositoryInterface
         }
 
         $this->messageValidator->validate($topicName, $entityParams);
-        $encodedMessage = $this->messageEncoder->encode($topicName, $entityParams);
+        $encodedMessage = $this->jsonSerializer->serialize($requestData[$operationId]);
 
         $serializedData = [
             'entity_id'        => null,
