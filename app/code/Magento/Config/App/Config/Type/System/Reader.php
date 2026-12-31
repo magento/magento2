@@ -62,7 +62,11 @@ class Reader
      */
     public function reloadInitialConfig(): void
     {
-        $this->initialConfig->reload();
+        // A generated Proxy from before this method existed does not forward the call and has no $initialConfig.
+        // setup:upgrade cleans the cache before it deletes such a Proxy.
+        $initialConfig = $this->initialConfig ?? \Magento\Framework\App\ObjectManager::getInstance()
+            ->get(\Magento\Framework\App\Config\Initial::class);
+        $initialConfig->reload();
     }
 
     /**

@@ -98,4 +98,29 @@ class ReaderTest extends TestCase
         $this->initialConfig->expects($this->once())->method('reload');
         $this->model->reloadInitialConfig();
     }
+
+    /**
+     * A Proxy generated before reloadInitialConfig() existed inherits the method and never calls the constructor
+     *
+     * @return void
+     */
+    public function testReloadInitialConfigWorksOnOutdatedGeneratedProxy(): void
+    {
+        $initialConfig = $this->createMock(\Magento\Framework\App\Config\Initial::class);
+        $initialConfig->expects($this->once())->method('reload');
+        $objectManager = $this->createMock(\Magento\Framework\ObjectManagerInterface::class);
+        $objectManager->method('get')
+            ->with(\Magento\Framework\App\Config\Initial::class)
+            ->willReturn($initialConfig);
+        $outdatedProxy = (new \ReflectionClass(Reader::class))->newInstanceWithoutConstructor();
+
+        $previous = (new \ReflectionProperty(\Magento\Framework\App\ObjectManager::class, '_instance'))->getValue();
+        \Magento\Framework\App\ObjectManager::setInstance($objectManager);
+        try {
+            $outdatedProxy->reloadInitialConfig();
+        } finally {
+            (new \ReflectionProperty(\Magento\Framework\App\ObjectManager::class, '_instance'))
+                ->setValue(null, $previous);
+        }
+    }
 }
