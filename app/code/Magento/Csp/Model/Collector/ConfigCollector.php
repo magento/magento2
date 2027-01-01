@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\Csp\Model\Collector;
 
+use Magento\Csp\Api\Data\PolicyInterface;
 use Magento\Csp\Api\PolicyCollectorInterface;
 use Magento\Csp\Model\Collector\Config\PolicyReaderPool;
 use Magento\Framework\App\Area;
@@ -14,13 +15,14 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\State;
-use Magento\Store\Model\StoreManagerInterface;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Reads Magento config.
  */
-class ConfigCollector implements PolicyCollectorInterface
+class ConfigCollector implements PolicyCollectorInterface, ResetAfterRequestInterface
 {
     /**
      * @var ScopeConfigInterface
@@ -46,6 +48,16 @@ class ConfigCollector implements PolicyCollectorInterface
      * @var Http
      */
     private Http $request;
+
+    /**
+     * @var array|null
+     */
+    private ?array $lastConfig = null;
+
+    /**
+     * @var PolicyInterface[]
+     */
+    private array $lastPolicies = [];
 
     /**
      * @param ScopeConfigInterface $config
@@ -107,13 +119,41 @@ class ConfigCollector implements PolicyCollectorInterface
                 $policiesConfigGlobal;
 
             if (is_array($policiesConfig) && $policiesConfig) {
-                foreach ($policiesConfig as $policyConfig) {
-                    $collected[] = $this->readersPool->getReader($policyConfig['policy_id'])
-                        ->read($policyConfig['policy_id'], $policyConfig);
-                }
+                array_push($collected, ...$this->readPolicies($policiesConfig));
             }
         }
 
         return $collected;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function _resetState(): void
+    {
+        $this->lastConfig = null;
+        $this->lastPolicies = [];
+    }
+
+    /**
+     * Read policies or reuse the last ones.
+     *
+     * @param array $policiesConfig
+     * @return PolicyInterface[]
+     */
+    private function readPolicies(array $policiesConfig): array
+    {
+        // Called for every inline script
+        if ($policiesConfig !== $this->lastConfig) {
+            $policies = [];
+            foreach ($policiesConfig as $policyConfig) {
+                $policies[] = $this->readersPool->getReader($policyConfig['policy_id'])
+                    ->read($policyConfig['policy_id'], $policyConfig);
+            }
+            $this->lastPolicies = $policies;
+            $this->lastConfig = $policiesConfig;
+        }
+
+        return $this->lastPolicies;
     }
 }

@@ -63,6 +63,11 @@ class BlockCache implements CacheInterface
         /** @var array|null $data */
         $data = null;
         $loaded = $this->cache->load($identifier);
+        // HTML cached without policies
+        if (!$loaded || $loaded[0] === '<' || ctype_space($loaded[0])) {
+            return $loaded;
+        }
+
         try {
             $data = $this->serializer->unserialize($loaded);
             if (!is_array($data) || !array_key_exists('policies', $data) || !array_key_exists('html', $data)) {
