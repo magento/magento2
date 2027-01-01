@@ -42,6 +42,8 @@ class StringUtilsTest extends TestCase
             ['1234', '5', '123', '1234', '5678', '9'],
             $this->_string->split('12345  123    123456789', 4, true, true)
         );
+        $this->assertSame(['0-ABC'], $this->_string->split('0-ABC', 30, true, false, '[\-\s]'));
+        $this->assertSame(['Size', '0', 'Blue'], $this->_string->split('Size 0 Blue', 4, true, true));
     }
 
     /**
