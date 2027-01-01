@@ -102,7 +102,7 @@ class ClassesScanner implements ClassesScannerInterface
         $classes = [];
         foreach ($recursiveIterator as $fileItem) {
             /** @var $fileItem \SplFileInfo */
-            if ($fileItem->isDir() || $fileItem->getExtension() !== 'php' || $fileItem->getBasename()[0] == '.') {
+            if ($fileItem->getExtension() !== 'php' || $fileItem->getBasename()[0] == '.' || $fileItem->isDir()) {
                 continue;
             }
             $fileItemPath = $fileItem->getRealPath();

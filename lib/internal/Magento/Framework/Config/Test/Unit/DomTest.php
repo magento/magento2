@@ -9,9 +9,9 @@ namespace Magento\Framework\Config\Test\Unit;
 
 use Magento\Framework\Config\Dom;
 use Magento\Framework\Config\ValidationStateInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Test for \Magento\Framework\Config\Dom class.
@@ -234,5 +234,22 @@ class DomTest extends TestCase
             ->with($schemaFile)
             ->willThrowException(new \Exception());
         $dom->validateDomDocument($domMock, $schemaFile);
+    }
+
+    public function testMergeAfterDocumentIsChangedOutside(): void
+    {
+        $config = new Dom('<root><item id="1"/></root>', $this->validationStateMock, ['/root/item' => 'id']);
+        $config->merge('<root><item id="2"/></root>');
+        $root = $config->getDom()->documentElement;
+        $root->removeChild($root->lastChild);
+
+        $config->merge('<root><item id="2" name="new"/></root>');
+        $root->firstChild->setAttribute('id', '3');
+        $config->merge('<root><item id="3" name="changed"/></root>');
+
+        $this->assertXmlStringEqualsXmlString(
+            '<root><item id="3" name="changed"/><item id="2" name="new"/></root>',
+            $config->getDom()->saveXML()
+        );
     }
 }

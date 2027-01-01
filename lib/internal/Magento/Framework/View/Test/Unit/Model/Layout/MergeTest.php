@@ -10,12 +10,16 @@ namespace Magento\Framework\View\Test\Unit\Model\Layout;
 use Magento\Framework\App\State;
 use Magento\Framework\Cache\FrontendInterface;
 use Magento\Framework\Config\Dom\ValidationSchemaException;
+use Magento\Framework\Filesystem\File\ReadFactory;
+use Magento\Framework\Filesystem\File\ReadInterface;
 use Magento\Framework\Phrase;
 use Magento\Framework\Serialize\SerializerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\Url\ScopeInterface;
 use Magento\Framework\View\Design\ThemeInterface;
 use Magento\Framework\View\EntitySpecificHandlesList;
+use Magento\Framework\View\File;
+use Magento\Framework\View\File\CollectorInterface;
 use Magento\Framework\View\Layout\LayoutCacheKeyInterface;
 use Magento\Framework\View\Model\Layout\Merge;
 use Magento\Framework\View\Model\Layout\Update\Validator;
@@ -247,5 +251,69 @@ class MergeTest extends TestCase
         $productB = $buildModel(['default', 'catalog_product_view', 'catalog_product_view_id_2']);
 
         $this->assertNotSame($productA->getCacheId(), $productB->getCacheId());
+    }
+
+    public function testGetFileLayoutUpdatesXml()
+    {
+        $layouts = [
+            'default.xml' => '<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="1column">
+                <body>
+                    <referenceBlock name="a">
+                        <arguments>
+                            <argument name="text" xsi:type="string"> a <!-- comment --> b </argument>
+                            <argument name="space" xsi:type="string">  </argument>
+                            <argument name="html" xsi:type="string"><![CDATA[<b>x</b> <i>y</i>]]></argument>
+                        </arguments>
+                    </referenceBlock>
+                    <move element="a" destination="b"/>
+                </body>
+            </page>',
+            'custom.xml' => '<page xmlns:my="urn:my"><body><block name="c"><my:note/></block></body></page>',
+        ];
+        $files = [];
+        foreach (array_keys($layouts) as $fileName) {
+            $file = $this->createMock(File::class);
+            $file->method('getFilename')->willReturn($fileName);
+            $file->method('isBase')->willReturn(true);
+            $files[] = $file;
+        }
+        $fileSource = $this->createMock(CollectorInterface::class);
+        $fileSource->method('getFiles')->willReturn($files);
+        $pageLayoutFileSource = $this->createMock(CollectorInterface::class);
+        $pageLayoutFileSource->method('getFiles')->willReturn([]);
+        $readFactory = $this->createMock(ReadFactory::class);
+        $readFactory->method('create')->willReturnCallback(
+            function (string $fileName) use ($layouts) {
+                $reader = $this->createMock(ReadInterface::class);
+                $reader->method('readAll')->willReturn($layouts[$fileName]);
+                return $reader;
+            }
+        );
+        $this->scope->method('getBaseUrl')->willReturn('http://localhost/');
+        $model = $this->objectManagerHelper->getObject(
+            Merge::class,
+            [
+                'scope' => $this->scope,
+                'cache' => $this->cache,
+                'theme' => $this->theme,
+                'fileSource' => $fileSource,
+                'pageLayoutFileSource' => $pageLayoutFileSource,
+                'readFactory' => $readFactory,
+            ]
+        );
+
+        $result = $model->getFileLayoutUpdatesXml();
+
+        $this->assertSame(['default', 'custom'], $model->getAvailableHandles());
+        $this->assertSame('1column', (string)$result->handle[0]['layout']);
+        $body = $result->handle[0]->body;
+        $arguments = $body->referenceBlock->arguments->argument;
+        $this->assertSame(' a  b ', (string)$arguments[0]);
+        $this->assertSame('string', (string)$arguments[0]->attributes('xsi', true)['type']);
+        $this->assertSame('  ', (string)$arguments[1]);
+        $this->assertSame('<b>x</b> <i>y</i>', (string)$arguments[2]);
+        $this->assertSame('b', (string)$body->move['destination']);
+        $this->assertSame('referenceBlock', dom_import_simplexml($body)->firstChild->nodeName);
+        $this->assertSame('c', (string)$result->handle[1]->body->block['name']);
     }
 }

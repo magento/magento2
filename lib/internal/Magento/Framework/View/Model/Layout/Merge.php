@@ -571,7 +571,7 @@ class Merge implements \Magento\Framework\View\Layout\ProcessorInterface
      */
     protected function _loadXmlString($xmlString)
     {
-        return simplexml_load_string($xmlString, \Magento\Framework\View\Layout\Element::class);
+        return simplexml_load_string($xmlString, \Magento\Framework\View\Layout\Element::class, LIBXML_NOBLANKS);
     }
 
     /**
@@ -837,13 +837,35 @@ class Merge implements \Magento\Framework\View\Layout\ProcessorInterface
             $handleName = basename($file->getFilename(), '.xml');
             $tagName = $fileXml->getName() === 'layout' ? 'layout' : 'handle';
             $handleAttributes = ' id="' . $handleName . '"' . $this->_renderXmlAttributes($fileXml);
-            $handleStr = '<' . $tagName . $handleAttributes . '>' . $fileXml->innerXml() . '</' . $tagName . '>';
+            $innerXml = $this->getInnerXml($fileXml);
+            $handleStr = '<' . $tagName . $handleAttributes . '>' . $innerXml . '</' . $tagName . '>';
             $layoutStr .= $handleStr;
         }
         libxml_use_internal_errors($useErrors);
         $layoutStr = '<layouts xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' . $layoutStr . '</layouts>';
         $layoutXml = $this->_loadXmlString($layoutStr);
         return $layoutXml;
+    }
+
+    /**
+     * Get content of a layout file without the root element
+     *
+     * @param \Magento\Framework\View\Layout\Element $fileXml
+     * @return string
+     */
+    private function getInnerXml(\Magento\Framework\View\Layout\Element $fileXml): string
+    {
+        // Child nodes lose namespaces declared in the root element
+        if (array_diff_key($fileXml->getDocNamespaces(true), ['xsi' => true])) {
+            return $fileXml->innerXml();
+        }
+
+        $result = '';
+        foreach ($fileXml->children() as $child) {
+            $result .= $child->asXML();
+        }
+
+        return $result;
     }
 
     /**

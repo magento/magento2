@@ -11,6 +11,16 @@ namespace Magento\Framework\Config\Dom;
 class NodePathMatcher
 {
     /**
+     * @var string|null
+     */
+    private $lastXpath;
+
+    /**
+     * @var string
+     */
+    private $lastSimplifiedXpath = '';
+
+    /**
      * Whether a subject XPath matches to a given path pattern
      *
      * @param string $pathPattern Example: '/some/static/path' or '/some/regexp/path(/item)+'
@@ -19,7 +29,11 @@ class NodePathMatcher
      */
     public function match($pathPattern, $xpathSubject)
     {
-        $pathSubject = $this->simplifyXpath($xpathSubject);
+        if ($this->lastXpath === null || $this->lastXpath !== $xpathSubject) {
+            $this->lastSimplifiedXpath = $this->simplifyXpath($xpathSubject);
+            $this->lastXpath = $xpathSubject;
+        }
+        $pathSubject = $this->lastSimplifiedXpath;
         $pathPattern = '#^' . $pathPattern . '$#';
         return (bool)preg_match($pathPattern, $pathSubject);
     }

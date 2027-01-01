@@ -13,6 +13,13 @@ use Magento\Ui\Config\Argument\ParserInterface;
 class XpathType implements ParserInterface
 {
     /**
+     * XPath of the last document
+     *
+     * @var \DOMXPath|null
+     */
+    private $domXPath;
+
+    /**
      * @inheritdoc
      * @throws \InvalidArgumentException if type isn't passed
      */
@@ -24,8 +31,10 @@ class XpathType implements ParserInterface
             throw new \InvalidArgumentException('Type attribute are expected.');
         }
         unset($data['type']);
-        $domXPath = new \DOMXPath($node->ownerDocument);
-        $nodeList = $domXPath->query(trim($data['value'] ?? ''), $node);
+        if ($this->domXPath === null || $this->domXPath->document !== $node->ownerDocument) {
+            $this->domXPath = new \DOMXPath($node->ownerDocument);
+        }
+        $nodeList = $this->domXPath->query(trim($data['value'] ?? ''), $node);
         if ($nodeList->length == 1) {
             $nodeItem = $nodeList->item(0);
             $data['xsi:type'] = $type;

@@ -23,6 +23,13 @@ class NodeMergingConfig
     private $idAttributes = [];
 
     /**
+     * Identifier attributes by path
+     *
+     * @var array
+     */
+    private $idAttributesByPath = [];
+
+    /**
      * @param NodePathMatcher $nodePathMatcher
      * @param array $idAttributes
      */
@@ -39,6 +46,21 @@ class NodeMergingConfig
      * @return string|null
      */
     public function getIdAttribute($nodeXpath)
+    {
+        if (!array_key_exists($nodeXpath, $this->idAttributesByPath)) {
+            $this->idAttributesByPath[$nodeXpath] = $this->findIdAttribute($nodeXpath);
+        }
+
+        return $this->idAttributesByPath[$nodeXpath];
+    }
+
+    /**
+     * Find identifier attribute by path patterns
+     *
+     * @param string $nodeXpath
+     * @return string|array|null
+     */
+    private function findIdAttribute($nodeXpath)
     {
         foreach ($this->idAttributes as $pathPattern => $idAttribute) {
             if ($this->nodePathMatcher->match($pathPattern, $nodeXpath)) {

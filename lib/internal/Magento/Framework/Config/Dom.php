@@ -87,6 +87,16 @@ class Dom
     private static $resolvedSchemaPaths = [];
 
     /**
+     * @var Dom\NodeIndex|null
+     */
+    private $nodeIndex;
+
+    /**
+     * @var bool
+     */
+    private $isDomExposed = false;
+
+    /**
      * Build DOM with initial XML contents and specifying identifier attributes for merging
      *
      * Format of $idAttributes: array('/xpath/to/some/node' => 'id_attribute_name')
@@ -146,6 +156,10 @@ class Dom
     public function merge($xml)
     {
         $dom = $this->_initDom($xml);
+        // Subclasses can change the document without updating the index
+        if (static::class === self::class && ($this->isDomExposed || $this->nodeIndex === null)) {
+            $this->nodeIndex = new Dom\NodeIndex($this->dom, $this->rootNamespace ?: null);
+        }
         $this->_mergeNode($dom->documentElement, '');
     }
 
@@ -179,6 +193,7 @@ class Dom
                 $parentMatchedNode = $this->_getMatchedNode($parentPath);
                 $newNode = $this->dom->importNode($node, true);
                 $parentMatchedNode->replaceChild($newNode, $matchedNode);
+                $this->nodeIndex?->replace($parentMatchedNode);
                 return;
             }
 
@@ -216,6 +231,7 @@ class Dom
             $parentMatchedNode = $this->_getMatchedNode($parentPath);
             $newNode = $this->dom->importNode($node, true);
             $parentMatchedNode->appendChild($newNode);
+            $this->nodeIndex?->add($parentMatchedNode, $newNode);
         }
     }
 
@@ -331,21 +347,24 @@ class Dom
      */
     protected function _getMatchedNode($nodePath)
     {
-        $xPath = new \DOMXPath($this->dom);
-        if ($this->rootNamespace) {
-            $xPath->registerNamespace(self::ROOT_NAMESPACE_PREFIX, $this->rootNamespace);
+        $matchedNodes = $this->nodeIndex?->find($nodePath);
+        if ($matchedNodes === null) {
+            $xPath = new \DOMXPath($this->dom);
+            if ($this->rootNamespace) {
+                $xPath->registerNamespace(self::ROOT_NAMESPACE_PREFIX, $this->rootNamespace);
+            }
+            $matchedNodes = iterator_to_array($xPath->query($nodePath), false);
         }
-        $matchedNodes = $xPath->query($nodePath);
         $node = null;
-        if ($matchedNodes->length > 1) {
+        if (count($matchedNodes) > 1) {
             throw new \Magento\Framework\Exception\LocalizedException(
                 new \Magento\Framework\Phrase(
                     "More than one node matching the query: %1, Xml is: %2",
                     [$nodePath, $this->dom->saveXML()]
                 )
             );
-        } elseif ($matchedNodes->length == 1) {
-            $node = $matchedNodes->item(0);
+        } elseif (count($matchedNodes) === 1) {
+            $node = $matchedNodes[0];
         }
         return $node;
     }
@@ -448,6 +467,9 @@ class Dom
      */
     public function getDom()
     {
+        $this->isDomExposed = true;
+        $this->nodeIndex = null;
+
         return $this->dom;
     }
 

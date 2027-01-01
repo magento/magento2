@@ -125,4 +125,16 @@ class ArrayNodeConfigTest extends TestCase
             );
         $this->assertNull($this->object->getAssocArrayKeyAttribute($xpath));
     }
+
+    public function testGetAssocArrayKeyAttributeMatchesPathOnce(): void
+    {
+        $this->nodePathMatcher->expects($this->exactly(4))
+            ->method('match')
+            ->willReturnCallback(static fn (string $pattern, string $path): bool => $pattern === $path);
+
+        foreach (['first call', 'second call'] as $message) {
+            $this->assertSame('name', $this->object->getAssocArrayKeyAttribute('/root/assoc/one'), $message);
+            $this->assertNull($this->object->getAssocArrayKeyAttribute('/root/assoc/none'), $message);
+        }
+    }
 }

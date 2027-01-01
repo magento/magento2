@@ -100,23 +100,21 @@ class SortItems
      */
     private function isSortOrderDefined(array $items): bool
     {
-        $isSortOrder = false;
-
-        array_walk($items, function ($value) use (&$isSortOrder) {
-            if (!!is_array($value)) {
-                if (isset($value['sortOrder'])) {
-                    $isSortOrder = true;
-                } else {
-                    array_walk($value, function ($valueData) use (&$isSortOrder) {
-                        if (isset($valueData['sortOrder'])) {
-                            $isSortOrder = true;
-                        }
-                    });
+        foreach ($items as $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if (isset($value['sortOrder'])) {
+                return true;
+            }
+            foreach ($value as $valueData) {
+                if (isset($valueData['sortOrder'])) {
+                    return true;
                 }
             }
-        });
+        }
 
-        return $isSortOrder;
+        return false;
     }
     /**
      * Determine if a sort order exists for any of the items.
