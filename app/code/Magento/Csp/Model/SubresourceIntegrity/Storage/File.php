@@ -7,20 +7,20 @@ declare(strict_types=1);
 
 namespace Magento\Csp\Model\SubresourceIntegrity\Storage;
 
-use Magento\Framework\Filesystem\Directory\ReadInterface;
-use Magento\Framework\Filesystem\DriverInterface;
-use Psr\Log\LoggerInterface;
-use Magento\Framework\Filesystem;
+use Magento\Csp\Model\SubresourceIntegrity\HashListStorageInterface;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\FileSystemException;
+use Magento\Framework\Filesystem;
+use Magento\Framework\Filesystem\Directory\ReadInterface;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
+use Magento\Framework\Filesystem\DriverInterface;
 use Magento\Framework\Serialize\SerializerInterface;
-use Magento\Csp\Model\SubresourceIntegrity\StorageInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * Filesystem based SRI hashed storage.
  */
-class File implements StorageInterface
+class File implements HashListStorageInterface
 {
     /**
      * Name of a storage file.
@@ -78,6 +78,16 @@ class File implements StorageInterface
      */
     public function load(?string $context): ?string
     {
+        $hashes = $this->loadHashes($context);
+
+        return empty($hashes) ? null : $this->serializer->serialize($hashes);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function loadHashes(?string $context): array
+    {
         try {
             $staticDir = $this->filesystem->getDirectoryRead(
                 DirectoryList::STATIC_VIEW
@@ -93,13 +103,11 @@ class File implements StorageInterface
                 $staticDir
             );
 
-            $combinedData = array_merge($individualData, $mergedData);
-
-            return empty($combinedData) ? null : $this->serializer->serialize($combinedData);
+            return array_merge($individualData, $mergedData);
         } catch (FileSystemException $exception) {
             $this->logger->warning('SRI: Could not load hashes: ' . $exception->getMessage());
 
-            return null;
+            return [];
         }
     }
 

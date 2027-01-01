@@ -109,6 +109,28 @@ class FileTest extends TestCase
     }
 
     /**
+     * Test loading hashes without serialization
+     */
+    public function testLoadHashes(): void
+    {
+        $files = [
+            'frontend/sri-hashes.json' => '{"frontend/a.js":"sha256-a"}',
+            '_cache/merged/sri-hashes.json' => '{"_cache/merged/b.js":"sha256-b"}',
+        ];
+        $staticDir = $this->createMock(ReadInterface::class);
+        $staticDir->method('isFile')->willReturnCallback(fn ($path) => isset($files[$path]));
+        $staticDir->method('readFile')->willReturnCallback(fn ($path) => $files[$path]);
+        $this->filesystem->method('getDirectoryRead')->willReturn($staticDir);
+        $this->serializer->method('unserialize')->willReturnCallback(fn ($data) => json_decode($data, true));
+        $this->serializer->expects($this->never())->method('serialize');
+
+        $this->assertSame(
+            ['frontend/a.js' => 'sha256-a', '_cache/merged/b.js' => 'sha256-b'],
+            $this->fileStorage->loadHashes('frontend')
+        );
+    }
+
+    /**
      * Test loading when files don't exist returns null
      */
     public function testLoadReturnsNullWhenFilesDoNotExist(): void
@@ -281,10 +303,10 @@ class FileTest extends TestCase
             ->willReturn($staticDir);
 
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
 
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $fileOpenPaths = [];
         $driver->expects($this->exactly(2))
@@ -317,9 +339,9 @@ class FileTest extends TestCase
 
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $driver->expects($this->once())
             ->method('fileLock')
@@ -350,9 +372,9 @@ class FileTest extends TestCase
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
 
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $writtenContent = null;
         $driver->expects($this->once())
@@ -391,9 +413,9 @@ class FileTest extends TestCase
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
 
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $driver->expects($this->never())->method('fileWrite');
 
@@ -418,9 +440,9 @@ class FileTest extends TestCase
 
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $driver->expects($this->once())->method('fileUnlock');
         $driver->expects($this->once())->method('fileClose');
@@ -488,7 +510,7 @@ class FileTest extends TestCase
 
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
 
         $driver->expects($this->once())
             ->method('fileLock')
@@ -525,9 +547,9 @@ class FileTest extends TestCase
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
 
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $writtenContent = null;
         $driver->expects($this->once())
@@ -570,9 +592,9 @@ class FileTest extends TestCase
         $this->filesystem->method('getDirectoryWrite')->willReturn($staticDir);
 
         $this->serializer->method('unserialize')
-            ->willReturnCallback(fn($d) => json_decode($d, true) ?? []);
+            ->willReturnCallback(fn ($d) => json_decode($d, true) ?? []);
         $this->serializer->method('serialize')
-            ->willReturnCallback(fn($d) => json_encode($d));
+            ->willReturnCallback(fn ($d) => json_encode($d));
 
         $this->logger->expects($this->once())
             ->method('warning')

@@ -7,14 +7,15 @@ declare(strict_types=1);
 
 namespace Magento\Csp\Test\Unit\Model;
 
+use Magento\Csp\Model\SubresourceIntegrity;
+use Magento\Csp\Model\SubresourceIntegrity\HashListStorageInterface;
+use Magento\Csp\Model\SubresourceIntegrity\StorageInterface;
+use Magento\Csp\Model\SubresourceIntegrityFactory;
+use Magento\Csp\Model\SubresourceIntegrityRepository;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\Serialize\SerializerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Magento\Csp\Model\SubresourceIntegrity;
-use Magento\Csp\Model\SubresourceIntegrityRepository;
-use Magento\Csp\Model\SubresourceIntegrityFactory;
-use Magento\Csp\Model\SubresourceIntegrity\StorageInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -173,5 +174,45 @@ class SubresourceIntegrityRepositoryTest extends TestCase
         $this->assertTrue(
             $this->subresourceIntegrityRepository->saveBunch($bunch)
         );
+    }
+
+    /**
+     * Test storage with a list of hashes
+     */
+    public function testHashListStorage(): void
+    {
+        $storage = $this->createMock(HashListStorageInterface::class);
+        $storage->expects($this->once())
+            ->method('loadHashes')
+            ->with($this->context)
+            ->willReturn(['a.js' => 'sha256-a']);
+        $storage->expects($this->never())->method('load');
+        $this->serializerMock->expects($this->never())->method('unserialize');
+
+        $repository = new SubresourceIntegrityRepository(
+            $this->cacheMock,
+            $this->serializerMock,
+            $this->integrityFactoryMock,
+            $this->context,
+            $storage,
+            $this->loggerMock
+        );
+
+        $this->assertSame('sha256-a', $repository->getByPath('a.js')->getHash());
+        $this->assertCount(1, $repository->getAll());
+    }
+
+    /**
+     * Test storage with serialized hashes
+     */
+    public function testSerializedStorage(): void
+    {
+        $this->storage->expects($this->once())->method('load')->willReturn('serialized');
+        $this->serializerMock->expects($this->once())
+            ->method('unserialize')
+            ->with('serialized')
+            ->willReturn(['a.js' => 'sha256-a']);
+
+        $this->assertSame('sha256-a', $this->subresourceIntegrityRepository->getByPath('a.js')->getHash());
     }
 }

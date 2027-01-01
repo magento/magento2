@@ -7,10 +7,11 @@ declare(strict_types=1);
 
 namespace Magento\Csp\Model;
 
-use Magento\Framework\App\ObjectManager;
-use Magento\Framework\App\CacheInterface;
-use Magento\Framework\Serialize\SerializerInterface;
+use Magento\Csp\Model\SubresourceIntegrity\HashListStorageInterface;
 use Magento\Csp\Model\SubresourceIntegrity\StorageInterface;
+use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Serialize\SerializerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -110,7 +111,7 @@ class SubresourceIntegrityRepository
         $this->data = $data;
 
         // Transform the data before saving.
-        $transformedData = array_map(fn($integrity) => $integrity->getHash(), $this->data);
+        $transformedData = array_map(fn ($integrity) => $integrity->getHash(), $this->data);
 
         return $this->storage->save(
             $this->serializer->serialize($transformedData),
@@ -136,7 +137,7 @@ class SubresourceIntegrityRepository
         $this->data = $data;
 
         // Transform the data before saving.
-        $transformedData = array_map(fn($integrity) => $integrity->getHash(), $this->data);
+        $transformedData = array_map(fn ($integrity) => $integrity->getHash(), $this->data);
 
         return $this->storage->save(
             $this->serializer->serialize($transformedData),
@@ -164,25 +165,7 @@ class SubresourceIntegrityRepository
     private function getData(): array
     {
         if ($this->data === null) {
-            $rawData = $this->storage->load($this->context);
-
-            if ($rawData) {
-                try {
-                    $unserialized = $this->serializer->unserialize($rawData);
-                    $this->data = is_array($unserialized) ? $unserialized : [];
-                } catch (\InvalidArgumentException $e) {
-                    $this->logger->warning(
-                        'SRI: Failed to parse integrity hashes file',
-                        [
-                            'context' => $this->context,
-                            'exception' => $e->getMessage()
-                        ]
-                    );
-                    $this->data = [];
-                }
-            } else {
-                $this->data = [];
-            }
+            $this->data = $this->loadHashes();
 
             foreach ($this->data as $path => $hash) {
                 $this->data[$path] = new SubresourceIntegrity(["path" => $path, "hash" => $hash]);
@@ -190,5 +173,38 @@ class SubresourceIntegrityRepository
         }
 
         return $this->data;
+    }
+
+    /**
+     * Loads hashes from a storage.
+     *
+     * @return array
+     */
+    private function loadHashes(): array
+    {
+        if ($this->storage instanceof HashListStorageInterface) {
+            return $this->storage->loadHashes($this->context);
+        }
+
+        $rawData = $this->storage->load($this->context);
+        if (!$rawData) {
+            return [];
+        }
+
+        try {
+            $unserialized = $this->serializer->unserialize($rawData);
+
+            return is_array($unserialized) ? $unserialized : [];
+        } catch (\InvalidArgumentException $e) {
+            $this->logger->warning(
+                'SRI: Failed to parse integrity hashes file',
+                [
+                    'context' => $this->context,
+                    'exception' => $e->getMessage()
+                ]
+            );
+
+            return [];
+        }
     }
 }
