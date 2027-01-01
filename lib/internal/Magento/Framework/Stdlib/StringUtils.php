@@ -106,7 +106,7 @@ class StringUtils
                     $space = ' ';
                     $spaceLen = 1;
                 }
-                if (empty($result[$index])) {
+                if (!isset($result[$index]) || $result[$index] === '') {
                     $currentLength = 0;
                     $result[$index] = '';
                     $space = '';
