@@ -69,8 +69,7 @@ class ProductIdentitiesExtenderTest extends TestCase
         $productIdentity = 'cache_tag_1';
         $productMock = $this->createMock(Product::class);
         $parentProductId = 2;
-        $parentProductIdentity = 'cache_tag_2';
-        $parentProductMock = $this->createMock(Product::class);
+        $parentProductIdentity = Product::CACHE_TAG . '_' . $parentProductId;
 
         $productMock->expects($this->exactly(2))
             ->method('getId')
@@ -91,13 +90,8 @@ class ProductIdentitiesExtenderTest extends TestCase
             ->willReturn([$parentProductId]);
         $this->productWebsiteLinkMock->expects($this->never())
             ->method('getWebsiteIdsByProductId');
-        $this->productRepositoryMock->expects($this->exactly(2))
-            ->method('getById')
-            ->with($parentProductId)
-            ->willReturn($parentProductMock);
-        $parentProductMock->expects($this->exactly(2))
-            ->method('getIdentities')
-            ->willReturn([$parentProductIdentity]);
+        $this->productRepositoryMock->expects($this->never())
+            ->method('getById');
 
         $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
         $this->assertEquals([$productIdentity, $parentProductIdentity], $productIdentities);
@@ -117,8 +111,7 @@ class ProductIdentitiesExtenderTest extends TestCase
         $productIdentity = 'cache_tag_1';
         $productMock = $this->createMock(Product::class);
         $parentProductId = 2;
-        $parentProductIdentity = 'cache_tag_2';
-        $parentProductMock = $this->createMock(Product::class);
+        $parentProductIdentity = Product::CACHE_TAG . '_' . $parentProductId;
 
         $productMock->expects($this->atLeastOnce())
             ->method('getId')
@@ -144,13 +137,8 @@ class ProductIdentitiesExtenderTest extends TestCase
             ->method('getWebsiteIdsByProductId')
             ->with($parentProductId)
             ->willReturn([$websiteId]);
-        $this->productRepositoryMock->expects($this->once())
-            ->method('getById')
-            ->with($parentProductId)
-            ->willReturn($parentProductMock);
-        $parentProductMock->expects($this->once())
-            ->method('getIdentities')
-            ->willReturn([$parentProductIdentity]);
+        $this->productRepositoryMock->expects($this->never())
+            ->method('getById');
 
         $productIdentities = $this->plugin->afterGetIdentities($productMock, [$productIdentity]);
         $this->assertEquals([$productIdentity, $parentProductIdentity], $productIdentities);
