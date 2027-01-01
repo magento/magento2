@@ -12,6 +12,8 @@ use Magento\Backend\Model\View\Result\Redirect;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Escaper;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager as ObjectManagerHelper;
 use Magento\Framework\View\LayoutInterface;
@@ -89,6 +91,16 @@ class ValidateTest extends TestCase
      */
     private $eventManagerMock;
 
+    /**
+     * @var bool
+     */
+    private bool $isLockAvailable = true;
+
+    /**
+     * @var string[]
+     */
+    private array $calls = [];
+
     protected function setUp(): void
     {
         $objectManagerHelper = new ObjectManagerHelper($this);
@@ -138,7 +150,8 @@ class ValidateTest extends TestCase
             $this->contextMock,
             $this->reportProcessorMock,
             $this->historyMock,
-            $this->reportHelperMock
+            $this->reportHelperMock,
+            lockManager: $this->createLockManagerMock()
         );
         $reflection = new \ReflectionClass($this->validate);
         $importProperty = $reflection->getProperty('import');
@@ -476,5 +489,90 @@ class ValidateTest extends TestCase
             ->willReturn($resultLayoutMock);
 
         $this->assertEquals($resultLayoutMock, $this->validate->execute());
+    }
+
+    /**
+     * The uploaded file has the same name for every import of the entity, so nobody may replace it until it is read
+     */
+    public function testUploadedFileIsValidatedBeforeLockIsReleased(): void
+    {
+        $this->importMock->method('uploadFileAndGetSource')->willReturnCallback(function () {
+            $this->calls[] = 'upload';
+            return $this->abstractSourceMock;
+        });
+        $this->importMock->method('validateSource')->willReturnCallback(function () {
+            $this->calls[] = 'validate';
+            return true;
+        });
+
+        $this->executeWithResultBlock($this->createMock(Result::class));
+
+        $this->assertSame(['lock', 'upload', 'validate', 'unlock'], $this->calls);
+    }
+
+    public function testLockIsReleasedWhenUploadFails(): void
+    {
+        $this->importMock->method('uploadFileAndGetSource')
+            ->willThrowException(new LocalizedException(__('The file cannot be uploaded.')));
+        $resultBlock = $this->createMock(Result::class);
+        $resultBlock->expects($this->once())->method('addError')->with('The file cannot be uploaded.');
+
+        $this->executeWithResultBlock($resultBlock);
+
+        $this->assertSame(['lock', 'unlock'], $this->calls);
+    }
+
+    public function testFileIsNotUploadedWhileAnotherImportIsValidated(): void
+    {
+        $this->isLockAvailable = false;
+        $this->importMock->expects($this->never())->method('uploadFileAndGetSource');
+        $resultBlock = $this->createMock(Result::class);
+        $resultBlock->expects($this->once())
+            ->method('addError')
+            ->with('Another import file is being checked. Please try again later.');
+
+        $this->executeWithResultBlock($resultBlock);
+
+        $this->assertSame(['lock'], $this->calls);
+    }
+
+    /**
+     * @return LockManagerInterface
+     */
+    private function createLockManagerMock(): LockManagerInterface
+    {
+        $lockManager = $this->createStub(LockManagerInterface::class);
+        $lockManager->method('lock')->willReturnCallback(function () {
+            $this->calls[] = 'lock';
+            return $this->isLockAvailable;
+        });
+        $lockManager->method('unlock')->willReturnCallback(function () {
+            $this->calls[] = 'unlock';
+            return true;
+        });
+
+        return $lockManager;
+    }
+
+    /**
+     * Execute the controller for a product import
+     *
+     * @param Result $resultBlock
+     * @return void
+     */
+    private function executeWithResultBlock(Result $resultBlock): void
+    {
+        $this->requestMock->method('getPostValue')->willReturn(['entity' => 'catalog_product']);
+        $this->importMock->method('setData')->willReturnSelf();
+        $this->importMock->method('getEntity')->willReturn('catalog_product');
+        $this->importMock->method('getErrorAggregator')
+            ->willReturn($this->createMock(ProcessingErrorAggregatorInterface::class));
+        $layoutMock = $this->createMock(LayoutInterface::class);
+        $layoutMock->method('getBlock')->willReturn($resultBlock);
+        $resultLayoutMock = $this->createMock(Layout::class);
+        $resultLayoutMock->method('getLayout')->willReturn($layoutMock);
+        $this->resultFactoryMock->method('create')->willReturn($resultLayoutMock);
+
+        $this->validate->execute();
     }
 }
