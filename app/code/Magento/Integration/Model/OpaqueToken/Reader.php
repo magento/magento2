@@ -8,17 +8,16 @@ declare(strict_types=1);
 
 namespace Magento\Integration\Model\OpaqueToken;
 
-use Magento\Authorization\Model\UserContextInterface;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Oauth\Helper\Oauth;
 use Magento\Integration\Api\Data\UserToken;
 use Magento\Integration\Api\Exception\UserTokenException;
 use Magento\Integration\Api\IntegrationServiceInterface;
 use Magento\Integration\Api\UserTokenReaderInterface;
-use Magento\Integration\Model\Config\AuthorizationConfig;
+use Magento\Integration\Helper\Oauth\Data as OauthHelper;
 use Magento\Integration\Model\CustomUserContext;
 use Magento\Integration\Model\Oauth\Token;
 use Magento\Integration\Model\Oauth\TokenFactory;
-use Magento\Integration\Helper\Oauth\Data as OauthHelper;
 use Magento\Integration\Model\Validator\BearerTokenValidator;
 
 /**
@@ -99,6 +98,11 @@ class Reader implements UserTokenReaderInterface
      */
     private function getTokenModel(string $token): Token
     {
+        // Not an opaque token, e.g. JWT
+        if (strlen($token) > Oauth::LENGTH_TOKEN) {
+            throw new UserTokenException('Token does not exist');
+        }
+
         $tokenModel = $this->tokenFactory->create();
         $tokenModel = $tokenModel->load($token, 'token');
 

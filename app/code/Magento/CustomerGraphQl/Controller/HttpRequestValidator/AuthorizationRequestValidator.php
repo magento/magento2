@@ -10,15 +10,27 @@ namespace Magento\CustomerGraphQl\Controller\HttpRequestValidator;
 use Magento\Framework\App\HttpRequestInterface;
 use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\GraphQl\Exception\GraphQlAuthenticationException;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\GraphQl\Controller\HttpRequestValidatorInterface;
 use Magento\Integration\Api\Exception\UserTokenException;
 use Magento\Integration\Api\UserTokenReaderInterface;
 use Magento\Integration\Api\UserTokenValidatorInterface;
 
-class AuthorizationRequestValidator implements HttpRequestValidatorInterface
+class AuthorizationRequestValidator implements HttpRequestValidatorInterface, ResetAfterRequestInterface
 {
     private const AUTH = 'Authorization';
     private const BEARER = 'bearer';
+    private const HEADER_PIECES_COUNT = 2;
+
+    /**
+     * @var string|null
+     */
+    private ?string $checkedToken = null;
+
+    /**
+     * @var string|null
+     */
+    private ?string $tokenError = null;
 
     /**
      * AuthorizationRequestValidator Constructor
@@ -47,14 +59,45 @@ class AuthorizationRequestValidator implements HttpRequestValidatorInterface
         }
 
         $headerPieces = explode(' ', $authorizationHeaderValue);
-        if (count($headerPieces) !== 2 || strtolower($headerPieces[0]) !== self::BEARER) {
+        if (count($headerPieces) !== self::HEADER_PIECES_COUNT || strtolower($headerPieces[0]) !== self::BEARER) {
             return;
         }
 
-        try {
-            $this->tokenValidator->validate($this->tokenReader->read($headerPieces[1]));
-        } catch (UserTokenException | AuthorizationException $exception) {
-            throw new GraphQlAuthenticationException(__($exception->getMessage()));
+        // Called more than once per request
+        $token = $headerPieces[1];
+        if ($token !== $this->checkedToken) {
+            $this->tokenError = $this->getTokenError($token);
+            $this->checkedToken = $token;
         }
+
+        if ($this->tokenError !== null) {
+            throw new GraphQlAuthenticationException(__($this->tokenError));
+        }
+    }
+
+    /**
+     * Get the reason why the token is rejected
+     *
+     * @param string $token
+     * @return string|null
+     */
+    private function getTokenError(string $token): ?string
+    {
+        try {
+            $this->tokenValidator->validate($this->tokenReader->read($token));
+        } catch (UserTokenException | AuthorizationException $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function _resetState(): void
+    {
+        $this->checkedToken = null;
+        $this->tokenError = null;
     }
 }
