@@ -91,12 +91,14 @@ class TotalsCollectorVatGroupTest extends TestCase
      * @magentoDataFixture Magento/Catalog/_files/products.php
      * @param string $vatAddressType
      * @param bool $isCustomerInIntraUnionGroup
+     * @param bool $isShippingAddressFirst
      * @return void
      */
     #[DataProvider('addressTypeDataProvider')]
     public function testAddressWithoutVatIdIsTaxedAfterAddressWithValidVatId(
         string $vatAddressType,
-        bool $isCustomerInIntraUnionGroup
+        bool $isCustomerInIntraUnionGroup,
+        bool $isShippingAddressFirst
     ): void {
         $this->objectManager->get(MutableScopeConfigInterface::class)->setValue(
             'customer/create_account/tax_calculation_address_type',
@@ -109,6 +111,10 @@ class TotalsCollectorVatGroupTest extends TestCase
         }
 
         $quote = $this->createCustomerQuote();
+        if ($isShippingAddressFirst) {
+            // Totals are collected in the order in which the addresses were added to the quote
+            $quote->getShippingAddress();
+        }
         $this->setAddresses($quote, $this->getBelgianAddressData());
         $quote->collectTotals();
         $this->objectManager->get(CartRepositoryInterface::class)->save($quote);
@@ -192,17 +198,20 @@ class TotalsCollectorVatGroupTest extends TestCase
     }
 
     /**
-     * VAT address type and whether the customer account is already in the intra-union group
+     * VAT address type, whether the customer account is already in the intra-union group, and whether the shipping
+     * address was added to the quote before the billing address
      *
      * @return array
      */
     public static function addressTypeDataProvider(): array
     {
         return [
-            'billing address, customer in the default group' => ['billing', false],
-            'billing address, customer in the intra-union group' => ['billing', true],
-            'shipping address, customer in the default group' => ['shipping', false],
-            'shipping address, customer in the intra-union group' => ['shipping', true],
+            'billing address, customer in the default group' => ['billing', false, false],
+            'billing address, customer in the intra-union group' => ['billing', true, false],
+            'billing address, customer in the default group, shipping address first' => ['billing', false, true],
+            'billing address, customer in the intra-union group, shipping address first' => ['billing', true, true],
+            'shipping address, customer in the default group' => ['shipping', false, false],
+            'shipping address, customer in the intra-union group' => ['shipping', true, false],
         ];
     }
 
