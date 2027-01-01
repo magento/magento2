@@ -30,6 +30,13 @@ class ArrayNodeConfig
     private $numericArrays = [];
 
     /**
+     * Array key attributes by path
+     *
+     * @var array
+     */
+    private $keyAttributesByPath = [];
+
+    /**
      * @param NodePathMatcher $nodePathMatcher
      * @param array $assocArrayAttributes
      * @param array $numericArrays
@@ -67,6 +74,21 @@ class ArrayNodeConfig
      * @return string|null
      */
     public function getAssocArrayKeyAttribute($nodeXpath)
+    {
+        if (!array_key_exists($nodeXpath, $this->keyAttributesByPath)) {
+            $this->keyAttributesByPath[$nodeXpath] = $this->findAssocArrayKeyAttribute($nodeXpath);
+        }
+
+        return $this->keyAttributesByPath[$nodeXpath];
+    }
+
+    /**
+     * Find name of array key attribute by path patterns
+     *
+     * @param string $nodeXpath
+     * @return string|null
+     */
+    private function findAssocArrayKeyAttribute($nodeXpath)
     {
         foreach ($this->assocArrays as $pathPattern => $keyAttribute) {
             if ($this->nodePathMatcher->match($pathPattern, $nodeXpath)) {

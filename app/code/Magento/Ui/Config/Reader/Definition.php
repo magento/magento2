@@ -17,6 +17,13 @@ use Magento\Framework\Phrase;
 class Definition extends \Magento\Framework\Config\Reader\Filesystem implements ReaderInterface
 {
     /**
+     * Definitions by scope
+     *
+     * @var array
+     */
+    private $definitions = [];
+
+    /**
      * Load configuration scope
      *
      * @param string|null $scope
@@ -25,13 +32,17 @@ class Definition extends \Magento\Framework\Config\Reader\Filesystem implements 
     public function read($scope = null)
     {
         $scope = $scope ?: $this->_defaultScope;
+        if (isset($this->definitions[$scope])) {
+            return $this->definitions[$scope];
+        }
+
         $fileList = $this->_fileResolver->get($this->_fileName, $scope);
         if (!count($fileList)) {
             return [];
         }
-        $output = $this->readFiles($fileList);
+        $this->definitions[$scope] = $this->readFiles($fileList);
 
-        return $output;
+        return $this->definitions[$scope];
     }
 
     /**

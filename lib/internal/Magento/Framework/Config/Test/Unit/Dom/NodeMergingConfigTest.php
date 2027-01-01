@@ -82,4 +82,16 @@ class NodeMergingConfigTest extends TestCase
             );
         $this->assertNull($this->object->getIdAttribute($xpath));
     }
+
+    public function testGetIdAttributeMatchesPathOnce(): void
+    {
+        $this->nodePathMatcher->expects($this->exactly(4))
+            ->method('match')
+            ->willReturnCallback(static fn (string $pattern, string $path): bool => $pattern === $path);
+
+        foreach (['first call', 'second call'] as $message) {
+            $this->assertSame('name', $this->object->getIdAttribute('/root/one'), $message);
+            $this->assertNull($this->object->getIdAttribute('/root/none'), $message);
+        }
+    }
 }
