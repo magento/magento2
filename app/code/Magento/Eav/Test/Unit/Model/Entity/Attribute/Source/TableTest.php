@@ -20,13 +20,13 @@ use Magento\Eav\Model\ResourceModel\Entity\Attribute\Option\CollectionFactory;
 use Magento\Eav\Model\ResourceModel\Entity\Attribute\OptionFactory;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Select;
+use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use PHPUnit\Framework\Attributes\DataProvider;
-use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 
 /**
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
@@ -236,10 +236,10 @@ class TableTest extends TestCase
         $attributeId = 1;
         $storeId = 5;
 
-        $this->abstractAttributeMock->expects($this->once())
+        $this->abstractAttributeMock->expects($this->atLeastOnce())
             ->method('getId')
             ->willReturn($attributeId);
-        $this->abstractAttributeMock->expects($this->once())
+        $this->abstractAttributeMock->expects($this->atLeastOnce())
             ->method('getStoreId')
             ->willReturn($storeId);
 

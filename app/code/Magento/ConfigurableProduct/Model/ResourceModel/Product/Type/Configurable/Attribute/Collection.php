@@ -5,15 +5,15 @@
  */
 namespace Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable\Attribute;
 
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Model\Product;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\ConfigurableProduct\Model\Product\Type\Configurable\Attribute as Model;
-use Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable\Attribute;
 use Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable as ConfigurableResource;
+use Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable\Attribute;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\EntityManager\MetadataPool;
-use Magento\Catalog\Api\Data\ProductInterface;
 
 /**
  * Catalog Configurable Product Attribute Collection
@@ -43,11 +43,12 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      * @var \Magento\Catalog\Model\Product
      * @deprecated 100.3.0 Now collection supports fetching options for multiple products.
      * This field will be set to first element of products array.
+     * @see $products
      */
     protected $_product;
 
     /**
-     * Catalog data
+     * Catalog data helper
      *
      * @var \Magento\Catalog\Helper\Data
      */
@@ -61,7 +62,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
     protected $_productTypeConfigurable;
 
     /**
-     * Store manager
+     * Store manager instance
      *
      * @var \Magento\Store\Model\StoreManagerInterface
      */
@@ -198,6 +199,9 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
         \Magento\Framework\Profiler::start('TTT1:' . __METHOD__, ['group' => 'TTT1', 'method' => __METHOD__]);
         $this->_addProductAttributes();
         \Magento\Framework\Profiler::stop('TTT1:' . __METHOD__);
+        if ($this->getFlag('product_attributes_only')) {
+            return $this;
+        }
         \Magento\Framework\Profiler::start('TTT3:' . __METHOD__, ['group' => 'TTT3', 'method' => __METHOD__]);
         $this->_loadLabels();
         \Magento\Framework\Profiler::stop('TTT3:' . __METHOD__);
@@ -246,7 +250,8 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      * Add Associated Product Filters (From Product Type Instance)
      *
      * @return $this
-     * @deprecated 100.1.1
+     * @deprecated 100.1.1 Use product type instance directly
+     * @see Configurable::getUsedProducts()
      */
     public function _addAssociatedProductFilters()
     {
@@ -394,7 +399,8 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
     /**
      * Get MetadataPool instance
      *
-     * @deprecated 100.2.0
+     * @deprecated 100.2.0 Added for backward compatibility
+     * @see $metadataPool
      * @return MetadataPool
      */
     private function getMetadataPool()
@@ -408,7 +414,8 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
     /**
      * Get Configurable Resource
      *
-     * @deprecated 100.1.1
+     * @deprecated 100.1.1 Added for backward compatibility
+     * @see $configurableResource
      * @return ConfigurableResource
      */
     private function getConfigurableResource()

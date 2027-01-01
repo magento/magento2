@@ -72,6 +72,13 @@ class Type extends \Magento\Catalog\Model\Product\Type\AbstractType
     protected $_keyUsedSelectionsIds = '_cache_instance_used_selections_ids';
 
     /**
+     * Cache key for selections by ids
+     *
+     * @var string
+     */
+    private $keyUsedSelectionsBySet = '_cache_instance_used_selections_by_set';
+
+    /**
      * Cache key for used options
      *
      * @var string
@@ -843,28 +850,35 @@ class Type extends \Magento\Catalog\Model\Product\Type\AbstractType
 
         if (!$usedSelections || $usedSelectionsIds !== $selectionIds) {
             $storeId = $product->getStoreId();
-            /** @var Selections $usedSelections */
-            $usedSelections = $this->_bundleCollection->create();
-            $usedSelections
-                ->addAttributeToSelect('*')
-                ->setFlag('product_children', true)
-                ->addStoreFilter($this->getStoreFilter($product))
-                ->setStoreId($storeId)
-                ->setPositionOrder()
-                ->addFilterByRequiredOptions()
-                ->setSelectionIdsFilter($selectionIds);
+            $setKey = $storeId . '|' . implode(',', $selectionIds);
+            $selectionsBySet = $product->getData($this->keyUsedSelectionsBySet) ?? [];
+            if (!isset($selectionsBySet[$setKey])) {
+                /** @var Selections $usedSelections */
+                $usedSelections = $this->_bundleCollection->create();
+                $usedSelections
+                    ->addAttributeToSelect('*')
+                    ->setFlag('product_children', true)
+                    ->addStoreFilter($this->getStoreFilter($product))
+                    ->setStoreId($storeId)
+                    ->setPositionOrder()
+                    ->addFilterByRequiredOptions()
+                    ->setSelectionIdsFilter($selectionIds);
 
-            $this->selectionCollectionFilterApplier->apply(
-                $usedSelections,
-                'parent_product_id',
-                $product->getData($metadata->getLinkField())
-            );
+                $this->selectionCollectionFilterApplier->apply(
+                    $usedSelections,
+                    'parent_product_id',
+                    $product->getData($metadata->getLinkField())
+                );
 
-            if (!$this->_catalogData->isPriceGlobal() && $storeId) {
-                $websiteId = $this->_storeManager->getStore($storeId)
-                    ->getWebsiteId();
-                $usedSelections->joinPrices($websiteId);
+                if (!$this->_catalogData->isPriceGlobal() && $storeId) {
+                    $websiteId = $this->_storeManager->getStore($storeId)
+                        ->getWebsiteId();
+                    $usedSelections->joinPrices($websiteId);
+                }
+                $selectionsBySet[$setKey] = $usedSelections;
+                $product->setData($this->keyUsedSelectionsBySet, $selectionsBySet);
             }
+            $usedSelections = $selectionsBySet[$setKey];
             $product->setData($this->_keyUsedSelections, $usedSelections);
             $product->setData($this->_keyUsedSelectionsIds, $selectionIds);
         }

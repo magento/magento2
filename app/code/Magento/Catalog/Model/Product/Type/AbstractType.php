@@ -654,7 +654,7 @@ abstract class AbstractType
     public function checkProductBuyState($product)
     {
         if (!$product->getSkipCheckRequiredOption() && $product->getHasOptions()) {
-            $options = $product->getProductOptionsCollection();
+            $options = $product->getOptions() ?? $product->getProductOptionsCollection();
             foreach ($options as $option) {
                 if ($option->getIsRequire()) {
                     $customOption = $product->getCustomOption(self::OPTION_PREFIX . $option->getId());
