@@ -2039,6 +2039,14 @@ class Create extends \Magento\Framework\DataObject implements \Magento\Checkout\
                 if ($customer->getDefaultBilling() === null) {
                     $customerAddress->setIsDefaultBilling(true);
                 }
+                // An address shared with shipping is saved only here, so it must become both defaults.
+                if (!$customer->getId()
+                    && $customer->getDefaultShipping() === null
+                    && !$this->getQuote()->isVirtual()
+                    && $this->getShippingAddress()->getSameAsBilling()
+                ) {
+                    $customerAddress->setIsDefaultShipping(true);
+                }
                 break;
             case \Magento\Quote\Model\Quote\Address::ADDRESS_TYPE_SHIPPING:
                 if ($customer->getDefaultShipping() === null) {
