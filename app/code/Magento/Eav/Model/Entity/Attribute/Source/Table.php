@@ -40,6 +40,13 @@ class Table extends \Magento\Eav\Model\Entity\Attribute\Source\AbstractSource im
     private $storeManager;
 
     /**
+     * Option labels by store, attribute and option id
+     *
+     * @var array
+     */
+    private $optionLabels = [];
+
+    /**
      * @param \Magento\Eav\Model\ResourceModel\Entity\Attribute\Option\CollectionFactory $attrOptionCollectionFactory
      * @param \Magento\Eav\Model\ResourceModel\Entity\Attribute\OptionFactory $attrOptionFactory
      * @param StoreManagerInterface|null $storeManager
@@ -138,17 +145,10 @@ class Table extends \Magento\Eav\Model\Entity\Attribute\Source\AbstractSource im
      */
     public function getOptionText($value)
     {
-        $isMultiple = false;
         if (is_string($value) && strpos($value, ',') !== false) {
-            $isMultiple = true;
             $value = explode(',', $value);
-        }
-
-        $options = $this->getSpecificOptions($value, false);
-
-        if ($isMultiple) {
             $values = [];
-            foreach ($options as $item) {
+            foreach ($this->getSpecificOptions($value, false) as $item) {
                 if (in_array($item['value'], $value)) {
                     $values[] = $item['label'];
                 }
@@ -156,8 +156,26 @@ class Table extends \Magento\Eav\Model\Entity\Attribute\Source\AbstractSource im
             return $values;
         }
 
-        foreach ($options as $item) {
+        return is_scalar($value) ? $this->getOptionLabel((string)$value) : false;
+    }
+
+    /**
+     * Get label of a single option
+     *
+     * @param string $value
+     * @return string|bool
+     */
+    private function getOptionLabel(string $value)
+    {
+        $storeId = $this->getAttribute()->getStoreId() ?? $this->storeManager->getStore()->getId();
+        $attributeId = $this->getAttribute()->getId();
+        if (isset($this->optionLabels[$storeId][$attributeId][$value])) {
+            return $this->optionLabels[$storeId][$attributeId][$value];
+        }
+
+        foreach ($this->getSpecificOptions($value, false) as $item) {
             if ($item['value'] == $value) {
+                $this->optionLabels[$storeId][$attributeId][$value] = $item['label'];
                 return $item['label'];
             }
         }
@@ -291,5 +309,6 @@ class Table extends \Magento\Eav\Model\Entity\Attribute\Source\AbstractSource im
     {
         $this->_optionsDefault = [];
         $this->_options = null;
+        $this->optionLabels = [];
     }
 }

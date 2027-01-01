@@ -64,6 +64,13 @@ class Configurable extends \Magento\Catalog\Model\Product\Type\AbstractType impl
     protected $_usedAttributes = '_cache_instance_used_attributes';
 
     /**
+     * Cache key for attributes without options
+     *
+     * @var string
+     */
+    private $usedAttributesWithoutOptions = '_cache_instance_used_attributes_without_options';
+
+    /**
      * Cache key for configurable attributes
      *
      * @var string
@@ -984,9 +991,7 @@ class Configurable extends \Magento\Catalog\Model\Product\Type\AbstractType impl
                 return $attributes;
             }
             $data = $this->serializer->unserialize($data);
-            $this->getUsedProductAttributeIds($product);
-
-            $usedAttributes = $product->getData($this->_usedAttributes);
+            $usedAttributes = $this->getUsedAttributesWithoutOptions($product);
 
             foreach ($data as $attributeId => $attributeValue) {
                 if (isset($usedAttributes[$attributeId])) {
@@ -1012,6 +1017,33 @@ class Configurable extends \Magento\Catalog\Model\Product\Type\AbstractType impl
         }
         \Magento\Framework\Profiler::stop('CONFIGURABLE:' . __METHOD__);
         return $attributes;
+    }
+
+    /**
+     * Get used attributes without loading options
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @return array
+     */
+    private function getUsedAttributesWithoutOptions($product): array
+    {
+        if (!$product->getId() || $product->hasData($this->_configurableAttributes)) {
+            $this->getUsedProductAttributes($product);
+            return $product->getData($this->_usedAttributes) ?? [];
+        }
+
+        if (!$product->hasData($this->usedAttributesWithoutOptions)) {
+            $usedAttributes = [];
+            $collection = $this->getConfigurableAttributeCollection($product)
+                ->setFlag('product_attributes_only', true);
+            foreach ($collection as $attribute) {
+                if (null !== $attribute->getProductAttribute()) {
+                    $usedAttributes[$attribute->getProductAttribute()->getId()] = $attribute;
+                }
+            }
+            $product->setData($this->usedAttributesWithoutOptions, $usedAttributes);
+        }
+        return $product->getData($this->usedAttributesWithoutOptions);
     }
 
     /**
@@ -1619,7 +1651,7 @@ class Configurable extends \Magento\Catalog\Model\Product\Type\AbstractType impl
         ];
 
         $usedAttributes = array_map(
-            function($attr) {
+            function ($attr) {
                 return $attr->getAttributeCode();
             },
             $this->getUsedProductAttributes($product)
