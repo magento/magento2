@@ -64,6 +64,8 @@ class SchemaGenerator implements SchemaGeneratorInterface
                         return null;
                     }
                 },
+                // Avoid loading all types
+                'scalarOverrides' => [],
                 'types' => function () {
                     $typesImplementors = [];
                     foreach ($this->config->getDeclaredTypes() as $type) {

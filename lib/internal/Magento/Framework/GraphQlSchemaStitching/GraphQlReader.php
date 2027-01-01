@@ -7,7 +7,12 @@ declare(strict_types=1);
 
 namespace Magento\Framework\GraphQlSchemaStitching;
 
-use GraphQL\Type\Definition\ScalarType;
+use GraphQL\Language\AST\DocumentNode;
+use GraphQL\Language\AST\EnumTypeDefinitionNode;
+use GraphQL\Language\AST\InputObjectTypeDefinitionNode;
+use GraphQL\Language\AST\TypeDefinitionNode;
+use GraphQL\Language\Parser;
+use GraphQL\Type\Definition\Type;
 use GraphQL\Utils\BuildSchema;
 use Magento\Framework\Config\FileResolverInterface;
 use Magento\Framework\Config\ReaderInterface;
@@ -88,122 +93,131 @@ class GraphQlReader implements ReaderInterface
          *
          * Compatible with @see GraphQlReader::parseTypes
          */
-        $typesToRedo = [];
-        $knownTypes = [];
+        $typeParts = [];
         foreach ($schemaFiles as $partialSchemaContent) {
-            $partialSchemaTypes = $this->parseTypesWithUnionHandling($partialSchemaContent);
-
-            // Filter out duplicated ones and save them into a list to be retried
-            $tmpTypes = $knownTypes;
-            foreach ($partialSchemaTypes as $intendedKey => $partialSchemaType) {
-                if (isset($tmpTypes[$intendedKey])) {
-                    if (!isset($typesToRedo[$intendedKey])) {
-                        $typesToRedo[$intendedKey] = [];
-                    }
-                    $typesToRedo[$intendedKey][] = $partialSchemaType;
-                    continue;
-                }
-                $tmpTypes[$intendedKey] = $partialSchemaType;
-            }
-            $knownTypes = $tmpTypes;
-        }
-
-        /**
-         * Read this large batch of data, this builds most of the $results array
-         */
-        $schemaContent = implode("\n", $knownTypes);
-        $results = $this->readPartialTypes($schemaContent);
-
-        /**
-         * Go over the list of types to be retried and batch them up into as few batches as possible
-         */
-        $typesToRedoBatches = [];
-        foreach ($typesToRedo as $type => $batches) {
-            foreach ($batches as $id => $data) {
-                if (!isset($typesToRedoBatches[$id])) {
-                    $typesToRedoBatches[$id] = [];
-                }
-                $typesToRedoBatches[$id][$type] = $data;
+            foreach ($this->parseTypesWithUnionHandling($partialSchemaContent) as $typeName => $typeContent) {
+                $typeParts[$typeName][] = $typeContent;
             }
         }
 
-        /**
-         * Process each remaining batch with the minimal amount of additional schema data for performance
-         */
-        foreach ($typesToRedoBatches as $typesToRedoBatch) {
-            $typesToUse =  $this->getTypesToUse($typesToRedoBatch, $knownTypes);
-            $knownTypes = $typesToUse + $knownTypes;
-            $schemaContent = implode("\n", $typesToUse);
-
-            $partialResults = $this->readPartialTypes($schemaContent);
-            $results = array_replace_recursive($results, $partialResults);
-        }
-
+        $results = $this->readTypes($this->sortTypeParts($typeParts));
         $results = $this->copyInterfaceFieldsToConcreteTypes($results);
         return $results;
     }
 
     /**
-     * Get the minimum amount of additional types so that performance is improved
+     * Put first declarations before repeated ones
      *
-     * The use of a strpos check here is a bit odd in the context of feeding data into an AST but for the performance
-     * gains and to prevent downtime it is necessary
-     *
-     * @link https://github.com/webonyx/graphql-php/issues/244
-     * @link https://github.com/webonyx/graphql-php/issues/244#issuecomment-383912418
-     *
-     * @param array $typesToRedoBatch
-     * @param array $types
-     * @return array
+     * @param array $typeParts
+     * @return string[]
      */
-    private function getTypesToUse($typesToRedoBatch, $types): array
+    private function sortTypeParts(array $typeParts): array
     {
-        $totalKnownSymbolsCount = count($typesToRedoBatch) + count($types);
-
-        $typesToUse = $typesToRedoBatch;
-        for ($i=0; $i < $totalKnownSymbolsCount; $i++) {
-            $changesMade = false;
-            $schemaContent = implode("\n", $typesToUse);
-            foreach ($types as $type => $schema) {
-                if ((!isset($typesToUse[$type]) && strpos($schemaContent, $type) !== false)) {
-                    $typesToUse[$type] = $schema;
-                    $changesMade = true;
+        $result = [];
+        for ($position = 0; $typeParts; $position++) {
+            foreach ($typeParts as $typeName => $parts) {
+                if (isset($parts[$position])) {
+                    $result[] = $parts[$position];
+                } else {
+                    unset($typeParts[$typeName]);
                 }
             }
-            if (!$changesMade) {
-                break;
-            }
         }
-        return $typesToUse;
+
+        return $result;
     }
 
     /**
-     * Extract types as string from schema as string
+     * Read types and merge repeated ones
      *
-     * @param string $graphQlSchemaContent
-     * @return string[] [$typeName => $typeDeclaration, ...]
+     * @param string[] $typeContents
+     * @return array
+     * @throws \LogicException
      */
-    private function readPartialTypes(string $graphQlSchemaContent): array
+    private function readTypes(array $typeContents): array
     {
-        $partialResults = [];
+        $document = Parser::parse(
+            $this->addPlaceHolderInSchema(implode("\n", $typeContents)),
+            ['noLocation' => true]
+        );
+        $repeatedTypes = $this->separateRepeatedTypes($document);
+        $schema = BuildSchema::build($document, null, ['assumeValid'=> true, 'assumeValidSDL' => true]);
+        $partNames = array_merge([], ...array_values($repeatedTypes));
 
-        $graphQlSchemaContent = $this->addPlaceHolderInSchema($graphQlSchemaContent);
-
-        $schema = BuildSchema::build($graphQlSchemaContent, null, ['assumeValid'=> true, 'assumeValidSDL' => true]);
-
+        $results = [];
         foreach ($schema->getTypeMap() as $typeName => $typeMeta) {
-            // Only process custom types and skip built-in object types
-            if (!in_array($typeMeta, \GraphQL\Type\Definition\Type::builtInTypes())) {
-                $type = $this->typeReader->read($typeMeta);
-                if (!empty($type)) {
-                    $partialResults[$typeName] = $type;
-                } else {
+            // Skip built-in types
+            if (isset($partNames[$typeName]) || in_array($typeMeta, Type::builtInTypes())) {
+                continue;
+            }
+            foreach (array_keys($repeatedTypes[$typeName] ?? [$typeName => true]) as $partName) {
+                $partMeta = $schema->getType($partName);
+                $partMeta->name = $typeName;
+                $type = $this->typeReader->read($partMeta);
+                if (empty($type)) {
                     throw new \LogicException("'{$typeName}' cannot be processed.");
                 }
+                $results = array_replace_recursive(
+                    $results,
+                    $this->removePlaceholderFromResults([$typeName => $type])
+                );
             }
         }
 
-        return $this->removePlaceholderFromResults($partialResults);
+        return $results;
+    }
+
+    /**
+     * Rename declarations of repeated types
+     *
+     * @param DocumentNode $document
+     * @return array
+     */
+    private function separateRepeatedTypes(DocumentNode $document): array
+    {
+        $definitions = [];
+        foreach ($document->definitions as $definition) {
+            if ($definition instanceof TypeDefinitionNode) {
+                $definitions[$definition->getName()->value][] = $definition;
+            }
+        }
+
+        $result = [];
+        foreach ($definitions as $typeName => $parts) {
+            if (count($parts) === 1) {
+                continue;
+            }
+            // Other types refer to this one
+            $mainType = $parts[0];
+            $parts[0] = clone $mainType;
+            $parts[0]->name = clone $mainType->name;
+            $document->definitions[] = $parts[0];
+            foreach ($parts as $position => $part) {
+                if ($position > 0) {
+                    $this->addValues($mainType, $part);
+                }
+                $part->name->value = $typeName . '#' . $position;
+                $result[$typeName][$part->name->value] = true;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Add values needed to read argument defaults
+     *
+     * @param TypeDefinitionNode $type
+     * @param TypeDefinitionNode $part
+     * @return void
+     */
+    private function addValues(TypeDefinitionNode $type, TypeDefinitionNode $part): void
+    {
+        if ($type instanceof EnumTypeDefinitionNode && $part instanceof EnumTypeDefinitionNode) {
+            $type->values = $type->values->merge($part->values);
+        } elseif ($type instanceof InputObjectTypeDefinitionNode && $part instanceof InputObjectTypeDefinitionNode) {
+            $type->fields = $type->fields->merge($part->fields);
+        }
     }
 
     /**
@@ -275,20 +289,15 @@ class GraphQlReader implements ReaderInterface
             $matches
         );
 
-        $parsedTypes = [];
-
-        if (!empty($matches)) {
-            foreach ($matches[0] as $matchKey => $matchValue) {
-                $matches[0][$matchKey] = $this->convertInterfacesToAnnotations($matchValue);
-            }
-
-            /**
-             * $matches[0] is an indexed array with the whole type definitions
-             * $matches[2] is an indexed array with type names
-             */
-            $parsedTypes = array_combine($matches[2], $matches[0]);
+        foreach ($matches[0] as $matchKey => $matchValue) {
+            $matches[0][$matchKey] = $this->convertInterfacesToAnnotations($matchValue);
         }
-        return $parsedTypes;
+
+        /**
+         * $matches[0] is an indexed array with the whole type definitions
+         * $matches[2] is an indexed array with type names
+         */
+        return array_combine($matches[2], $matches[0]);
     }
 
     /**
@@ -300,7 +309,7 @@ class GraphQlReader implements ReaderInterface
     private function copyInterfaceFieldsToConcreteTypes(array $source): array
     {
         foreach ($source as $interface) {
-            if ($interface['type'] ?? '' == InterfaceType::GRAPHQL_INTERFACE) {
+            if (($interface['type'] ?? '') === InterfaceType::GRAPHQL_INTERFACE) {
                 foreach ($source as $typeName => $type) {
                     if (isset($type['implements'])
                         && isset($type['implements'][$interface['name']])
@@ -337,30 +346,25 @@ class GraphQlReader implements ReaderInterface
             $allMatchesForImplements
         );
 
-        if (!empty($allMatchesForImplements)) {
-            foreach (array_unique($allMatchesForImplements[0]) as $implementsString) {
-                $implementsString = $implementsString ?? '';
-                $implementsStatementString = preg_replace(
-                    "/{$spacePattern}{$implementsKindsPattern}{$spacePattern}/m",
-                    '',
-                    $implementsString
-                );
-                preg_match_all(
-                    "/{$typeNamePattern}+/im",
-                    $implementsStatementString,
-                    $implementationsMatches
-                );
+        foreach (array_unique($allMatchesForImplements[0]) as $implementsString) {
+            $implementsStatementString = preg_replace(
+                "/{$spacePattern}{$implementsKindsPattern}{$spacePattern}/m",
+                '',
+                $implementsString
+            );
+            preg_match_all(
+                "/{$typeNamePattern}+/im",
+                $implementsStatementString,
+                $implementationsMatches
+            );
 
-                if (!empty($implementationsMatches)) {
-                    $annotationString = ' @implements(interfaces: [';
-                    foreach ($implementationsMatches[0] as $interfaceName) {
-                        $annotationString.= "\"{$interfaceName}\", ";
-                    }
-                    $annotationString = rtrim($annotationString, ', ');
-                    $annotationString .= ']) ';
-                    $graphQlSchemaContent = str_replace($implementsString, $annotationString, $graphQlSchemaContent);
-                }
+            $annotationString = ' @implements(interfaces: [';
+            foreach ($implementationsMatches[0] as $interfaceName) {
+                $annotationString.= "\"{$interfaceName}\", ";
             }
+            $annotationString = rtrim($annotationString, ', ');
+            $annotationString .= ']) ';
+            $graphQlSchemaContent = str_replace($implementsString, $annotationString, $graphQlSchemaContent);
         }
 
         return $graphQlSchemaContent;
