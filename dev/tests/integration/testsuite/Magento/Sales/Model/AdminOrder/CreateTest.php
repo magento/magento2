@@ -473,6 +473,81 @@ class CreateTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * A new customer's address shared by billing and shipping is saved once and serves as both defaults.
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDataFixture Magento/Catalog/_files/product_virtual.php
+     * @magentoDbIsolation enabled
+     * @magentoAppIsolation enabled
+     * @param int $productId
+     * @param int $saveInAddressBook
+     * @param int $expectedAddresses
+     * @param bool $expectedDefaultShipping
+     */
+    #[DataProvider('createOrderNewCustomerSharedAddressDataProvider')]
+    public function testCreateOrderNewCustomerSharedAddress(
+        int $productId,
+        int $saveInAddressBook,
+        int $expectedAddresses,
+        bool $expectedDefaultShipping
+    ) {
+        $shippingMethod = 'freeshipping_freeshipping';
+        $paymentMethod = 'checkmo';
+        $customerEmail = 'shared_address@example.com';
+        $orderData = [
+            'currency' => 'USD',
+            'account' => ['group_id' => '1', 'email' => $customerEmail],
+            'billing_address' => array_merge(
+                $this->getValidAddressData(),
+                ['save_in_address_book' => $saveInAddressBook]
+            ),
+            'shipping_method' => $shippingMethod,
+            'comment' => ['customer_note' => ''],
+            'send_confirmation' => false,
+        ];
+
+        $this->preparePreconditionsForCreateOrder(
+            $productId,
+            $customerEmail,
+            $shippingMethod,
+            1,
+            ['method' => $paymentMethod],
+            $orderData,
+            $paymentMethod
+        );
+        $orderId = $this->model->createOrder()->getId();
+
+        /** @var Order $order */
+        $order = $this->objectManager->create(Order::class)->load($orderId);
+        /** @var Customer $customer */
+        $customer = $this->objectManager->create(Customer::class)->load($order->getCustomerId());
+        $addressIds = array_map('intval', $customer->getAddressesCollection()->getAllIds());
+        $addressId = $addressIds[0] ?? 0;
+
+        self::assertCount($expectedAddresses, $addressIds);
+        self::assertSame($addressId, (int)$customer->getDefaultBilling());
+        self::assertSame($expectedDefaultShipping ? $addressId : 0, (int)$customer->getDefaultShipping());
+        self::assertSame($addressId, (int)$order->getBillingAddress()->getCustomerAddressId());
+        if (!$order->getIsVirtual()) {
+            self::assertSame($addressId, (int)$order->getShippingAddress()->getCustomerAddressId());
+        }
+    }
+
+    /**
+     * Product ID, save in address book, expected number of addresses, expected default shipping address.
+     *
+     * @return array
+     */
+    public static function createOrderNewCustomerSharedAddressDataProvider(): array
+    {
+        return [
+            'physical order' => [1, 1, 1, true],
+            'physical order, address not saved' => [1, 0, 0, false],
+            'virtual order' => [21, 1, 1, false],
+        ];
+    }
+
+    /**
      * Tests order creation with new customer after failed first place order action.
      *
      * @magentoDataFixture Magento/Catalog/_files/product_simple.php
@@ -821,7 +896,7 @@ class CreateTest extends \PHPUnit\Framework\TestCase
             'Precondition failed: Address data is invalid in create order model'
         );
         self::assertEquals(
-            'Simple Product',
+            $product->getName(),
             $this->model->getQuote()->getItemByProduct($product)->getData('name'),
             'Precondition failed: Quote items data is invalid in create order model'
         );
