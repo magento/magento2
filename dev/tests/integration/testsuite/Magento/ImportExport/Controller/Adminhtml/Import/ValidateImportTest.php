@@ -6,8 +6,11 @@
 
 namespace Magento\ImportExport\Controller\Adminhtml\Import;
 
+use Magento\Framework\App\Filesystem\DirectoryList as AppDirectoryList;
+use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\DirectoryList;
 use Magento\Framework\HTTP\Adapter\FileTransferFactory;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\ImportExport\Model\Import;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,10 +28,60 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
      * @throws \Magento\Framework\Exception\FileSystemException
      * @backupGlobals enabled
      * @magentoDbIsolation enabled
-     * @SuppressWarnings(PHPMD.Superglobals)
      */
     #[DataProvider('validationDataProvider')]
     public function testValidationReturn(string $fileName, string $mimeType, string $message, string $delimiter): void
+    {
+        $this->dispatchValidation($fileName, $mimeType, $delimiter);
+
+        $this->assertStringContainsString($message, $this->getResponse()->getBody());
+        $this->assertStringNotContainsString('The file was not uploaded.', $this->getResponse()->getBody());
+        $this->assertDoesNotMatchRegularExpression(
+            '/clear[^\[]*\[[^\]]*(import_file|import_image_archive)[^\]]*\]/m',
+            $this->getResponse()->getBody()
+        );
+    }
+
+    /**
+     * @backupGlobals enabled
+     * @magentoDbIsolation enabled
+     */
+    public function testSourceFileOfAnotherImportIsNotReplacedWhileItIsValidated(): void
+    {
+        $directory = $this->_objectManager->get(Filesystem::class)
+            ->getDirectoryWrite(AppDirectoryList::VAR_IMPORT_EXPORT);
+        $sourceFile = 'importexport/catalog_product.csv';
+        $directory->writeFile($sourceFile, 'rows of another import');
+        $lockManager = $this->createStub(LockManagerInterface::class);
+        $lockManager->method('lock')->willReturn(false);
+        $this->_objectManager->addSharedInstance($lockManager, 'busyImportLockManager');
+        $this->_objectManager->configure(
+            [Validate::class => ['arguments' => ['lockManager' => ['instance' => 'busyImportLockManager']]]]
+        );
+
+        try {
+            $this->dispatchValidation('catalog_product.csv', 'text/csv', ',');
+
+            $this->assertStringContainsString(
+                'Another import file is being checked. Please try again later.',
+                $this->getResponse()->getBody()
+            );
+            $this->assertSame('rows of another import', $directory->readFile($sourceFile));
+        } finally {
+            $directory->delete($sourceFile);
+        }
+    }
+
+    /**
+     * Upload the file and dispatch the "Check Data" request
+     *
+     * @param string $fileName
+     * @param string $mimeType
+     * @param string $delimiter
+     * @return void
+     * @SuppressWarnings(PHPMD.Superglobals)
+     */
+    private function dispatchValidation(string $fileName, string $mimeType, string $delimiter): void
     {
         $validationStrategy = ProcessingErrorAggregatorInterface::VALIDATION_STRATEGY_STOP_ON_ERROR;
 
@@ -70,13 +123,6 @@ class ValidateImportTest extends \Magento\TestFramework\TestCase\AbstractBackend
         );
 
         $this->dispatch('backend/admin/import/validate');
-
-        $this->assertStringContainsString($message, $this->getResponse()->getBody());
-        $this->assertStringNotContainsString('The file was not uploaded.', $this->getResponse()->getBody());
-        $this->assertDoesNotMatchRegularExpression(
-            '/clear[^\[]*\[[^\]]*(import_file|import_image_archive)[^\]]*\]/m',
-            $this->getResponse()->getBody()
-        );
     }
 
     /**

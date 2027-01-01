@@ -7,15 +7,24 @@ declare(strict_types=1);
 
 namespace Magento\ImportExport\Controller\Adminhtml\Import;
 
+use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\View\Result\Redirect;
 use Magento\Framework\App\Action\HttpPostActionInterface as HttpPostActionInterface;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Magento\Framework\Escaper;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\View\Result\Layout;
 use Magento\ImportExport\Block\Adminhtml\Import\Frame\Result;
 use Magento\ImportExport\Controller\Adminhtml\ImportResult as ImportResultController;
+use Magento\ImportExport\Helper\Report;
+use Magento\ImportExport\Model\History as ModelHistory;
 use Magento\ImportExport\Model\Import;
 use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorInterface;
+use Magento\ImportExport\Model\Import\RenderErrorMessages;
+use Magento\ImportExport\Model\Report\ReportProcessorInterface;
 
 /**
  * Import validate controller action.
@@ -23,6 +32,10 @@ use Magento\ImportExport\Model\Import\ErrorProcessing\ProcessingErrorAggregatorI
  */
 class Validate extends ImportResultController implements HttpPostActionInterface
 {
+    private const LOCK_PREFIX = 'import_source_';
+
+    private const LOCK_TIMEOUT = 60;
+
     /**
      * @var Import
      */
@@ -32,6 +45,40 @@ class Validate extends ImportResultController implements HttpPostActionInterface
      * @var Import
      */
     private $_validateRowError = false;
+
+    /**
+     * @var LockManagerInterface
+     */
+    private LockManagerInterface $lockManager;
+
+    /**
+     * @param Context $context
+     * @param ReportProcessorInterface $reportProcessor
+     * @param ModelHistory $historyModel
+     * @param Report $reportHelper
+     * @param Escaper|null $escaper
+     * @param RenderErrorMessages|null $renderErrorMessages
+     * @param LockManagerInterface|null $lockManager
+     */
+    public function __construct(
+        Context $context,
+        ReportProcessorInterface $reportProcessor,
+        ModelHistory $historyModel,
+        Report $reportHelper,
+        ?Escaper $escaper = null,
+        ?RenderErrorMessages $renderErrorMessages = null,
+        ?LockManagerInterface $lockManager = null
+    ) {
+        parent::__construct(
+            $context,
+            $reportProcessor,
+            $historyModel,
+            $reportHelper,
+            $escaper,
+            $renderErrorMessages
+        );
+        $this->lockManager = $lockManager ?? ObjectManager::getInstance()->get(LockManagerInterface::class);
+    }
 
     /**
      * Validate uploaded files action
@@ -51,9 +98,7 @@ class Validate extends ImportResultController implements HttpPostActionInterface
             $resultBlock->addAction('show', 'import_validation_container');
             $import = $this->getImport()->setData($data);
             try {
-                $source = $import->uploadFileAndGetSource();
-                $this->_eventManager->dispatch('log_admin_import');
-                $this->processValidationResult($import->validateSource($source), $resultBlock);
+                $this->processValidationResult($this->uploadAndValidate($import), $resultBlock);
                 $ids = $import->getValidatedIds();
                 if (count($ids) > 0) {
                     $resultBlock->addAction('value', Import::FIELD_IMPORT_IDS, $ids);
@@ -78,6 +123,32 @@ class Validate extends ImportResultController implements HttpPostActionInterface
         $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
         $resultRedirect->setPath('adminhtml/*/index');
         return $resultRedirect;
+    }
+
+    /**
+     * Upload the source file and validate it
+     *
+     * All imports of an entity share one source file name, so a file must not be replaced until its rows are read.
+     *
+     * @param Import $import
+     * @return bool
+     * @throws LocalizedException
+     */
+    private function uploadAndValidate(Import $import): bool
+    {
+        $lockName = self::LOCK_PREFIX . hash('sha256', (string)$import->getEntity());
+        if (!$this->lockManager->lock($lockName, self::LOCK_TIMEOUT)) {
+            throw new LocalizedException(__('Another import file is being checked. Please try again later.'));
+        }
+
+        try {
+            $source = $import->uploadFileAndGetSource();
+            $this->_eventManager->dispatch('log_admin_import');
+
+            return $import->validateSource($source);
+        } finally {
+            $this->lockManager->unlock($lockName);
+        }
     }
 
     /**

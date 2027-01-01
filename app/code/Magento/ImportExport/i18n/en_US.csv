@@ -137,3 +137,4 @@ Summary,Summary
 "The export ""%1"" did not complete. Start a new export. If the problem continues, ask your system administrator to check the logs.","The export ""%1"" did not complete. Start a new export. If the problem continues, ask your system administrator to check the logs."
 "Export outcome could not be confirmed","Export outcome could not be confirmed"
 "We could not confirm whether the export ""%1"" completed. Check the Export page before starting another export.","We could not confirm whether the export ""%1"" completed. Check the Export page before starting another export."
+"Another import file is being checked. Please try again later.","Another import file is being checked. Please try again later."
