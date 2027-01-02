@@ -36,7 +36,7 @@ class Region extends \Magento\Eav\Model\Entity\Attribute\Source\Table
     public function getAllOptions($withEmpty = true, $defaultValues = false)
     {
         if (!$this->_options) {
-            $this->_options = $this->_createRegionsCollection()->load()->toOptionArray();
+            $this->_options = $this->_createRegionsCollection()->toOptionArray();
         }
         return $this->_options;
     }

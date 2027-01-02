@@ -9,6 +9,7 @@ namespace Magento\Directory\Test\Unit\Helper;
 
 use Magento\Directory\Helper\Data;
 use Magento\Directory\Model\AllowedCountries;
+use Magento\Directory\Model\CountryRegionCache;
 use Magento\Directory\Model\CurrencyFactory;
 use Magento\Directory\Model\ResourceModel\Country\Collection as CountryCollection;
 use Magento\Directory\Model\ResourceModel\Region\Collection as RegionCollection;
@@ -20,6 +21,7 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Json\Helper\Data as JsonDataHelper;
+use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
@@ -109,6 +111,7 @@ class DataTest extends TestCase
             'jsonHelper' => $this->jsonHelperMock,
             'storeManager' => $storeManager,
             'currencyFactory' => $currencyFactory,
+            'countryRegionCache' => new CountryRegionCache($configCacheType, new Json()),
         ];
         $this->_object = $objectManager->getObject(Data::class, $arguments);
     }

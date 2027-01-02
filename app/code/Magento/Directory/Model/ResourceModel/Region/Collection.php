@@ -7,6 +7,7 @@
 namespace Magento\Directory\Model\ResourceModel\Region;
 
 use Magento\Directory\Model\AllowedCountries;
+use Magento\Directory\Model\CountryRegionCache;
 use Magento\Framework\App\ObjectManager;
 use Magento\Store\Model\ScopeInterface;
 
@@ -45,6 +46,11 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
     private $allowedCountriesReader;
 
     /**
+     * @var CountryRegionCache
+     */
+    private $countryRegionCache;
+
+    /**
      * @param \Magento\Framework\Data\Collection\EntityFactory $entityFactory
      * @param \Psr\Log\LoggerInterface $logger
      * @param \Magento\Framework\Data\Collection\Db\FetchStrategyInterface $fetchStrategy
@@ -52,6 +58,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      * @param \Magento\Framework\Locale\ResolverInterface $localeResolver
      * @param mixed $connection
      * @param \Magento\Framework\Model\ResourceModel\Db\AbstractDb $resource
+     * @param CountryRegionCache|null $countryRegionCache
      */
     public function __construct(
         \Magento\Framework\Data\Collection\EntityFactory $entityFactory,
@@ -60,8 +67,10 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
         \Magento\Framework\Event\ManagerInterface $eventManager,
         \Magento\Framework\Locale\ResolverInterface $localeResolver,
         ?\Magento\Framework\DB\Adapter\AdapterInterface $connection = null,
-        ?\Magento\Framework\Model\ResourceModel\Db\AbstractDb $resource = null
+        ?\Magento\Framework\Model\ResourceModel\Db\AbstractDb $resource = null,
+        ?CountryRegionCache $countryRegionCache = null
     ) {
+        $this->countryRegionCache = $countryRegionCache ?? ObjectManager::getInstance()->get(CountryRegionCache::class);
         $this->_localeResolver = $localeResolver;
         $this->_resource = $resource;
         parent::__construct($entityFactory, $logger, $fetchStrategy, $eventManager, $connection, $resource);
@@ -81,6 +90,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
 
         $this->addOrder('name', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
         $this->addOrder('default_name', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
+        $this->addOrder('main_table.region_id', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
     }
 
     /**
@@ -107,7 +117,8 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      * Return Allowed Countries reader
      *
      * @return \Magento\Directory\Model\AllowedCountries
-     * @deprecated 100.1.4
+     * @deprecated 100.1.4 Added for backward compatibility
+     * @see $allowedCountriesReader
      */
     private function getAllowedCountriesReader()
     {
@@ -120,6 +131,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
 
     /**
      * Set allowed countries filter based on the given store.
+     *
      * This is a convenience method for collection filtering based on store configuration settings.
      *
      * @param null|int|string|\Magento\Store\Model\Store $store
@@ -236,6 +248,40 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      */
     public function toOptionArray()
     {
+        $options = $this->isLoaded() || $this->_items ? $this->getRegionOptions() : $this->getCachedRegionOptions();
+
+        if (count($options) > 0) {
+            array_unshift(
+                $options,
+                ['title' => '', 'value' => '', 'label' => __('Please select a region, state or province.')]
+            );
+        }
+        return $options;
+    }
+
+    /**
+     * Get cached region options
+     *
+     * @return array
+     */
+    private function getCachedRegionOptions(): array
+    {
+        $this->_renderFilters()->_renderOrders()->_renderLimit();
+
+        return $this->countryRegionCache->get(
+            'REGION_OPTIONS',
+            [$this->getSelect()->assemble(), $this->_bindParams],
+            fn () => $this->getRegionOptions()
+        );
+    }
+
+    /**
+     * Get region options
+     *
+     * @return array
+     */
+    private function getRegionOptions(): array
+    {
         $options = [];
         $propertyMap = [
             'value' => 'region_id',
@@ -252,12 +298,6 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
             $options[] = $option;
         }
 
-        if (count($options) > 0) {
-            array_unshift(
-                $options,
-                ['title' => '', 'value' => '', 'label' => __('Please select a region, state or province.')]
-            );
-        }
         return $options;
     }
 }
