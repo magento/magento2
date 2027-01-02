@@ -7,10 +7,11 @@ declare(strict_types=1);
 
 namespace Magento\Backend\Model\Auth;
 
+use Magento\Framework\Acl\Role\CurrentRoleContext;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
 use Magento\Framework\Stdlib\CookieManagerInterface;
-use Magento\Framework\Message\ManagerInterface;
 
 /**
  * Backend Auth session model
@@ -66,6 +67,11 @@ class Session extends \Magento\Framework\Session\SessionManager implements \Mage
     private $acl = null;
 
     /**
+     * @var CurrentRoleContext
+     */
+    private $roleContext;
+
+    /**
      * @param \Magento\Framework\App\Request\Http $request
      * @param \Magento\Framework\Session\SidResolverInterface $sidResolver
      * @param \Magento\Framework\Session\Config\ConfigInterface $sessionConfig
@@ -79,6 +85,7 @@ class Session extends \Magento\Framework\Session\SessionManager implements \Mage
      * @param \Magento\Backend\Model\UrlInterface $backendUrl
      * @param \Magento\Backend\App\ConfigInterface $config
      * @param ManagerInterface $messageManager
+     * @param CurrentRoleContext|null $roleContext
      * @throws \Magento\Framework\Exception\SessionException
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
@@ -95,12 +102,14 @@ class Session extends \Magento\Framework\Session\SessionManager implements \Mage
         \Magento\Framework\Acl\Builder $aclBuilder,
         \Magento\Backend\Model\UrlInterface $backendUrl,
         \Magento\Backend\App\ConfigInterface $config,
-        ?ManagerInterface $messageManager = null
+        ?ManagerInterface $messageManager = null,
+        ?CurrentRoleContext $roleContext = null
     ) {
         $this->_config = $config;
         $this->_aclBuilder = $aclBuilder;
         $this->_backendUrl = $backendUrl;
         $this->messageManager = $messageManager ?? ObjectManager::getInstance()->get(ManagerInterface::class);
+        $this->roleContext = $roleContext ?? ObjectManager::getInstance()->get(CurrentRoleContext::class);
         parent::__construct(
             $request,
             $sidResolver,
@@ -139,6 +148,7 @@ class Session extends \Magento\Framework\Session\SessionManager implements \Mage
             return $this;
         }
         if (!$this->getAcl() || $user->getReloadAclFlag()) {
+            $this->roleContext->setRoleId((int)$user->getAclRole());
             $this->setAcl($this->_aclBuilder->getAcl());
         }
         if ($user->getReloadAclFlag()) {
@@ -268,6 +278,7 @@ class Session extends \Magento\Framework\Session\SessionManager implements \Mage
             }
 
             $this->setIsFirstPageAfterLogin(true);
+            $this->roleContext->setRoleId((int)$this->getUser()->getAclRole());
             $this->setAcl($this->_aclBuilder->getAcl());
             $this->setUpdatedAt(time());
         }

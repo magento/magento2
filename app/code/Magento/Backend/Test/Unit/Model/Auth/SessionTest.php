@@ -11,14 +11,15 @@ use Magento\Backend\App\Config;
 use Magento\Backend\Model\Auth\Session;
 use Magento\Framework\Acl;
 use Magento\Framework\Acl\Builder;
+use Magento\Framework\Acl\Role\CurrentRoleContext;
 use Magento\Framework\Session\SessionStartChecker;
 use Magento\Framework\Session\Storage;
 use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
 use Magento\Framework\Stdlib\Cookie\PhpCookieManager;
 use Magento\Framework\Stdlib\Cookie\PublicCookieMetadata;
 use Magento\Framework\Stdlib\CookieManagerInterface;
-use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
+use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\User\Model\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -64,6 +65,11 @@ class SessionTest extends TestCase
     private $aclBuilder;
 
     /**
+     * @var CurrentRoleContext
+     */
+    private $roleContext;
+
+    /**
      * @var Session
      */
     private $session;
@@ -79,7 +85,7 @@ class SessionTest extends TestCase
     protected function setUp(): void
     {
         $this->objectManager = new ObjectManager($this);
-        
+
         $this->cookieMetadataFactory = $this->createPartialMock(
             CookieMetadataFactory::class,
             ['createPublicCookieMetadata']
@@ -105,6 +111,7 @@ class SessionTest extends TestCase
             ]
         );
         $this->aclBuilder = $this->createMock(Builder::class);
+        $this->roleContext = new CurrentRoleContext();
         $objects = [
             [
                 SessionStartChecker::class,
@@ -120,7 +127,8 @@ class SessionTest extends TestCase
                 'cookieManager' => $this->cookieManager,
                 'cookieMetadataFactory' => $this->cookieMetadataFactory,
                 'storage' => $this->storage,
-                'aclBuilder' => $this->aclBuilder
+                'aclBuilder' => $this->aclBuilder,
+                'roleContext' => $this->roleContext
             ]
         );
     }
@@ -139,14 +147,15 @@ class SessionTest extends TestCase
     public function testRefreshAcl($isUserPassedViaParams)
     {
         $aclMock = $this->createMock(Acl::class);
-        $this->aclBuilder->expects($this->any())->method('getAcl')->willReturn($aclMock);
+        $this->expectAclBuiltForRole(1, $aclMock);
         $userMock = $this->createPartialMockWithReflection(
             User::class,
-            ['getReloadAclFlag', 'setReloadAclFlag', 'unsetData', 'save']
+            ['getReloadAclFlag', 'setReloadAclFlag', 'unsetData', 'save', 'getAclRole']
         );
         $userMock->expects($this->any())->method('getReloadAclFlag')->willReturn(true);
         $userMock->expects($this->once())->method('setReloadAclFlag')->with('0')->willReturnSelf();
         $userMock->expects($this->once())->method('save');
+        $userMock->expects($this->once())->method('getAclRole')->willReturn('1');
         if ($isUserPassedViaParams) {
             $this->session->refreshAcl($userMock);
         } else {
@@ -154,6 +163,36 @@ class SessionTest extends TestCase
             $this->session->refreshAcl();
         }
         $this->assertSame($aclMock, $this->session->getAcl());
+    }
+
+    public function testProcessLogin()
+    {
+        $aclMock = $this->createMock(Acl::class);
+        $this->expectAclBuiltForRole(1, $aclMock);
+        $userMock = $this->createPartialMock(User::class, ['getAclRole']);
+        $userMock->expects($this->once())->method('getAclRole')->willReturn('1');
+        $this->storage->expects($this->any())->method('getUser')->willReturn($userMock);
+
+        $this->session->processLogin();
+
+        $this->assertSame($aclMock, $this->session->getAcl());
+    }
+
+    /**
+     * Check that the role is set before the ACL is built
+     *
+     * @param int $roleId
+     * @param Acl $acl
+     * @return void
+     */
+    private function expectAclBuiltForRole(int $roleId, Acl $acl): void
+    {
+        $this->aclBuilder->expects($this->once())
+            ->method('getAcl')
+            ->willReturnCallback(function () use ($roleId, $acl) {
+                $this->assertSame($roleId, $this->roleContext->getRoleId());
+                return $acl;
+            });
     }
 
     /**
