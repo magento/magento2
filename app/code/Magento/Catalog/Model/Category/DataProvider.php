@@ -420,19 +420,20 @@ class DataProvider extends ModifierPoolDataProvider
                         ? $this->formElement[$value]
                         : $value;
                 }
-                if ($attribute->usesSource()) {
-                    $source = $attribute->getSource();
-                    $currentCategory = $this->getCurrentCategory();
-                    if ($source instanceof SpecificSourceInterface && $currentCategory) {
-                        $options = $source->getOptionsFor($currentCategory);
-                    } else {
-                        $options = $source->getAllOptions();
-                    }
-                    foreach ($options as &$option) {
-                        $option['__disableTmpl'] = true;
-                    }
-                    $meta[$code]['options'] = $options;
+            }
+
+            if ($attribute->usesSource()) {
+                $source = $attribute->getSource();
+                $currentCategory = $this->getCurrentCategory();
+                if ($source instanceof SpecificSourceInterface && $currentCategory) {
+                    $options = $source->getOptionsFor($currentCategory);
+                } else {
+                    $options = $source->getAllOptions();
                 }
+                foreach ($options as &$option) {
+                    $option['__disableTmpl'] = true;
+                }
+                $meta[$code]['options'] = $options;
             }
 
             $rules = $this->eavValidationRules->build($attribute, $meta[$code]);
