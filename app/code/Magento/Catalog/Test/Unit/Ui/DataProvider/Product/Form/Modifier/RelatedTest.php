@@ -7,17 +7,19 @@ declare(strict_types=1);
 
 namespace Magento\Catalog\Test\Unit\Ui\DataProvider\Product\Form\Modifier;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\ProductLinkRepositoryInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Helper\Image as ImageHelper;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\ProductLink\Link;
+use Magento\Catalog\Model\ResourceModel\Product\Collection;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Catalog\Ui\Component\Listing\Columns\Price;
 use Magento\Catalog\Ui\DataProvider\Product\Form\Modifier\Related;
 use Magento\Eav\Api\AttributeSetRepositoryInterface;
 use Magento\Eav\Api\Data\AttributeSetInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -51,6 +53,11 @@ class RelatedTest extends AbstractModifierTestCase
     private $attributeSetRepository;
 
     /**
+     * @var CollectionFactory|MockObject
+     */
+    private $productCollectionFactory;
+
+    /**
      * @inheritdoc
      */
     protected function setUp(): void
@@ -61,6 +68,7 @@ class RelatedTest extends AbstractModifierTestCase
         $this->imageHelper = $this->createMock(ImageHelper::class);
         $this->status = $this->createMock(Status::class);
         $this->attributeSetRepository = $this->createMock(AttributeSetRepositoryInterface::class);
+        $this->productCollectionFactory = $this->createMock(CollectionFactory::class);
     }
 
     /**
@@ -75,6 +83,7 @@ class RelatedTest extends AbstractModifierTestCase
             'imageHelper' => $this->imageHelper,
             'status' => $this->status,
             'attributeSetRepository' => $this->attributeSetRepository,
+            'productCollectionFactory' => $this->productCollectionFactory,
         ]);
     }
 
@@ -123,13 +132,20 @@ class RelatedTest extends AbstractModifierTestCase
             ->willReturn('Enabled');
         $this->attributeSetRepository->method('get')
             ->willReturn($attributeSet);
-        $this->productRepository
+        // A product missing in the collection is loaded from the repository
+        $this->productRepository->expects($this->once())
             ->method('get')
-            ->willReturnCallback(
-                function (string $sku) use ($products) {
-                    return $products[$sku];
-                }
-            );
+            ->with('simple-7')
+            ->willReturn($products['simple-7']);
+        unset($products['simple-7']);
+        $collection = $this->objectManager->getCollectionMock(Collection::class, $products);
+        $collection->method('setStoreId')->willReturnSelf();
+        $collection->method('addAttributeToSelect')->willReturnSelf();
+        $collection->expects($this->once())
+            ->method('addFieldToFilter')
+            ->with('sku', ['in' => array_column($productLinks, 'linked_product_sku')])
+            ->willReturnSelf();
+        $this->productCollectionFactory->expects($this->once())->method('create')->willReturn($collection);
         $this->productLinkRepository->method('getList')
             ->willReturn(
                 array_map(
@@ -158,8 +174,7 @@ class RelatedTest extends AbstractModifierTestCase
     private function getProducts(): array
     {
         $products = [];
-        $n = 1;
-        do {
+        foreach (range(1, 19) as $n) {
             $sku = 'simple-' . $n;
             $product = $this->createMock(ProductInterface::class);
             $product->method('getId')->willReturn($n);
@@ -167,7 +182,7 @@ class RelatedTest extends AbstractModifierTestCase
             $product->method('getName')->willReturn('Simple ' . $n);
             $product->method('getPrice')->willReturn($n % 10);
             $products[$sku] = $product;
-        } while (++$n < 20);
+        }
         return $products;
     }
 
