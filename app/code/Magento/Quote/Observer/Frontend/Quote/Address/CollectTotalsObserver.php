@@ -184,11 +184,15 @@ class CollectTotalsObserver implements ObserverInterface
             return $quote->getCustomerGroupId();
         }
 
-        $defaultGroupId = $this->groupManagement->getDefaultGroup($storeId)->getId();
-        $vatGroupIds = array_diff($this->customerVat->getVatValidationGroupIds($storeId), [(int)$defaultGroupId]);
-
         $groupId = $quote->getCustomerGroupId();
+        $vatGroupIds = $this->customerVat->getVatValidationGroupIds($storeId);
         if (!in_array((int)$groupId, $vatGroupIds, true)) {
+            return $groupId;
+        }
+
+        // Loads the group from the database, so only for a group that VAT validation may have assigned
+        $defaultGroupId = $this->groupManagement->getDefaultGroup($storeId)->getId();
+        if ((int)$groupId === (int)$defaultGroupId) {
             return $groupId;
         }
 

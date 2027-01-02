@@ -152,6 +152,49 @@ class TotalsCollectorVatGroupTest extends TestCase
     }
 
     /**
+     * A customer without a VAT ID keeps a group that VAT validation did not assign
+     *
+     * @magentoConfigFixture current_store customer/create_account/auto_group_assign 1
+     * @magentoConfigFixture current_store customer/create_account/viv_on_each_transaction 1
+     * @magentoConfigFixture current_store customer/create_account/tax_calculation_address_type billing
+     * @magentoConfigFixture current_store customer/create_account/default_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_domestic_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_invalid_group 1
+     * @magentoConfigFixture current_store customer/create_account/viv_error_group 1
+     * @magentoConfigFixture current_store general/store_information/country_id FR
+     * @magentoConfigFixture current_store tax/calculation/based_on shipping
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Catalog/_files/products.php
+     * @param int $groupId
+     * @return void
+     */
+    #[DataProvider('keptGroupDataProvider')]
+    public function testCustomerWithoutVatIdKeepsGroup(int $groupId): void
+    {
+        $this->moveCustomerToGroup($groupId);
+
+        $quote = $this->createCustomerQuote();
+        $this->setAddresses($quote, $this->getFrenchAddressData());
+        $quote->collectTotals();
+
+        $this->assertSame($groupId, (int)$quote->getCustomerGroupId());
+        $this->assertEquals(2.0, (float)$quote->getShippingAddress()->getTaxAmount());
+    }
+
+    /**
+     * Customer groups that have to stay
+     *
+     * @return array
+     */
+    public static function keptGroupDataProvider(): array
+    {
+        return [
+            'default group, which is also configured for VAT validation' => [1],
+            'group that is not configured for VAT validation' => [2],
+        ];
+    }
+
+    /**
      * The group selected on the admin order form stays, also if it is one that VAT validation assigns
      *
      * @magentoAppArea adminhtml

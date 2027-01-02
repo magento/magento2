@@ -229,15 +229,36 @@ class CollectTotalsObserverTest extends TestCase
         $this->model->execute($this->observerMock);
     }
 
-    public function testDispatchWithDefaultCustomerGroupId()
+    /**
+     * A group that VAT validation did not assign stays, without loading the customer account
+     *
+     * @param int $quoteGroupId
+     * @param int $defaultGroupLoads
+     * @return void
+     */
+    #[DataProvider('keptQuoteGroupDataProvider')]
+    public function testDispatchWithDefaultCustomerGroupId(int $quoteGroupId, int $defaultGroupLoads): void
     {
-        $this->expectAddressWithoutVatId(2, null, $this->never());
+        $this->expectAddressWithoutVatId($quoteGroupId, null, $this->never(), $this->exactly($defaultGroupLoads));
 
         /** Assertions */
-        $this->quoteMock->expects($this->once())->method('setCustomerGroupId')->with(2);
+        $this->quoteMock->expects($this->once())->method('setCustomerGroupId')->with($quoteGroupId);
         $this->quoteMock->expects($this->once())->method('setCustomer')->with($this->customerMock);
         /** SUT execution */
         $this->model->execute($this->observerMock);
+    }
+
+    /**
+     * Quote group that stays, and how often the default group is loaded for it
+     *
+     * @return array
+     */
+    public static function keptQuoteGroupDataProvider(): array
+    {
+        return [
+            'group that is not configured for VAT validation' => [2, 0],
+            'default group that is also configured for VAT validation' => [1, 1],
+        ];
     }
 
     /**
@@ -250,7 +271,7 @@ class CollectTotalsObserverTest extends TestCase
         ?int $accountGroupId,
         int $expectedGroupId
     ): void {
-        $this->expectAddressWithoutVatId(4, $accountGroupId, $this->once());
+        $this->expectAddressWithoutVatId(4, $accountGroupId, $this->once(), $this->once());
 
         /** Assertions */
         $this->quoteMock->expects($this->once())->method('setCustomerGroupId')->with($expectedGroupId);
@@ -279,12 +300,14 @@ class CollectTotalsObserverTest extends TestCase
      * @param int $quoteGroupId
      * @param int|null $accountGroupId null when the customer account no longer exists
      * @param InvokedCount $accountLoads
+     * @param InvokedCount $defaultGroupLoads
      * @return void
      */
     private function expectAddressWithoutVatId(
         int $quoteGroupId,
         ?int $accountGroupId,
-        InvokedCount $accountLoads
+        InvokedCount $accountLoads,
+        InvokedCount $defaultGroupLoads
     ): void {
         $this->vatValidatorMock->expects($this->once())
             ->method('isEnabled')
@@ -297,7 +320,7 @@ class CollectTotalsObserverTest extends TestCase
         $this->customerMock->method('getId')->willReturn('1');
         $this->quoteMock->method('getCustomerGroupId')->willReturn($quoteGroupId);
         $this->quoteAddressMock->expects($this->once())->method('setPrevQuoteCustomerGroupId')->with($quoteGroupId);
-        $this->groupManagementMock->expects($this->once())
+        $this->groupManagementMock->expects($defaultGroupLoads)
             ->method('getDefaultGroup')
             ->with($this->storeId)
             ->willReturn($this->groupInterfaceMock);
