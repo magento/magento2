@@ -7,10 +7,10 @@ declare(strict_types=1);
 
 namespace Magento\CatalogRule\Observer;
 
-use Magento\Framework\Event\ObserverInterface;
-use Magento\Store\Model\StoreManagerInterface;
-use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Customer\Model\Session as CustomerModelSession;
+use Magento\Framework\Event\ObserverInterface;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Observer for applying catalog rules on product for frontend area
@@ -97,7 +97,7 @@ class ProcessFrontFinalPriceObserver implements ObserverInterface
             $gId = $this->customerSession->getCustomerGroupId();
         }
 
-        $key = "{$date->format('Y-m-d H:i:s')}|{$wId}|{$gId}|{$pId}";
+        $key = $this->rulePricesStorage->getKey($date, $wId, $gId, $pId);
         if (!$this->rulePricesStorage->hasRulePrice($key)) {
             $rulePrice = $this->resourceRuleFactory->create()->getRulePrice($date, $wId, $gId, $pId);
             $this->rulePricesStorage->setRulePrice($key, $rulePrice);

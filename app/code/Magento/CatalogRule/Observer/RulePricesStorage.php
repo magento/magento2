@@ -17,6 +17,22 @@ class RulePricesStorage
     private $rulePrices = [];
 
     /**
+     * Get rule price key
+     *
+     * @param \DateTimeInterface $date
+     * @param int|string $websiteId
+     * @param int|string $customerGroupId
+     * @param int|string $productId
+     * @return string
+     */
+    public function getKey(\DateTimeInterface $date, $websiteId, $customerGroupId, $productId): string
+    {
+        return implode('|', [$date->format('Y-m-d'), $websiteId, $customerGroupId, $productId]);
+    }
+
+    /**
+     * Get rule price
+     *
      * @param string $id
      * @return false|float
      */
@@ -26,6 +42,8 @@ class RulePricesStorage
     }
 
     /**
+     * Check if rule price is stored
+     *
      * @param string $id
      * @return bool
      */
@@ -35,6 +53,8 @@ class RulePricesStorage
     }
 
     /**
+     * Store rule price
+     *
      * @param string $id
      * @param float $price
      * @return void
