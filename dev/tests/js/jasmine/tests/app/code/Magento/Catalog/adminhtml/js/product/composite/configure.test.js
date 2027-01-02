@@ -3,12 +3,22 @@
  * All Rights Reserved.
  */
 
-/* global productConfigure */
+/* global productConfigure, ProductConfigure */
 define(['jquery', 'Magento_Ui/js/lib/view/utils/dom-observer'], function ($, domObserver) {
     'use strict';
 
     describe('Magento_Catalog/catalog/product/composite/configure', function () {
-        var callback, confirmed, popups;
+        var callback, confirmed, originalDollar, popups;
+
+        /**
+         * Finds an element as Prototype's $() does, which other tests replace with jQuery.
+         *
+         * @param {(String|HTMLElement)} element
+         * @returns {HTMLElement}
+         */
+        function prototypeDollar(element) {
+            return Element.extend(typeof element === 'string' ? document.getElementById(element) : element);
+        }
 
         /**
          * Passes an iframe load to the configurator, as configure.phtml does.
@@ -45,7 +55,7 @@ define(['jquery', 'Magento_Ui/js/lib/view/utils/dom-observer'], function ($, dom
          * @param {Function} done
          */
         function prepare(done) {
-            productConfigure.initialize();
+            window.productConfigure = new ProductConfigure();
             callback = jasmine.createSpy('onLoadIFrame');
             productConfigure.addListType('product_to_add', {
                 urlSubmit: 'about:blank'
@@ -83,6 +93,8 @@ define(['jquery', 'Magento_Ui/js/lib/view/utils/dom-observer'], function ($, dom
         }
 
         beforeEach(function (done) {
+            originalDollar = window.$;
+            window.$ = prototypeDollar;
             popups = $();
             addPopup();
             require(['Magento_Catalog/catalog/product/composite/configure'], prepare.bind(null, done));
@@ -93,6 +105,8 @@ define(['jquery', 'Magento_Ui/js/lib/view/utils/dom-observer'], function ($, dom
             $('.modals-wrapper').remove();
             $(document.body).removeClass('_has-modal');
             popups.remove();
+            delete window.productConfigure;
+            window.$ = originalDollar;
         });
 
         it('keeps confirmed options when the iframe loads without a submission', function () {
