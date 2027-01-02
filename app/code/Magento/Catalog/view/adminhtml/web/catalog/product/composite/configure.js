@@ -396,6 +396,9 @@ define([
         onLoadIFrame: function () {
             // The browser also loads the iframe on its own, e.g. when Back replays an earlier submission
             if (!this.isSubmitted) {
+                // Use one popup throughout, as a page can have two, e.g. a customer's Wish List tab
+                this.initialize();
+
                 return;
             }
             this.isSubmitted = false;
