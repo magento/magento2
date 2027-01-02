@@ -9,7 +9,10 @@ use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\Data\ProductLinkInterface;
 use Magento\Catalog\Api\ProductLinkRepositoryInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Helper\Image as ImageHelper;
 use Magento\Catalog\Model\Locator\LocatorInterface;
+use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Eav\Api\AttributeSetRepositoryInterface;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Phrase;
@@ -21,8 +24,6 @@ use Magento\Ui\Component\Form\Element\Input;
 use Magento\Ui\Component\Form\Field;
 use Magento\Ui\Component\Form\Fieldset;
 use Magento\Ui\Component\Modal;
-use Magento\Catalog\Helper\Image as ImageHelper;
-use Magento\Catalog\Model\Product\Attribute\Source\Status;
 
 /**
  * Class for Product Modifier Related
@@ -110,6 +111,11 @@ class Related extends AbstractModifier
     private $priceModifier;
 
     /**
+     * @var CollectionFactory
+     */
+    private $productCollectionFactory;
+
+    /**
      * @param LocatorInterface $locator
      * @param UrlInterface $urlBuilder
      * @param ProductLinkRepositoryInterface $productLinkRepository
@@ -119,6 +125,7 @@ class Related extends AbstractModifier
      * @param AttributeSetRepositoryInterface $attributeSetRepository
      * @param string $scopeName
      * @param string $scopePrefix
+     * @param CollectionFactory|null $productCollectionFactory
      */
     public function __construct(
         LocatorInterface $locator,
@@ -129,7 +136,8 @@ class Related extends AbstractModifier
         Status $status,
         AttributeSetRepositoryInterface $attributeSetRepository,
         $scopeName = '',
-        $scopePrefix = ''
+        $scopePrefix = '',
+        ?CollectionFactory $productCollectionFactory = null
     ) {
         $this->locator = $locator;
         $this->urlBuilder = $urlBuilder;
@@ -140,6 +148,8 @@ class Related extends AbstractModifier
         $this->attributeSetRepository = $attributeSetRepository;
         $this->scopeName = $scopeName;
         $this->scopePrefix = $scopePrefix;
+        $this->productCollectionFactory = $productCollectionFactory
+            ?: ObjectManager::getInstance()->get(CollectionFactory::class);
     }
 
     /**
@@ -165,12 +175,11 @@ class Related extends AbstractModifier
                                 'collapsible' => true,
                                 'componentType' => Fieldset::NAME,
                                 'dataScope' => static::DATA_SCOPE,
-                                'sortOrder' =>
-                                    $this->getNextGroupSortOrder(
-                                        $meta,
-                                        self::$previousGroup,
-                                        self::$sortOrder
-                                    ),
+                                'sortOrder' => $this->getNextGroupSortOrder(
+                                    $meta,
+                                    self::$previousGroup,
+                                    self::$sortOrder
+                                ),
                             ],
                         ],
 
@@ -203,21 +212,24 @@ class Related extends AbstractModifier
          */
         $priceModifier->setData('name', 'price');
 
-        foreach ($this->getDataScopes() as $dataScope) {
-            $data[$productId]['links'][$dataScope] = [];
-            $linkItems = [];
-            foreach ($this->productLinkRepository->getList($product) as $linkItem) {
-                if ($linkItem->getLinkType() !== $dataScope) {
-                    continue;
-                }
-                $linkItems[] = $linkItem;
+        $linksByScope = array_fill_keys($this->getDataScopes(), []);
+        $skus = [];
+        foreach ($this->productLinkRepository->getList($product) as $linkItem) {
+            if (isset($linksByScope[$linkItem->getLinkType()])) {
+                $linksByScope[$linkItem->getLinkType()][] = $linkItem;
+                $skus[] = $linkItem->getLinkedProductSku();
             }
+        }
+        $linkedProducts = $this->getLinkedProducts($skus);
+
+        foreach ($linksByScope as $dataScope => $linkItems) {
+            $data[$productId]['links'][$dataScope] = [];
             usort($linkItems, function ($a, $b) {
                 return $a->getPosition() <=> $b->getPosition();
             });
             foreach ($linkItems as $linkItem) {
                 /** @var \Magento\Catalog\Model\Product $linkedProduct */
-                $linkedProduct = $this->productRepository->get(
+                $linkedProduct = $linkedProducts[$linkItem->getLinkedProductSku()] ?? $this->productRepository->get(
                     $linkItem->getLinkedProductSku(),
                     false,
                     $this->locator->getStore()->getId()
@@ -241,10 +253,34 @@ class Related extends AbstractModifier
     }
 
     /**
+     * Load all linked products at once
+     *
+     * @param string[] $skus
+     * @return ProductInterface[]
+     */
+    private function getLinkedProducts(array $skus): array
+    {
+        if (!$skus) {
+            return [];
+        }
+
+        $collection = $this->productCollectionFactory->create()
+            ->setStoreId($this->locator->getStore()->getId())
+            ->addAttributeToSelect('*')
+            ->addFieldToFilter('sku', ['in' => $skus]);
+        $products = [];
+        foreach ($collection as $linkedProduct) {
+            $products[$linkedProduct->getSku()] = $linkedProduct;
+        }
+        return $products;
+    }
+
+    /**
      * Get price modifier
      *
      * @return \Magento\Catalog\Ui\Component\Listing\Columns\Price
-     * @deprecated 101.0.0
+     * @deprecated 101.0.0 Added to keep the constructor backward compatible
+     * @see \Magento\Catalog\Ui\Component\Listing\Columns\Price
      */
     private function getPriceModifier()
     {
