@@ -13,6 +13,7 @@ use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Exception\InputException;
+use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
@@ -194,7 +195,12 @@ class AddressRepository implements \Magento\Customer\Api\AddressRepositoryInterf
         $addresses = [];
         /** @var \Magento\Customer\Model\Address $address */
         foreach ($collection->getItems() as $address) {
-            $addresses[] = $this->getById($address->getId());
+            try {
+                $addresses[] = $this->getById($address->getId());
+            } catch (NoSuchEntityException $e) {
+                // The address was deleted after the collection was loaded.
+                continue;
+            }
         }
 
         /** @var \Magento\Customer\Api\Data\AddressSearchResultsInterface $searchResults */

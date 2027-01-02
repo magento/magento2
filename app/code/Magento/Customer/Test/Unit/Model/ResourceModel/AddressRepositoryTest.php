@@ -12,6 +12,7 @@ use Magento\Customer\Api\Data\AddressSearchResultsInterface;
 use Magento\Customer\Api\Data\AddressSearchResultsInterfaceFactory;
 use Magento\Customer\Model\AddressFactory;
 use Magento\Customer\Model\AddressRegistry;
+use Magento\Customer\Model\AddressSearchResults;
 use Magento\Customer\Model\Config\Share;
 use Magento\Customer\Model\Customer;
 use Magento\Customer\Model\CustomerRegistry;
@@ -24,6 +25,7 @@ use Magento\Framework\Api\ExtensionAttribute\JoinProcessorInterface;
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Exception\InputException;
+use Magento\Framework\Exception\NoSuchEntityException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
@@ -533,6 +535,26 @@ class AddressRepositoryTest extends TestCase
             ->with($searchCriteria);
 
         $this->assertSame($searchResults, $this->repository->getList($searchCriteria));
+    }
+
+    public function testGetListSkipsAddressDeletedAfterCollectionLoad()
+    {
+        $keptAddress = $this->createStub(AddressInterface::class);
+        $deletedItem = $this->createStub(\Magento\Customer\Model\Address::class);
+        $deletedItem->method('getId')->willReturn(11);
+        $this->address->method('getId')->willReturn(12);
+        $this->address->method('getDataModel')->willReturn($keptAddress);
+        $collection = $this->createStub(Collection::class);
+        $collection->method('getItems')->willReturn([$deletedItem, $this->address]);
+        $this->addressCollectionFactory->method('create')->willReturn($collection);
+        $this->addressSearchResultsFactory->method('create')->willReturn(new AddressSearchResults());
+        $this->addressRegistry->method('retrieve')->willReturnCallback(
+            fn ($id) => $id === 12 ? $this->address : throw NoSuchEntityException::singleField('addressId', $id)
+        );
+
+        $result = $this->repository->getList($this->createStub(SearchCriteriaInterface::class));
+
+        $this->assertSame([$keptAddress], $result->getItems());
     }
 
     public function testDelete()
