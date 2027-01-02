@@ -38,6 +38,11 @@ class Form extends \Magento\Backend\Block\Widget\Form\Generic
     protected $_configData;
 
     /**
+     * @var array
+     */
+    private $extraConfigGroups = [];
+
+    /**
      * Backend config data instance
      *
      * @var \Magento\Config\Model\Config
@@ -179,6 +184,7 @@ class Form extends \Magento\Backend\Block\Widget\Form\Generic
         );
 
         $this->_configData = $this->_configDataObject->load();
+        $this->extraConfigGroups = [];
         $this->_fieldsetRenderer = $this->_fieldsetFactory->create();
         $this->_fieldRenderer = $this->_fieldFactory->create();
         return $this;
@@ -294,9 +300,6 @@ class Form extends \Magento\Backend\Block\Widget\Form\Generic
             $this->_initObjects();
         }
 
-        // Extends for config data
-        $extraConfigGroups = [];
-
         /** @var $element \Magento\Config\Model\Config\Structure\Element\Field */
         foreach ($group->getChildren() as $element) {
             if ($element instanceof \Magento\Config\Model\Config\Structure\Element\Group) {
@@ -305,13 +308,13 @@ class Form extends \Magento\Backend\Block\Widget\Form\Generic
                 $path = $element->getConfigPath() ?: $element->getPath($fieldPrefix);
                 if ($element->getSectionId() != $section->getId()) {
                     $groupPath = $element->getGroupPath();
-                    if (!isset($extraConfigGroups[$groupPath])) {
+                    if (!isset($this->extraConfigGroups[$groupPath])) {
                         $this->_configData = $this->_configDataObject->extendConfig(
                             $groupPath,
                             false,
                             $this->_configData
                         );
-                        $extraConfigGroups[$groupPath] = true;
+                        $this->extraConfigGroups[$groupPath] = true;
                     }
                 }
                 $this->_initElement($element, $fieldset, $path, $fieldPrefix, $labelPrefix);
