@@ -8,12 +8,13 @@ declare(strict_types=1);
 namespace Magento\Directory\Model;
 
 use Magento\Framework\App\Cache\Type\Config;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Framework\Serialize\SerializerInterface;
 
 /**
  * Country and region data cache
  */
-class CountryRegionCache
+class CountryRegionCache implements ResetAfterRequestInterface
 {
     /**
      * @var Config
@@ -24,6 +25,11 @@ class CountryRegionCache
      * @var SerializerInterface
      */
     private $serializer;
+
+    /**
+     * @var array
+     */
+    private $data = [];
 
     /**
      * @param Config $cache
@@ -46,14 +52,27 @@ class CountryRegionCache
     public function get(string $type, array $params, callable $loader): array
     {
         $cacheKey = 'DIRECTORY_' . $type . '_' . hash('sha256', $this->serializer->serialize($params));
-        $cached = $this->cache->load($cacheKey);
-        if ($cached) {
-            return $this->serializer->unserialize($cached);
+        if (isset($this->data[$cacheKey])) {
+            return $this->data[$cacheKey];
         }
 
-        $data = $loader();
-        $this->cache->save($this->serializer->serialize($data), $cacheKey);
+        $cached = $this->cache->load($cacheKey);
+        if ($cached) {
+            $data = $this->serializer->unserialize($cached);
+        } else {
+            $data = $loader();
+            $this->cache->save($this->serializer->serialize($data), $cacheKey);
+        }
+        $this->data[$cacheKey] = $data;
 
         return $data;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function _resetState(): void
+    {
+        $this->data = [];
     }
 }

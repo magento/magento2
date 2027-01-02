@@ -90,6 +90,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
 
         $this->addOrder('name', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
         $this->addOrder('default_name', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
+        $this->addOrder('main_table.region_id', \Magento\Framework\Data\Collection::SORT_ORDER_ASC);
     }
 
     /**
