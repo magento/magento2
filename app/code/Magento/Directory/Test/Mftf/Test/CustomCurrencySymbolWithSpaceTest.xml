@@ -85,9 +85,10 @@
         </actionGroup>
         <!--Verify there is a space space between custom currency symbol and product price on Store Front-->
         <grabTextFrom selector="{{StorefrontProductInfoMainSection.asLowAs}}" stepKey="grabProductPrice"/>
-        <assertEquals message="ExpectedPrice" stepKey="assertBundleProductPrice">
+        <!--Rupiah has no decimals from ICU 78 and two in earlier versions-->
+        <assertRegExp message="ExpectedPrice" stepKey="assertBundleProductPrice">
             <actualResult type="variable">grabProductPrice</actualResult>
-            <expectedResult type="string">IDRx {{ApiSimpleProduct.price}}</expectedResult>
-        </assertEquals>
+            <expectedResult type="string">/^IDRx 123(\.00)?$/</expectedResult>
+        </assertRegExp>
     </test>
 </tests>
