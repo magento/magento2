@@ -879,7 +879,9 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
                     $result = count(array_intersect($validatedValue, (array)$value)) > 0;
                 } else {
                     $value = (array)$value;
-                    if (!$this->canMatchAnyValue($validatedValue, $value)) {
+                    $match = $this->matchMembership($validatedValue, $value);
+                    if ($match !== null) {
+                        $result = $match;
                         break;
                     }
                     foreach ($value as $item) {
@@ -905,13 +907,13 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
     }
 
     /**
-     * Rule out impossible matches without replacing the per-value comparison.
+     * Look up membership, returning null when only the per-value comparison can tell.
      *
      * @param mixed $validatedValue
      * @param array $values
-     * @return bool
+     * @return bool|null
      */
-    private function canMatchAnyValue($validatedValue, array $values): bool
+    private function matchMembership($validatedValue, array $values): ?bool
     {
         if ($values === []) {
             return false;
@@ -920,7 +922,7 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
             static::class . '::_compareValues'
         )->getDeclaringClass()->getName() === self::class;
         if (!$this->usesDefaultValueComparison || (is_float($validatedValue) && !is_finite($validatedValue))) {
-            return true;
+            return null;
         }
         if ($this->preparedValues !== $values) {
             $this->preparedValues = $values;
@@ -928,22 +930,61 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
             $this->joinedValues = null;
         }
         if (!$this->hasOnlyScalarValues) {
-            return true;
-        }
-        if (is_numeric($validatedValue)) {
-            return in_array($validatedValue, $values);
+            return null;
         }
         if (strpbrk((string)$validatedValue, "\r\n") !== false) {
-            return true;
+            return null;
+        }
+        if (is_numeric($validatedValue)) {
+            return $this->matchNumericMembership($validatedValue, $values);
         }
 
+        return $this->matchTextMembership($validatedValue, $values);
+    }
+
+    /**
+     * Confirm a numeric candidate or defer to the per-value comparison.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool|null
+     */
+    private function matchNumericMembership($validatedValue, array $values): ?bool
+    {
+        $key = array_search($validatedValue, $values);
+        if ($key === false) {
+            return false;
+        }
+        // Leading zeros can rule out this candidate, but not a later one.
+        return $this->_compareValues($validatedValue, $values[$key]) ? true : null;
+    }
+
+    /**
+     * Match text against the joined list when whole-line matches are conclusive.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool|null
+     */
+    private function matchTextMembership($validatedValue, array $values): ?bool
+    {
         // Multiline anchors need a trailing separator to see an empty final value.
         $this->joinedValues ??= implode("\n", $values) . "\n";
 
-        return preg_match(
+        $match = preg_match(
             '~^' . preg_quote((string)$validatedValue, '~') . '$~ium',
             $this->joinedValues
-        ) !== 0;
+        );
+        if ($match === false) {
+            return null;
+        }
+        // A hit is only certain if every line is a whole value.
+        if ($match && (strpos($this->joinedValues, "\r") !== false
+            || substr_count($this->joinedValues, "\n") !== count($values))) {
+            return null;
+        }
+
+        return (bool)$match;
     }
 
     /**

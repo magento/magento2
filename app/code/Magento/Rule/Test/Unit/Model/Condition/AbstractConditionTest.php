@@ -268,6 +268,7 @@ class AbstractConditionTest extends TestCase
             'empty list invalid UTF-8' => [[], "\xff", false],
             'text miss' => [['other', 'another'], 'sku', false],
             'numeric miss' => [['1', '2'], '3', false],
+            'different case text hit' => [['other', 'sKu'], 'SKU', true],
             'case' => [['other', 'SKU'], 'sku', true],
             'unicode case' => [['ÄBC'], 'äbc', true],
             'quoted pattern' => [['a.b~c'], 'a.b~c', true],
@@ -298,13 +299,19 @@ class AbstractConditionTest extends TestCase
             'zero' => [['0'], 0, true],
             'leading zeros validated' => [['7'], '007', false],
             'leading zeros listed' => [['007'], '7', false],
+            'leading zeros later exact match' => [['7', '007'], '007', true],
             'leading zeros equal' => [['007'], '007', true],
             'exponent validated' => [['10'], '1e1', true],
             'exponent listed' => [['1e1'], '10', true],
             'numeric whitespace' => [['10'], ' 10 ', true],
+            'numeric line break' => [['10'], "\n10", true],
+            'numeric carriage return' => [['10'], "10\r", true],
             'validated line break' => [["a\nb"], "a\nb", true],
             'validated carriage return' => [["a\rb"], "a\rb", true],
             'listed line break' => [["sku\nother"], 'sku', false],
+            'listed line break later match' => [["sku\nother", 'SKU'], 'sku', true],
+            'listed carriage return' => [["sku\rother"], 'sku', false],
+            'listed carriage return later match' => [["sku\rother", 'SKU'], 'sku', true],
             'listed trailing newline' => [["sku\n"], 'sku', true],
             'invalid UTF-8 before match' => [["\xff", 'SKU'], 'sku', true],
             'invalid UTF-8 validated' => [['sku'], "\xff", false],
@@ -354,6 +361,34 @@ class AbstractConditionTest extends TestCase
         $condition->expects($this->never())->method('_compareValues');
 
         self::assertSame($expected, $condition->validateAttribute('sku'));
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testLateTextHitSkipsPerValueComparison(string $operator, bool $expectedOnMiss): void
+    {
+        $condition = $this->createPartialMock(AbstractCondition::class, ['_compareValues']);
+        $condition->setOperator($operator);
+        $condition->setData('value_parsed', array_merge(array_fill(0, 499, 'other'), ['SKU']));
+        // Enable the base-comparison path so the mock can observe calls without disabling the precheck.
+        $guard = new ReflectionProperty(AbstractCondition::class, 'usesDefaultValueComparison');
+        $guard->setValue($condition, true);
+        $condition->expects($this->never())->method('_compareValues');
+
+        self::assertSame(!$expectedOnMiss, $condition->validateAttribute('sku'));
+    }
+
+    #[DataProvider('membershipOperatorDataProvider')]
+    public function testLateNumericHitSkipsPerValueComparison(string $operator, bool $expectedOnMiss): void
+    {
+        $condition = $this->createPartialMock(AbstractCondition::class, ['_compareValues']);
+        $condition->setOperator($operator);
+        $condition->setData('value_parsed', range(1, 500));
+        // Enable the base-comparison path so the mock can observe calls without disabling the precheck.
+        $guard = new ReflectionProperty(AbstractCondition::class, 'usesDefaultValueComparison');
+        $guard->setValue($condition, true);
+        $condition->expects($this->once())->method('_compareValues')->with(500, 500)->willReturn(true);
+
+        self::assertSame(!$expectedOnMiss, $condition->validateAttribute(500));
     }
 
     #[DataProvider('membershipOperatorDataProvider')]
