@@ -13,11 +13,11 @@ namespace Magento\CatalogRule\Observer;
 
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
-use Magento\Store\Model\StoreManagerInterface;
-use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
-use Magento\Customer\Model\Session as CustomerModelSession;
 use Magento\Customer\Api\GroupManagementInterface;
+use Magento\Customer\Model\Session as CustomerModelSession;
 use Magento\Framework\Event\ObserverInterface;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
+use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Observer for applying catalog rules on product collection
@@ -111,7 +111,7 @@ class PrepareCatalogProductCollectionPricesObserver implements ObserverInterface
         $productIds = [];
         /* @var $product Product */
         foreach ($collection as $product) {
-            $key = implode('|', [$date->format('Y-m-d H:i:s'), $websiteId, $groupId, $product->getId()]);
+            $key = $this->rulePricesStorage->getKey($date, $websiteId, $groupId, $product->getId());
             if (!$this->rulePricesStorage->hasRulePrice($key)) {
                 $productIds[] = $product->getId();
             }
@@ -125,7 +125,7 @@ class PrepareCatalogProductCollectionPricesObserver implements ObserverInterface
                 $productIds
             );
             foreach ($productIds as $productId) {
-                $key = implode('|', [$date->format('Y-m-d H:i:s'), $websiteId, $groupId, $productId]);
+                $key = $this->rulePricesStorage->getKey($date, $websiteId, $groupId, $productId);
                 $this->rulePricesStorage->setRulePrice(
                     $key,
                     isset($rulePrices[$productId]) ? $rulePrices[$productId] : false

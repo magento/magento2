@@ -18,7 +18,6 @@ use Magento\Framework\TestFramework\Unit\Helper\MockCreationTrait;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
-use Magento\Ui\Component\Form\Element\DataType\Date;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -104,7 +103,6 @@ class ProcessAdminFinalPriceObserverTest extends TestCase
         $wId = 1;
         $gId = 4;
         $pId = 20;
-        $localeDateFormat = 'Y-m-d H:i:s';
         $date = '2019-12-02 08:00:00';
         $storeMock = $this->createMock(Store::class);
         $this->observerMock
@@ -123,19 +121,11 @@ class ProcessAdminFinalPriceObserverTest extends TestCase
                 'setFinalPrice'
             ]
         );
-        $dateMock = $this->createPartialMockWithReflection(
-            Date::class,
-            ['format']
-        );
 
         $this->localeDateMock->expects($this->once())
             ->method('scopeDate')
             ->with($storeId)
-            ->willReturn($dateMock);
-        $dateMock->expects($this->once())
-            ->method('format')
-            ->with($localeDateFormat)
-            ->willReturn($date);
+            ->willReturn(new \DateTime($date));
         $storeMock->expects($this->once())
             ->method('getWebsiteId')
             ->willReturn($wId);

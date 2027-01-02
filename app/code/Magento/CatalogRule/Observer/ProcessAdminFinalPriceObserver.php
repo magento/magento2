@@ -18,8 +18,6 @@ use Magento\Store\Model\StoreManagerInterface;
 class ProcessAdminFinalPriceObserver implements ObserverInterface
 {
     /**
-     * Core registry
-     *
      * @var Registry
      */
     protected $coreRegistry;
@@ -78,23 +76,23 @@ class ProcessAdminFinalPriceObserver implements ObserverInterface
         $storeId = $product->getStoreId();
         $date = $this->localeDate->scopeDate($storeId);
         $key = false;
+        $wId = null;
+        $gId = null;
+        $pId = $product->getId();
 
         $ruleData = $this->coreRegistry->registry('rule_data');
         if ($ruleData) {
             $wId = $ruleData->getWebsiteId();
             $gId = $ruleData->getCustomerGroupId();
-            $pId = $product->getId();
-            $key = "{$date->format('Y-m-d H:i:s')}|{$wId}|{$gId}|{$pId}";
+            $key = $this->rulePricesStorage->getKey($date, $wId, $gId, $pId);
         } elseif ($product->getWebsiteId() !== null && $product->getCustomerGroupId() !== null) {
             $wId = $product->getWebsiteId();
             $gId = $product->getCustomerGroupId();
-            $pId = $product->getId();
-            $key = "{$date->format('Y-m-d H:i:s')}|{$wId}|{$gId}|{$pId}";
+            $key = $this->rulePricesStorage->getKey($date, $wId, $gId, $pId);
         } elseif ($product->getWebsiteId() === null && $product->getCustomerGroupId() !== null) {
             $wId = $this->storeManager->getStore($storeId)->getWebsiteId();
             $gId = $product->getCustomerGroupId();
-            $pId = $product->getId();
-            $key = "{$date->format('Y-m-d H:i:s')}|{$wId}|{$gId}|{$pId}";
+            $key = $this->rulePricesStorage->getKey($date, $wId, $gId, $pId);
         }
 
         if ($key) {
