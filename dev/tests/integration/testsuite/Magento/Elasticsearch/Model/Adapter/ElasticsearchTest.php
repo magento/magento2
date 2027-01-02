@@ -24,6 +24,7 @@ use Magento\Indexer\Model\Indexer;
 use Magento\Store\Model\StoreDimensionProvider;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -159,8 +160,11 @@ class ElasticsearchTest extends TestCase
      *
      * @magentoDataFixture Magento/Catalog/_files/product_simple.php
      * @magentoDbIsolation disabled
+     * @param array $templateMapping
+     * @return void
      */
-    public function testUpdateAliasKeepsAliasWhenPreparedIndexWasReplaced(): void
+    #[DataProvider('recreatedIndexMappingDataProvider')]
+    public function testUpdateAliasKeepsAliasWhenPreparedIndexWasReplaced(array $templateMapping): void
     {
         $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
         $mappedIndexerId = 'product';
@@ -182,6 +186,10 @@ class ElasticsearchTest extends TestCase
         $processB->updateAlias($storeId, $mappedIndexerId);
         $this->newIndex = $indexOfA;
 
+        if ($templateMapping) {
+            // The search engine applies a matching index template to an index that it creates itself
+            $this->client->createIndex($indexOfA, ['mappings' => $templateMapping]);
+        }
         $processA->addDocs($document, $storeId, $mappedIndexerId);
         $exception = null;
         try {
@@ -197,6 +205,143 @@ class ElasticsearchTest extends TestCase
 
         $processA->addDocs([2 => ['sku' => 'later', 'name' => 'Later update']], $storeId, $mappedIndexerId);
         $this->assertFalse($this->client->indexExists($indexOfA), 'A later update went to the deleted index.');
+    }
+
+    /**
+     * Mapping that an index template of the search engine adds to the index created again
+     *
+     * @return array
+     */
+    public static function recreatedIndexMappingDataProvider(): array
+    {
+        return [
+            'no index template' => [[]],
+            'index template with dynamic templates and metadata' => [
+                [
+                    '_meta' => ['owner' => 'another application'],
+                    'dynamic_templates' => [
+                        [
+                            'custom_ids' => [
+                                'match' => 'external_*',
+                                'match_mapping_type' => 'string',
+                                'mapping' => ['type' => 'keyword'],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * An index with the same name that a third full reindex is still filling must neither go live nor be deleted
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDbIsolation disabled
+     */
+    public function testUpdateAliasLeavesIndexOfAnotherReindexAlone(): void
+    {
+        $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
+        $mappedIndexerId = 'product';
+        $this->reindex();
+        $liveIndex = $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId);
+        $document = [1 => ['sku' => 'simple', 'name' => 'Simple Product']];
+
+        $processA = $this->objectManager->create(Elasticsearch::class);
+        $processB = $this->objectManager->create(Elasticsearch::class);
+        $processC = $this->objectManager->create(Elasticsearch::class);
+        $processA->cleanIndex($storeId, $mappedIndexerId);
+        $processB->cleanIndex($storeId, $mappedIndexerId);
+        $this->newIndex = $this->getPreparedIndex($processB, $storeId);
+        $processC->cleanIndex($storeId, $mappedIndexerId);
+        $sharedName = $this->getPreparedIndex($processA, $storeId);
+        $this->assertSame($sharedName, $this->getPreparedIndex($processC, $storeId));
+
+        try {
+            $processA->updateAlias($storeId, $mappedIndexerId);
+            $this->fail('Switching the alias to the index of another reindex must fail.');
+        } catch (LocalizedException $e) {
+            $this->assertEquals($liveIndex, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
+        }
+
+        $processC->addDocs($document, $storeId, $mappedIndexerId);
+        $processC->updateAlias($storeId, $mappedIndexerId);
+        $this->assertEquals($sharedName, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
+    }
+
+    /**
+     * A partial update goes to the live index when another process rebuilt it after this process did
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDbIsolation disabled
+     */
+    public function testPartialUpdateKeepsIndexAnotherProcessRebuilt(): void
+    {
+        $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
+        $mappedIndexerId = 'product';
+        $this->reindex();
+        $document = [1 => ['sku' => 'simple', 'name' => 'Simple Product']];
+        $processA = $this->objectManager->create(Elasticsearch::class);
+        $processB = $this->objectManager->create(Elasticsearch::class);
+        foreach ([$processA, $processB] as $process) {
+            $process->cleanIndex($storeId, $mappedIndexerId);
+            $process->addDocs($document, $storeId, $mappedIndexerId);
+            $process->updateAlias($storeId, $mappedIndexerId);
+        }
+        $liveIndex = $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId);
+
+        $this->updatePartially($processA, $storeId);
+
+        $this->assertEquals($liveIndex, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
+    }
+
+    /**
+     * A partial update must not publish the index of a full reindex that failed earlier in the same process
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDbIsolation disabled
+     */
+    public function testPartialUpdateDoesNotPublishUnfinishedIndex(): void
+    {
+        $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
+        $mappedIndexerId = 'product';
+        $this->reindex();
+        $liveIndex = $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId);
+        $process = $this->objectManager->create(Elasticsearch::class);
+        $process->cleanIndex($storeId, $mappedIndexerId);
+        $this->newIndex = $this->getPreparedIndex($process, $storeId);
+
+        $this->updatePartially($process, $storeId);
+
+        $this->assertEquals($liveIndex, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
+    }
+
+    /**
+     * The Elasticsearch 8 client reports an index as missing when the request fails, so nothing may be deleted then
+     *
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     * @magentoDbIsolation disabled
+     */
+    public function testUpdateAliasDeletesNothingWhenPreparedIndexIsReportedMissing(): void
+    {
+        $storeId = (int)$this->storeManager->getDefaultStoreView()->getId();
+        $mappedIndexerId = 'product';
+        $this->reindex();
+        $adapter = $this->objectManager->create(Elasticsearch::class);
+        $adapter->cleanIndex($storeId, $mappedIndexerId);
+        $this->newIndex = $this->getPreparedIndex($adapter, $storeId);
+
+        $client = $this->getMockBuilder(get_class($this->client))
+            ->disableOriginalConstructor()
+            ->onlyMethods(['indexExists', 'deleteIndex', 'updateAlias'])
+            ->getMock();
+        $client->method('indexExists')->willReturnOnConsecutiveCalls(false, true);
+        $client->expects($this->never())->method('deleteIndex');
+        $client->expects($this->never())->method('updateAlias');
+        (new \ReflectionProperty(Elasticsearch::class, 'client'))->setValue($adapter, $client);
+
+        $this->expectException(LocalizedException::class);
+        $adapter->updateAlias($storeId, $mappedIndexerId);
     }
 
     /**
@@ -237,6 +382,20 @@ class ElasticsearchTest extends TestCase
         $this->assertSame('No alive nodes found', $message);
         $this->assertTrue($this->client->indexExists($this->newIndex));
         $this->assertEquals($currentIndex, $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId));
+    }
+
+    /**
+     * Update one document the way the indexer does for a partial reindex
+     *
+     * @param Elasticsearch $adapter
+     * @param int $storeId
+     * @return void
+     */
+    private function updatePartially(Elasticsearch $adapter, int $storeId): void
+    {
+        $adapter->deleteDocs([2 => 2], $storeId, 'product');
+        $adapter->addDocs([2 => ['sku' => 'later', 'name' => 'Later update']], $storeId, 'product');
+        $adapter->updateAlias($storeId, 'product');
     }
 
     /**

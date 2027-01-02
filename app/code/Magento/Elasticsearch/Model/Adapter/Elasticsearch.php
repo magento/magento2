@@ -45,6 +45,11 @@ class Elasticsearch
     private const MAPPING_TOTAL_FIELDS_BUFFER_LIMIT = 1000;
 
     /**
+     * Field of the index metadata with the ID of the reindex that created the index.
+     */
+    private const BUILD_ID_FIELD = 'magento_build_id';
+
+    /**
      * @var ConnectionManager
      */
     protected $connectionManager;
@@ -83,6 +88,13 @@ class Elasticsearch
      * @var array
      */
     protected $preparedIndex = [];
+
+    /**
+     * IDs that prepareIndex() wrote into the mapping of the indexes it created, by index name
+     *
+     * @var string[]
+     */
+    private $buildIds = [];
 
     /**
      * @var BatchDataMapperInterface
@@ -387,6 +399,8 @@ class Elasticsearch
     public function deleteDocs(array $documentIds, $storeId, $mappedIndexerId)
     {
         try {
+            // A partial update belongs to the live index, not to one a full reindex of this process prepared
+            unset($this->preparedIndex[$storeId]);
             $this->checkIndex($storeId, $mappedIndexerId, false);
             $indexName = $this->indexNameResolver->getIndexName($storeId, $mappedIndexerId, $this->preparedIndex);
             $bulkDeleteDocuments = $this->getDocsArrayInBulkIndexFormat(
@@ -501,21 +515,20 @@ class Elasticsearch
         $oldIndex = $this->indexNameResolver->getIndexFromAlias($storeId, $mappedIndexerId);
         if ($oldIndex == $this->preparedIndex[$storeId]) {
             $oldIndex = '';
-        } elseif (!$this->hasMagentoMapping($this->preparedIndex[$storeId])) {
+        } elseif (!$this->isOwnIndex($this->preparedIndex[$storeId])) {
             $replacedIndex = $this->preparedIndex[$storeId];
-            $this->deleteReplacedIndex($replacedIndex);
             // Later updates of this process have to go to the index behind the alias
             unset($this->preparedIndex[$storeId]);
             throw new LocalizedException(
                 $oldIndex
                     ? __(
-                        'The search index "%1" was deleted by another reindex process or has no Magento mapping. '
+                        'The search index "%1" is missing or was replaced by another reindex process. '
                         . 'The alias still points to "%2".',
                         $replacedIndex,
                         $oldIndex
                     )
                     : __(
-                        'The search index "%1" was deleted by another reindex process or has no Magento mapping.',
+                        'The search index "%1" is missing or was replaced by another reindex process.',
                         $replacedIndex
                     )
             );
@@ -541,22 +554,32 @@ class Elasticsearch
     }
 
     /**
-     * Check that an index still has the mapping prepareIndex() gave it.
+     * Check that an index is still the one that prepareIndex() of this process created.
      *
-     * Another reindex process may delete the index, and a later bulk request then makes the search engine create
-     * it again with a dynamic mapping only.
+     * Another reindex process may delete the index. A later bulk request then makes the search engine create it again
+     * without the Magento mapping, or a third reindex process prepares its own index with the same name.
      *
      * @param string $indexName
      * @return bool
      */
-    private function hasMagentoMapping(string $indexName): bool
+    private function isOwnIndex(string $indexName): bool
     {
+        if (!isset($this->buildIds[$indexName])) {
+            // A subclass created the index in its own prepareIndex()
+            return true;
+        }
         if (!$this->client->indexExists($indexName)) {
             return false;
         }
-        $mapping = $this->client->getMapping(['index' => $indexName]);
+        $mapping = $this->client->getMapping(
+            ['index' => $indexName, 'filter_path' => '*.mappings._meta.' . self::BUILD_ID_FIELD]
+        );
+        $buildId = $mapping[$indexName]['mappings']['_meta'][self::BUILD_ID_FIELD] ?? null;
+        if ($buildId === null) {
+            $this->deleteRecreatedIndex($indexName);
+        }
 
-        return $this->arrayManager->findPath('dynamic_templates', $mapping) !== null;
+        return $buildId === $this->buildIds[$indexName];
     }
 
     /**
@@ -565,12 +588,10 @@ class Elasticsearch
      * @param string $indexName
      * @return void
      */
-    private function deleteReplacedIndex(string $indexName): void
+    private function deleteRecreatedIndex(string $indexName): void
     {
         try {
-            if ($this->client->indexExists($indexName)) {
-                $this->client->deleteIndex($indexName);
-            }
+            $this->client->deleteIndex($indexName);
         } catch (Exception $e) {
             $this->logger->critical($e);
         }
@@ -691,7 +712,14 @@ class Elasticsearch
             ]
         );
         $settings['index']['mapping']['total_fields']['limit'] = $this->getMappingTotalFieldsLimit($allAttributeTypes);
-        $this->client->createIndex($indexName, ['settings' => $settings]);
+        $this->buildIds[$indexName] = bin2hex(random_bytes(16));
+        $this->client->createIndex(
+            $indexName,
+            [
+                'settings' => $settings,
+                'mappings' => ['_meta' => [self::BUILD_ID_FIELD => $this->buildIds[$indexName]]],
+            ]
+        );
         $this->client->addFieldsMapping(
             $allAttributeTypes,
             $indexName,
