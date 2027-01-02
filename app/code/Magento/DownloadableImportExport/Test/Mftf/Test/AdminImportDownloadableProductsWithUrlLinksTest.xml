@@ -195,15 +195,15 @@
         <seeElement selector="{{StorefrontDownloadableProductSection.downloadableSampleLabel(ImportProduct_Downloadable_UrlLinks.sampleTitle)}}" stepKey="seeDownloadableSampleLink"/>
         <click selector="{{StorefrontDownloadableProductSection.downloadableSampleLabel(ImportProduct_Downloadable_UrlLinks.sampleTitle)}}" stepKey="clickDownloadableSampleLink"/>
         <switchToNextTab stepKey="switchToDownloadedLinkTab"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle(ImportProduct_Downloadable_UrlLinks.sampleFileName)}}" stepKey="seeImageTitle"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkSvg}}" stepKey="seeImage"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle('48×48')}}" stepKey="seeImageTitle"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkImage}}" stepKey="seeImage"/>
         <closeTab stepKey="closeTab"/>
         <seeElement selector="{{StorefrontDownloadableProductSection.downloadableLinkByTitle(ImportProduct_Downloadable_UrlLinks.linkTitle)}}" stepKey="seeDownloadableLink"/>
         <seeElement selector="{{StorefrontDownloadableProductSection.downloadableLinkSampleByTitle('sample')}}" stepKey="seeDownloadableLinkSampleLink"/>
         <click selector="{{StorefrontDownloadableProductSection.downloadableLinkSampleByTitle('sample')}}" stepKey="clickDownloadableLinkSampleLink"/>
         <switchToNextTab stepKey="switchToDownloadedLinkTab2"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle(ImportProduct_Downloadable_UrlLinks.linkSampleFileName)}}" stepKey="seeImageTitle2"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkSvg}}" stepKey="seeImage2"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle('48×48')}}" stepKey="seeImageTitle2"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkImage}}" stepKey="seeImage2"/>
         <closeTab stepKey="closeTab2"/>
         <checkOption selector="{{StorefrontDownloadableProductSection.downloadableLinkByTitle(ImportProduct_Downloadable_UrlLinks.linkTitle)}}" stepKey="selectDownloadableLink"/>
         <waitForText selector="{{StorefrontProductInfoMainSection.productPrice}}" userInput="${{ImportProduct_Downloadable_UrlLinks.totalPriceWithLink}}" stepKey="seeUpdatedPrice"/>
@@ -229,8 +229,8 @@
         <waitForText userInput="{{ImportProduct_Downloadable_UrlLinks.linkTitle}}" selector="{{StorefrontCustomerDownloadableProductsSection.downloadableLinkByOrderNumber({$grabOrderNumber})}}" stepKey="seeDownloadableLink2"/>
         <click selector="{{StorefrontCustomerDownloadableProductsSection.downloadableLinkByOrderNumber({$grabOrderNumber})}}" stepKey="clickDownloadableLink"/>
         <switchToNextTab stepKey="switchToDownloadedLinkTab3"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle(ImportProduct_Downloadable_UrlLinks.linkFileName)}}" stepKey="seeImageTitle3"/>
-        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkSvg}}" stepKey="seeImage3"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle('48×48')}}" stepKey="seeImageTitle3"/>
+        <waitForElement selector="{{StorefrontDownloadableLinkSection.downloadableLinkImage}}" stepKey="seeImage3"/>
         <closeTab stepKey="closeTab3"/>
     </test>
 </tests>

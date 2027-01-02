@@ -115,8 +115,8 @@
         <!-- Grab Link Sample id -->
         <switchToNextTab stepKey="switchToLinkSampleWithMaxDownloadsTab"/>
         <grabFromCurrentUrl regex="~/link_id/(\d+)/~" stepKey="grabDownloadableLinkWithMaxDownloadsId"/>
-        <!-- Check is svg -->
-        <seeElement selector="{{StorefrontDownloadableLinkSection.downloadedSvg('Logo')}}" stepKey="assertDownloadableLinkWithMaxDownloadsIsSvg"/>
+        <!-- Check is the 48×48 icon. Chrome puts an image's size in its page title -->
+        <seeElementInDOM selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle('48×48')}}" stepKey="assertDownloadableLinkWithMaxDownloadsIsSvg"/>
         <closeTab stepKey="closeLinkSampleWithMaxDownloadsTab"/>
         <!-- Click on the link sample -->
         <actionGroup ref="AssertStorefrontSeeElementActionGroup" stepKey="seeDownloadableLinkSample">
@@ -190,8 +190,8 @@
         <!-- Grab downloadable URL -->
         <switchToNextTab stepKey="switchToDownloadedLinkTab"/>
         <grabFromCurrentUrl regex="~/link/id/(.+)/~" stepKey="grabDownloadLinkUrl"/>
-        <!-- Check is svg -->
-        <seeElement selector="{{StorefrontDownloadableLinkSection.downloadedSvg('Logo')}}" stepKey="assertDownloadedLinkIsSvg"/>
+        <!-- Check is the 48×48 icon. Chrome puts an image's size in its page title -->
+        <seeElementInDOM selector="{{StorefrontDownloadableLinkSection.downloadableLinkTitle('48×48')}}" stepKey="assertDownloadedLinkIsSvg"/>
         <closeTab stepKey="closeDownloadedLinkTab"/>
     </test>
 </tests>

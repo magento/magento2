@@ -49,18 +49,18 @@
         <data key="linkPrice">2.00</data>
         <data key="totalPriceWithLink">101.00</data>
         <data key="linkFileType">URL</data>
-        <data key="linkFileUrl">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
-        <data key="linkFileName">magento-logo</data>
+        <data key="linkFileUrl">https://static.magento.com/favicon.ico</data>
+        <data key="linkFileName">favicon</data>
         <data key="linkSampleFileType">URL</data>
-        <data key="linkSampleFileUrl">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
-        <data key="linkSampleFileName">magento-logo</data>
+        <data key="linkSampleFileUrl">https://static.magento.com/favicon.ico</data>
+        <data key="linkSampleFileName">favicon</data>
         <data key="linkShareable">Yes</data>
         <data key="linkMaxDownloads">0</data>
         <data key="samplesTitle">Samples</data>
         <data key="sampleTitle">Sample1</data>
         <data key="sampleFileType">URL</data>
-        <data key="sampleFileUrl">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
-        <data key="sampleFileName">magento-logo</data>
+        <data key="sampleFileUrl">https://static.magento.com/favicon.ico</data>
+        <data key="sampleFileName">favicon</data>
     </entity>
     <entity name="ImportProduct_Downloadable_FileLinks" type="product">
         <data key="fileName">import_downloadable_product_file_links.csv</data>

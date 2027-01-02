@@ -15,7 +15,7 @@
         <data key="file_type">URL</data>
         <data key="sample_type">Upload File</data>
         <data key="shareable">No</data>
-        <data key="file">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="file">https://static.magento.com/favicon.ico</data>
         <data key="sample">magento-logo.png</data>
     </entity>
     <entity name="downloadableLinkWithMaxDownloads" type="downloadable_link">
@@ -26,7 +26,7 @@
         <data key="shareable">Yes</data>
         <data key="max_downloads">100</data>
         <data key="file">magento-logo.png</data>
-        <data key="sample">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="sample">https://static.magento.com/favicon.ico</data>
     </entity>
     <entity name="downloadableLinkSharable" type="downloadable_link">
         <data key="title" unique="suffix">link-1</data>
@@ -66,9 +66,9 @@
         <data key="price">2.43</data>
         <data key="number_of_downloads">2</data>
         <data key="sample_type">url</data>
-        <data key="sample_url">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="sample_url">https://static.magento.com/favicon.ico</data>
         <data key="link_type">url</data>
-        <data key="link_url">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="link_url">https://static.magento.com/favicon.ico</data>
         <data key="is_shareable">0</data>
         <data key="sort_order">1</data>
     </entity>
@@ -79,7 +79,7 @@
         <data key="shareable">No</data>
         <data key="number_of_downloads">1000</data>
         <data key="sort_order">0</data>
-        <data key="link_url">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="link_url">https://static.magento.com/favicon.ico</data>
     </entity>
     <entity name="downloadableLink_Files" type="downloadable_link">
         <data key="title" unique="suffix">LinkFiles</data>
@@ -102,7 +102,7 @@
     <entity name="downloadableSampleUrl" type="downloadable_sample">
         <data key="title" unique="suffix">SampleUrl</data>
         <data key="file_type">URL</data>
-        <data key="file">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="file">https://static.magento.com/favicon.ico</data>
     </entity>
     <entity name="DownloadableSample" type="downloadable_sample">
         <data key="title" unique="suffix">downloadableSampleUrl</data>
@@ -120,7 +120,7 @@
         <data key="title" unique="suffix">downloadableSampleUrl</data>
         <data key="sort_order">1</data>
         <data key="sample_type">url</data>
-        <data key="sample_url">https://static.magento.com/sites/all/themes/mag_redesign/images/magento-logo.svg</data>
+        <data key="sample_url">https://static.magento.com/favicon.ico</data>
     </entity>
 
     <!-- File Content -->
