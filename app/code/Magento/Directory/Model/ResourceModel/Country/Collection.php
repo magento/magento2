@@ -6,10 +6,11 @@
 
 namespace Magento\Directory\Model\ResourceModel\Country;
 
+use Magento\Directory\Helper\Data;
 use Magento\Directory\Model\AllowedCountries;
+use Magento\Directory\Model\CountryRegionCache;
 use Magento\Framework\App\ObjectManager;
 use Magento\Store\Model\ScopeInterface;
-use Magento\Directory\Helper\Data;
 
 /**
  * Country Resource Collection
@@ -73,6 +74,11 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
     private $storeManager;
 
     /**
+     * @var CountryRegionCache
+     */
+    private $countryRegionCache;
+
+    /**
      * Initialize dependencies.
      *
      * @param \Magento\Framework\Data\Collection\EntityFactory $entityFactory
@@ -89,6 +95,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      * @param mixed $connection
      * @param \Magento\Framework\Model\ResourceModel\Db\AbstractDb $resource
      * @param \Magento\Store\Model\StoreManagerInterface|null $storeManager
+     * @param CountryRegionCache|null $countryRegionCache
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -105,7 +112,8 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
         array $countriesWithNotRequiredStates = [],
         ?\Magento\Framework\DB\Adapter\AdapterInterface $connection = null,
         ?\Magento\Framework\Model\ResourceModel\Db\AbstractDb $resource = null,
-        ?\Magento\Store\Model\StoreManagerInterface $storeManager = null
+        ?\Magento\Store\Model\StoreManagerInterface $storeManager = null,
+        ?CountryRegionCache $countryRegionCache = null
     ) {
         parent::__construct($entityFactory, $logger, $fetchStrategy, $eventManager, $connection, $resource);
         $this->_scopeConfig = $scopeConfig;
@@ -118,6 +126,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
         $this->storeManager = $storeManager ?: ObjectManager::getInstance()->get(
             \Magento\Store\Model\StoreManagerInterface::class
         );
+        $this->countryRegionCache = $countryRegionCache ?? ObjectManager::getInstance()->get(CountryRegionCache::class);
     }
 
     /**
@@ -252,10 +261,7 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
      */
     public function toOptionArray($emptyLabel = ' ')
     {
-        $options = $this->_toOptionArray('country_id', 'name', ['title' => 'iso2_code']);
-        $sort = $this->getSort($options);
-
-        $this->_arrayUtils->ksortMultibyte($sort, $this->_localeResolver->getLocale());
+        $sort = $this->isLoaded() || $this->_items ? $this->getSortedCountries() : $this->getCachedSortedCountries();
         foreach (array_reverse($this->_foregroundCountries) as $foregroundCountry) {
             $name = array_search($foregroundCountry, $sort);
             if ($name) {
@@ -356,6 +362,35 @@ class Collection extends \Magento\Framework\Model\ResourceModel\Db\Collection\Ab
                 $sort[$name] = $data['value'];
             }
         }
+
+        return $sort;
+    }
+
+    /**
+     * Get cached sorted countries
+     *
+     * @return array
+     */
+    private function getCachedSortedCountries(): array
+    {
+        $this->_renderFilters()->_renderOrders()->_renderLimit();
+
+        return $this->countryRegionCache->get(
+            'COUNTRY_OPTIONS',
+            [$this->getSelect()->assemble(), $this->_localeResolver->getLocale()],
+            fn () => $this->getSortedCountries()
+        );
+    }
+
+    /**
+     * Get countries sorted by name
+     *
+     * @return array
+     */
+    private function getSortedCountries(): array
+    {
+        $sort = $this->getSort($this->_toOptionArray('country_id', 'name', ['title' => 'iso2_code']));
+        $this->_arrayUtils->ksortMultibyte($sort, $this->_localeResolver->getLocale());
 
         return $sort;
     }

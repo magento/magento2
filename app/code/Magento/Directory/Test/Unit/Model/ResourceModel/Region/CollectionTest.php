@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Magento\Directory\Test\Unit\Model\ResourceModel\Region;
 
 use Magento\Directory\Model\AllowedCountries;
+use Magento\Directory\Model\CountryRegionCache;
 use Magento\Directory\Model\ResourceModel\Region\Collection;
 use Magento\Framework\Data\Collection\Db\FetchStrategyInterface;
 use Magento\Framework\Data\Collection\EntityFactory;
@@ -62,7 +63,8 @@ class CollectionTest extends TestCase
             $eventManagerMock,
             $localeResolverMock,
             $connectionMock,
-            $resourceMock
+            $resourceMock,
+            $this->createMock(CountryRegionCache::class)
         );
 
         $objectManager->setBackwardCompatibleProperty(

@@ -7,6 +7,7 @@
 namespace Magento\Directory\Helper;
 
 use Magento\Directory\Model\AllowedCountries;
+use Magento\Directory\Model\CountryRegionCache;
 use Magento\Directory\Model\Currency;
 use Magento\Directory\Model\CurrencyFactory;
 use Magento\Directory\Model\ResourceModel\Country\Collection;
@@ -15,7 +16,9 @@ use Magento\Framework\App\Cache\Type\Config;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Helper\AbstractHelper;
 use Magento\Framework\App\Helper\Context;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Json\Helper\Data as JsonData;
+use Magento\Framework\Locale\ResolverInterface;
 use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -116,6 +119,16 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
     protected $_currencyFactory;
 
     /**
+     * @var ResolverInterface
+     */
+    private $localeResolver;
+
+    /**
+     * @var CountryRegionCache
+     */
+    private $countryRegionCache;
+
+    /**
      * Data constructor.
      *
      * @param Context $context
@@ -125,6 +138,8 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
      * @param JsonData $jsonHelper
      * @param StoreManagerInterface $storeManager
      * @param CurrencyFactory $currencyFactory
+     * @param ResolverInterface|null $localeResolver
+     * @param CountryRegionCache|null $countryRegionCache
      */
     public function __construct(
         Context $context,
@@ -133,7 +148,9 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
         CollectionFactory $regCollectionFactory,
         JsonData $jsonHelper,
         StoreManagerInterface $storeManager,
-        CurrencyFactory $currencyFactory
+        CurrencyFactory $currencyFactory,
+        ?ResolverInterface $localeResolver = null,
+        ?CountryRegionCache $countryRegionCache = null
     ) {
         parent::__construct($context);
         $this->_configCacheType = $configCacheType;
@@ -142,6 +159,8 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
         $this->jsonHelper = $jsonHelper;
         $this->_storeManager = $storeManager;
         $this->_currencyFactory = $currencyFactory;
+        $this->localeResolver = $localeResolver ?? ObjectManager::getInstance()->get(ResolverInterface::class);
+        $this->countryRegionCache = $countryRegionCache ?? ObjectManager::getInstance()->get(CountryRegionCache::class);
     }
 
     /**
@@ -153,7 +172,7 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
     {
         if (!$this->_regionCollection) {
             $this->_regionCollection = $this->_regCollectionFactory->create();
-            // phpstan:ignore
+            // @phpstan-ignore-next-line
             $this->_regionCollection->addCountryFilter($this->getAddress()->getCountryId())->load();
         }
         return $this->_regionCollection;
@@ -350,15 +369,38 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
             $scope['type'],
             $scope['value']
         ) ?? '';
-        $countryIds = explode(',', $allowedCountries);
-        $collection = $this->_regCollectionFactory->create();
-        $collection->addCountryFilter($countryIds)->load();
         $regions = [
             'config' => [
                 'show_all_regions' => $this->isShowNonRequiredState(),
                 'regions_required' => $this->getCountriesWithStatesRequired(),
             ],
         ];
+        $countryIds = explode(',', $allowedCountries);
+        $regionsByCountry = $this->countryRegionCache->get(
+            'REGION_DATA',
+            [$countryIds, $this->localeResolver->getLocale()],
+            fn () => $this->getRegionsByCountry($countryIds)
+        );
+        foreach ($regionsByCountry as $countryId => $countryRegions) {
+            foreach ($countryRegions as $regionId => $region) {
+                $region['name'] = (string)__($region['name']);
+                $regions[$countryId][$regionId] = $region;
+            }
+        }
+        return $regions;
+    }
+
+    /**
+     * Get regions grouped by country
+     *
+     * @param string[] $countryIds
+     * @return array
+     */
+    private function getRegionsByCountry(array $countryIds): array
+    {
+        $regions = [];
+        $collection = $this->_regCollectionFactory->create();
+        $collection->addCountryFilter($countryIds)->load();
         foreach ($collection as $region) {
             /** @var $region \Magento\Directory\Model\Region */
             if (!$region->getRegionId()) {
@@ -366,9 +408,10 @@ class Data extends AbstractHelper implements ResetAfterRequestInterface
             }
             $regions[$region->getCountryId()][$region->getRegionId()] = [
                 'code' => $region->getCode(),
-                'name' => (string)__($region->getName()),
+                'name' => $region->getName(),
             ];
         }
+
         return $regions;
     }
 
