@@ -8,9 +8,10 @@ namespace Magento\Review\Controller\Product;
 use Magento\Review\Controller\Product as ProductController;
 use Magento\Review\Model\Review;
 use Magento\Catalog\Model\Product as CatalogProduct;
+use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\Controller\ResultFactory;
 
-class ListAction extends ProductController
+class ListAction extends ProductController implements HttpGetActionInterface
 {
     /**
      * Load specific layout handles by product type id
@@ -48,6 +49,7 @@ class ListAction extends ProductController
                 $this->catalogDesign->applyCustomDesign($settings->getCustomDesign());
             }
             $resultPage = $this->getProductPage($product);
+            $resultPage->getConfig()->getTitle()->set($product->getName());
             // update breadcrumbs
             $breadcrumbsBlock = $resultPage->getLayout()->getBlock('breadcrumbs');
             if ($breadcrumbsBlock) {
