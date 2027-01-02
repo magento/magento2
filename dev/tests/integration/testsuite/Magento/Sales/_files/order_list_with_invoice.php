@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use Magento\Framework\DB\Transaction;
 use Magento\Framework\Stdlib\DateTime;
+use Magento\Framework\Stdlib\DateTime\TimezoneInterface;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\Sales\Api\InvoiceManagementInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
@@ -35,7 +36,9 @@ $invoiceManagement = $objectManager->get(InvoiceManagementInterface::class);
 /** @var Transaction $transaction */
 $transaction = $objectManager->get(Transaction::class);
 
-$dateTime = new \DateTimeImmutable();
+// Reports group orders by day, month and year in the store's time zone
+$timezone = $objectManager->get(TimezoneInterface::class)->getConfigTimezone();
+$dateTime = new \DateTimeImmutable('now', new \DateTimeZone($timezone));
 $ordersData = [
     [
         'increment_id' => '100000002',
@@ -45,7 +48,7 @@ $ordersData = [
         'base_grand_total' => 120.00,
         'grand_total' => 120.00,
         'subtotal' => 120.00,
-        'created_at' => $dateTime->modify('-1 hour')->format(DateTime::DATETIME_PHP_FORMAT),
+        'created_at' => $dateTime,
     ],
     [
         'increment_id' => '100000003',
@@ -55,8 +58,7 @@ $ordersData = [
         'base_grand_total' => 130.00,
         'grand_total' => 130.00,
         'subtotal' => 130.00,
-        'created_at' => max($dateTime->modify('-1 day'), $dateTime->modify('first day of this month'))
-            ->format(DateTime::DATETIME_PHP_FORMAT),
+        'created_at' => max($dateTime->modify('-1 day'), $dateTime->modify('first day of this month')),
     ],
     [
         'increment_id' => '100000004',
@@ -66,7 +68,7 @@ $ordersData = [
         'base_grand_total' => 140.00,
         'grand_total' => 140.00,
         'subtotal' => 140.00,
-        'created_at' => $dateTime->modify('first day of this month')->format(DateTime::DATETIME_PHP_FORMAT),
+        'created_at' => $dateTime->modify('first day of this month'),
     ],
     [
         'increment_id' => '100000005',
@@ -76,7 +78,7 @@ $ordersData = [
         'base_grand_total' => 150.00,
         'grand_total' => 150.00,
         'subtotal' => 150.00,
-        'created_at' => $dateTime->modify('first day of january this year')->format(DateTime::DATETIME_PHP_FORMAT),
+        'created_at' => $dateTime->modify('first day of january this year'),
     ],
     [
         'increment_id' => '100000006',
@@ -86,11 +88,13 @@ $ordersData = [
         'base_grand_total' => 160.00,
         'grand_total' => 160.00,
         'subtotal' => 160.00,
-        'created_at' => $dateTime->modify('first day of january last year')->format(DateTime::DATETIME_PHP_FORMAT),
+        'created_at' => $dateTime->modify('first day of january last year'),
     ],
 ];
 
 foreach ($ordersData as $orderData) {
+    $orderData['created_at'] = $orderData['created_at']->setTimezone(new \DateTimeZone('UTC'))
+        ->format(DateTime::DATETIME_PHP_FORMAT);
     /** @var Order $order */
     $order = $orderFactory->create();
     $order
