@@ -49,7 +49,7 @@
             <!-- Change time zone for Main website-->
             <actionGroup ref="AdminChangeTimeZoneForDifferentWebsiteActionGroup" stepKey="openConfigPageSecondTime">
                 <argument name="websiteName" value="Main Website"/>
-                <argument name="timeZoneName" value="Taipei Standard Time (Asia/Taipei)"/>
+                <argument name="timeZoneName" value="Asia/Taipei"/>
             </actionGroup>
             <actionGroup ref="AdminSaveConfigActionGroup" stepKey="saveConfigurationSecondTime"/>
             <!-- Create category and simple product -->
