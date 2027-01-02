@@ -30,6 +30,7 @@ use Magento\SalesRule\Helper\CartFixedDiscount;
 use Magento\SalesRule\Model\ResourceModel\Rule\Collection as RuleCollection;
 use Magento\SalesRule\Model\ResourceModel\Rule\CollectionFactory;
 use Magento\SalesRule\Model\Rule;
+use Magento\SalesRule\Model\Rule\Condition\Product\Combine;
 use Magento\SalesRule\Model\RulesApplier;
 use Magento\SalesRule\Model\Utility;
 use Magento\SalesRule\Model\Validator;
@@ -859,6 +860,97 @@ class ValidatorTest extends TestCase
             'stop processing honored when rule is applied to items' => [true, true, 0.0],
             'stop processing ignored when rule is not applied to items' => [true, false, 10.0],
             'no stop processing allows subsequent rules' => [false, true, 10.0],
+        ];
+    }
+
+    #[DataProvider('trivialSortDataProvider')]
+    public function testSortItemsByPrioritySkipsRulesForTrivialInput(array $keys): void
+    {
+        $validator = $this->createPartialMock(Validator::class, ['getRules']);
+        $validator->expects($this->never())->method('getRules');
+        $items = array_fill_keys($keys, $this->item);
+
+        self::assertSame($items, $validator->sortItemsByPriority($items));
+    }
+
+    public static function trivialSortDataProvider(): array
+    {
+        return [
+            'empty' => [[]],
+            'one item' => [[0]],
+        ];
+    }
+
+    #[DataProvider('singleItemKeyDataProvider')]
+    public function testSortItemsByPriorityKeyOfSingleItem(
+        int|string $key,
+        bool $matches,
+        int|string $expectedKey
+    ): void {
+        $actions = $this->createPartialMock(Combine::class, ['validate']);
+        $actions->expects($this->once())->method('validate')->with($this->item)->willReturn($matches);
+        $rule = $this->createPartialMock(Rule::class, ['getActions']);
+        $rule->method('getActions')->willReturn($actions);
+        $this->ruleCollection->method('getIterator')->willReturn(new \ArrayIterator([$rule]));
+        $validator = $this->createPartialMock(Validator::class, ['getRules']);
+        $validator->method('getRules')->willReturn($this->ruleCollection);
+
+        self::assertSame([$expectedKey => $this->item], $validator->sortItemsByPriority([$key => $this->item]));
+    }
+
+    public static function singleItemKeyDataProvider(): array
+    {
+        return [
+            'sparse key, match' => [17, true, 0],
+            'sparse key, no match' => [17, false, 17],
+            'string key, match' => ['item', true, 0],
+            'string key, no match' => ['item', false, 'item'],
+        ];
+    }
+
+    #[DataProvider('prioritySortDataProvider')]
+    public function testSortItemsByPriorityOrderAndRuleExit(
+        array $ruleMatches,
+        array $expectedKeys,
+        bool $visitLastRule
+    ): void {
+        $items = [
+            7 => $this->createMock(Item::class),
+            'second' => $this->createMock(Item::class),
+            19 => $this->createMock(Item::class),
+        ];
+        $rules = [];
+        foreach ($ruleMatches as $matches) {
+            $actions = $this->createPartialMock(Combine::class, ['validate']);
+            $actions->method('validate')->willReturnCallback(
+                static fn ($item) => in_array(array_search($item, $items, true), $matches, true)
+            );
+            $rule = $this->createPartialMock(Rule::class, ['getActions']);
+            $rule->expects($this->once())->method('getActions')->willReturn($actions);
+            $rules[] = $rule;
+        }
+        $lastActions = $this->createPartialMock(Combine::class, ['validate']);
+        $lastActions->method('validate')->willReturn(false);
+        $lastRule = $this->createPartialMock(Rule::class, ['getActions']);
+        $lastRule->expects($visitLastRule ? $this->once() : $this->never())
+            ->method('getActions')->willReturn($lastActions);
+        $rules[] = $lastRule;
+        $this->ruleCollection->method('getIterator')->willReturn(new \ArrayIterator($rules));
+        $validator = $this->createPartialMock(Validator::class, ['getRules']);
+        $validator->method('getRules')->willReturn($this->ruleCollection);
+        $expected = array_map(static fn ($key) => $items[$key], $expectedKeys);
+
+        self::assertSame($expected, $validator->sortItemsByPriority($items));
+    }
+
+    public static function prioritySortDataProvider(): array
+    {
+        return [
+            'first rule matches all in input order' => [[[19, 7, 'second']], [7, 'second', 19], false],
+            'later rule consumes remaining items' => [[[19], ['second', 7]], [19, 7, 'second'], false],
+            'overlapping rules keep first match' => [[['second'], ['second', 19, 7]], ['second', 7, 19], false],
+            'unmatched item remains last' => [[[19], [7]], [0 => 19, 1 => 7, 'second' => 'second'], true],
+            'no match preserves keys and order' => [[[]], [7 => 7, 'second' => 'second', 19 => 19], true],
         ];
     }
 }

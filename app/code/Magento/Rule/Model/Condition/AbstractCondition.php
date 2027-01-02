@@ -7,6 +7,7 @@ namespace Magento\Rule\Model\Condition;
 
 use Magento\Framework\Data\Form;
 use Magento\Framework\Data\Form\Element\AbstractElement;
+use ReflectionMethod;
 
 /**
  * Abstract Rule condition data model
@@ -16,6 +17,7 @@ use Magento\Framework\Data\Form\Element\AbstractElement;
  * @method setFormName()
  * @SuppressWarnings(PHPMD.ExcessivePublicCount)
  * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  * phpcs:disable Magento2.Classes.AbstractApi
  * @api
  * @since 100.0.2
@@ -67,6 +69,26 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
      * @var string
      */
     protected $elementName = 'rule';
+
+    /**
+     * @var bool|null
+     */
+    private ?bool $usesDefaultValueComparison = null;
+
+    /**
+     * @var array|null
+     */
+    private ?array $preparedValues = null;
+
+    /**
+     * @var bool
+     */
+    private bool $hasOnlyScalarValues = false;
+
+    /**
+     * @var string|null
+     */
+    private ?string $joinedValues = null;
 
     /**
      * @param Context $context
@@ -857,6 +879,11 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
                     $result = count(array_intersect($validatedValue, (array)$value)) > 0;
                 } else {
                     $value = (array)$value;
+                    $match = $this->matchMembership($validatedValue, $value);
+                    if ($match !== null) {
+                        $result = $match;
+                        break;
+                    }
                     foreach ($value as $item) {
                         if ($this->_compareValues($validatedValue, $item)) {
                             $result = true;
@@ -877,6 +904,87 @@ abstract class AbstractCondition extends \Magento\Framework\DataObject implement
         }
 
         return $result;
+    }
+
+    /**
+     * Look up membership, returning null when only the per-value comparison can tell.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool|null
+     */
+    private function matchMembership($validatedValue, array $values): ?bool
+    {
+        if ($values === []) {
+            return false;
+        }
+        $this->usesDefaultValueComparison ??= ReflectionMethod::createFromMethodName(
+            static::class . '::_compareValues'
+        )->getDeclaringClass()->getName() === self::class;
+        if (!$this->usesDefaultValueComparison || (is_float($validatedValue) && !is_finite($validatedValue))) {
+            return null;
+        }
+        if ($this->preparedValues !== $values) {
+            $this->preparedValues = $values;
+            $this->hasOnlyScalarValues = array_filter($values, 'is_scalar') === $values;
+            $this->joinedValues = null;
+        }
+        if (!$this->hasOnlyScalarValues) {
+            return null;
+        }
+        if (strpbrk((string)$validatedValue, "\r\n") !== false) {
+            return null;
+        }
+        if (is_numeric($validatedValue)) {
+            return $this->matchNumericMembership($validatedValue, $values);
+        }
+
+        return $this->matchTextMembership($validatedValue, $values);
+    }
+
+    /**
+     * Confirm a numeric candidate or defer to the per-value comparison.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool|null
+     */
+    private function matchNumericMembership($validatedValue, array $values): ?bool
+    {
+        $key = array_search($validatedValue, $values);
+        if ($key === false) {
+            return false;
+        }
+        // Leading zeros can rule out this candidate, but not a later one.
+        return $this->_compareValues($validatedValue, $values[$key]) ? true : null;
+    }
+
+    /**
+     * Match text against the joined list when whole-line matches are conclusive.
+     *
+     * @param mixed $validatedValue
+     * @param array $values
+     * @return bool|null
+     */
+    private function matchTextMembership($validatedValue, array $values): ?bool
+    {
+        // Multiline anchors need a trailing separator to see an empty final value.
+        $this->joinedValues ??= implode("\n", $values) . "\n";
+
+        $match = preg_match(
+            '~^' . preg_quote((string)$validatedValue, '~') . '$~ium',
+            $this->joinedValues
+        );
+        if ($match === false) {
+            return null;
+        }
+        // A hit is only certain if every line is a whole value.
+        if ($match && (strpos($this->joinedValues, "\r") !== false
+            || substr_count($this->joinedValues, "\n") !== count($values))) {
+            return null;
+        }
+
+        return (bool)$match;
     }
 
     /**

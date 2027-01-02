@@ -759,6 +759,10 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
      */
     public function sortItemsByPriority($items, ?Address $address = null)
     {
+        // A matching item is returned under key 0, so only that key makes the rules irrelevant for one item.
+        if (in_array(array_keys($items), [[], [0]], true)) {
+            return $items;
+        }
         $itemsSorted = [];
         /** @var $rule Rule */
         foreach ($this->getRules($address) as $rule) {
@@ -768,6 +772,9 @@ class Validator extends \Magento\Framework\Model\AbstractModel implements ResetA
                     unset($items[$itemKey]);
                     $itemsSorted[] = $itemValue;
                 }
+            }
+            if (empty($items)) {
+                break;
             }
         }
 
