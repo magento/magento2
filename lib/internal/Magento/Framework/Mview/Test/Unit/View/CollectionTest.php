@@ -107,10 +107,10 @@ class CollectionTest extends TestCase
 
         $orderedViews = [];
         foreach ($indexers as $indexerData) {
-            $state =  $this->getStateMock(['getMode'], $indexerData);
+            $state =  $this->getStateMock($indexerData);
             $state->method('getMode')
                 ->willReturn($stateMode[$indexerData['indexer_id']]);
-            $view = $this->getViewMock(['setState', 'getState']);
+            $view = $this->getViewMock();
             $view->expects($this->once())
                 ->method('setState');
             $view->method('getState')
@@ -132,7 +132,7 @@ class CollectionTest extends TestCase
         $indexer->method('load')
             ->willReturnMap(array_map(
                 function ($elem) {
-                    return [$elem['indexer_id'], $this->getIndexerMock([], $elem)];
+                    return [$elem['indexer_id'], $this->getIndexerMock($elem)];
                 },
                 $indexers
             ));
@@ -157,7 +157,7 @@ class CollectionTest extends TestCase
         $states->method('getItems')
             ->willReturn(array_map(
                 function ($elem) {
-                    return $this->getStateMock([], ['view_id' => $elem]);
+                    return $this->getStateMock(['view_id' => $elem]);
                 },
                 $views
             ));
@@ -192,7 +192,7 @@ class CollectionTest extends TestCase
 
         $indexer = $this->getIndexerMock();
         $indexer->method('load')
-            ->willReturnCallback(fn ($id) => $this->getIndexerMock([], ['view_id' => $indexers[$id]]));
+            ->willReturnCallback(fn ($id) => $this->getIndexerMock(['view_id' => $indexers[$id]]));
 
         $loadedViewIds = [];
         $view = $this->getViewMock();
@@ -218,11 +218,10 @@ class CollectionTest extends TestCase
     }
 
     /**
-     * @param array $methods
      * @param array $data
      * @return StateInterface|MockObject
      */
-    private function getStateMock(array $methods = [], array $data = [])
+    private function getStateMock(array $data = [])
     {
         $state = $this->createStub(StateInterface::class);
         $state->method('getViewId')
@@ -231,21 +230,19 @@ class CollectionTest extends TestCase
     }
 
     /**
-     * @param array $methods
      * @return ViewInterface|MockObject
      */
-    private function getViewMock(array $methods = [])
+    private function getViewMock()
     {
         $view = $this->createMock(ViewInterface::class);
         return $view;
     }
 
     /**
-     * @param array $methods
      * @param array $data
      * @return MockObject|IndexerInterface
      */
-    private function getIndexerMock(array $methods = [], array $data = [])
+    private function getIndexerMock(array $data = [])
     {
         /** @var MockObject|IndexerInterface $indexer */
         $indexer = $this->createMock(IndexerInterface::class);
