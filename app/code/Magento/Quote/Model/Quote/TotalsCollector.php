@@ -151,8 +151,16 @@ class TotalsCollector
         $total->setGrandTotal(0);
         $total->setBaseGrandTotal(0);
 
+        $addresses = $quote->getAllAddresses();
+        // The billing address can change the customer group (VAT ID), which the shipping address is taxed with
+        usort(
+            $addresses,
+            fn (Address $first, Address $second) => ($second->getAddressType() === Address::TYPE_BILLING)
+                <=> ($first->getAddressType() === Address::TYPE_BILLING)
+        );
+
         /** @var \Magento\Quote\Model\Quote\Address $address */
-        foreach ($quote->getAllAddresses() as $address) {
+        foreach ($addresses as $address) {
             $addressTotal = $this->collectAddressTotals($quote, $address);
 
             $total->setShippingAmount($addressTotal->getShippingAmount());
